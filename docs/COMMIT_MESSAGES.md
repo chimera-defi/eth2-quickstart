@@ -15,7 +15,7 @@ feat: Major refactoring - Add 4 new clients, reduce code duplication, enhance UX
 - Add interactive client selection assistant (select_clients.sh)
 - Refactor geth.sh to use common functions
 - Comprehensive README.md update with client comparisons and troubleshooting
-- Improve client diversity support from 3 to 13 total clients (7 execution + 6 consensus)
+- Improve client diversity support from 3 to 11 total clients (5 execution + 6 consensus)
 
 BREAKING CHANGE: None - fully backward compatible
 ```
@@ -84,7 +84,7 @@ git commit -m "feat: Major refactoring - Add 4 new clients, reduce code duplicat
 - Add interactive client selection assistant (select_clients.sh)
 - Refactor geth.sh to use common functions
 - Comprehensive README.md update with client comparisons and troubleshooting
-- Improve client diversity support from 3 to 13 total clients (7 execution + 6 consensus)
+- Improve client diversity support from 3 to 11 total clients (5 execution + 6 consensus)
 
 BREAKING CHANGE: None - fully backward compatible"
 
@@ -116,7 +116,7 @@ This PR represents a major enhancement focusing on code refactoring, expanded cl
 - **Enhanced Documentation**: Comprehensive client comparisons
 
 ## 🎯 Benefits
-- **Client Diversity**: 13 total clients (7 execution + 6 consensus)
+- **Client Diversity**: 11 total clients (5 execution + 6 consensus)
 - **Better Maintainability**: Centralized common functions
 - **Improved UX**: Interactive selection and clear documentation
 - **Enterprise Support**: Professional-grade client options

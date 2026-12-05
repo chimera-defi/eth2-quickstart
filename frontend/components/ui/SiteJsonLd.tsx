@@ -18,7 +18,7 @@ export function SiteJsonLd() {
         sameAs: [SITE_CONFIG.github],
         contactPoint: {
           '@type': 'ContactPoint',
-          contactType: 'customer support',
+          contactType: 'general inquiries',
           email: SITE_CONFIG.email,
         },
       },

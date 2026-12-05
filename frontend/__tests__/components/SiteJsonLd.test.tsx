@@ -22,6 +22,7 @@ describe('SiteJsonLd', () => {
     expect(org).toBeDefined()
     expect(org.url).toBe(SITE_CONFIG.url)
     expect(org.sameAs).toContain(SITE_CONFIG.github)
+    expect(org.contactPoint.email).toBe(SITE_CONFIG.email)
 
     const site = schema['@graph'].find((node: any) => node['@type'] === 'WebSite')
     expect(site).toBeDefined()
