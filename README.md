@@ -332,7 +332,7 @@ exports.sh → Base Template + Custom Variables → Final Client Config
 
 ## Nginx RPC Setup
 
-Setup a secure uncensored outward facing Ethereum RPC for you and your friends! It's been faster than Infura/Alchemy etc for me.
+Setup a secure uncensored outward facing Ethereum RPC for you and your friends! It's been faster than Infura/Alchemy etc for me. Need an endpoint right now? See [RPC endpoints](docs/RPC_ENDPOINTS.md).
 
 ### Basic Setup
 ```bash
