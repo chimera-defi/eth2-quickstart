@@ -35,7 +35,6 @@ clients for servers, home solo stakers, and pool node operators.
    - **Recommended specs**: 2-4+ TB SSD/NVMe, 16-64+ GB RAM, 4-8+ cores, Ubuntu 20+
    - **Bare metal VPS preferred** (cloud instances may not finish syncing)
    - **SSH setup**: Configure SSH keys and server access
-   - **Referral link**: $20 free in cloud credits https://hetzner.cloud/?ref=d4Hoyi2u3pwn
 
 2. **System Configuration**:
    - Set swraid 1 & swraidlevel 0 for full disk access
@@ -529,6 +528,10 @@ Additionally, the beacon checkpoint states have been made available by Sharedsta
 
 **Issues**: [GitHub Issues](https://github.com/chimera-defi/eth2-quickstart/issues)  
 **Discussions**: [GitHub Discussions](https://github.com/chimera-defi/eth2-quickstart/discussions)
+
+## License
+
+[MIT](LICENSE).
 
 ## Additional Documentation
 
