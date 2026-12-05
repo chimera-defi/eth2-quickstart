@@ -16,6 +16,11 @@ export function SiteJsonLd() {
         name: SITE_CONFIG.shortName,
         url: SITE_CONFIG.url,
         sameAs: [SITE_CONFIG.github],
+        contactPoint: {
+          '@type': 'ContactPoint',
+          contactType: 'general inquiries',
+          email: SITE_CONFIG.email,
+        },
       },
       {
         '@type': 'WebSite',

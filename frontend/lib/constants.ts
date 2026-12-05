@@ -2,7 +2,7 @@
  * Application constants
  */
 
-const CONTACT_EMAIL = 'chimera_defi@protonmail.com'
+const CONTACT_EMAIL = 'hello@chimericlabs.xyz'
 
 export const SITE_CONFIG = {
   name: 'Ethereum Node Quick Setup',
