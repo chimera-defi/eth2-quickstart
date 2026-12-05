@@ -9,7 +9,7 @@
 
 Set up a full Ethereum node (execution + consensus client, MEV, hardened OS) on a fresh Linux
 server with simple shell scripts containing community best practices. Checkpoint sync is
-preconfigured, so you save at least 2 days compared to the CoinCashew and Somersat guides — and
+preconfigured, so you save at least 2 days compared to the CoinCashew and Someresat guides — and
 you end up with your own uncensored, unmetered RPC node. Supports 7 execution × 6 consensus
 clients for servers, home solo stakers, and pool node operators.
 
@@ -509,7 +509,7 @@ use?)
 
 ## Credits
 
-This was made possible by the great guides written by Somersat and coincashew.    
+This was made possible by the great guides written by Someresat and coincashew.    
 
 Additionally, the beacon checkpoint states have been made available by Sharedstake.org and the servers run for its community.   
 
@@ -522,7 +522,7 @@ Additionally, the beacon checkpoint states have been made available by Sharedsta
 
 ## Contact for questions / collaboration
 
-**Chimera_defi@protonmail.com**
+**hello@chimericlabs.xyz**
 
 **Twitter**: https://twitter.com/chimeradefi
 

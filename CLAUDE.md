@@ -86,7 +86,7 @@ eth2-quickstart/
 ├── install.sh                     # Bootstrap one-liner (curl | bash entry point)
 │
 ├── lib/
-│   ├── common_functions.sh        # 71 shared functions (logging, services, security)
+│   ├── common_functions.sh        # 70 shared functions (logging, services, security)
 │   ├── install_planner.sh
 │   └── utils.sh
 │
@@ -215,7 +215,7 @@ Each client has base YAML/TOML/JSON templates in `configs/<client>/`. Install sc
 
 ## Common Functions Library (`lib/common_functions.sh`)
 
-All install scripts MUST source this file. It provides 71 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
+All install scripts MUST source this file. It provides 70 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
 
 | Category | Functions |
 |----------|-----------|

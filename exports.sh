@@ -10,7 +10,7 @@ IFS=$'\n\t'
 set -o allexport
 
 # Feel free to reach out
-export EMAIL="chimera_defi@protonmail.com"
+export EMAIL="hello@chimericlabs.xyz"
 
 export LOGIN_UNAME='eth'
 export YourSSHPortNumber='22'
