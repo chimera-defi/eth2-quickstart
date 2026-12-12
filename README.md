@@ -129,6 +129,8 @@ This is a repo-backed operations skill, not a standalone blockchain package.
 
 ### Installation
 
+Before setup, verify from your local machine that you can sign in to the server with your SSH key. Download the project and run the first setup phase on the server.
+
 1. **Download and prepare**:
    ```bash
    git clone https://github.com/chimera-defi/eth2-quickstart
@@ -138,8 +140,6 @@ This is a repo-backed operations skill, not a standalone blockchain package.
 
 2. **Run server setup** (as root):
    ```bash
-   # Add your SSH key first (required - prevents lockout):
-   ssh-copy-id root@<your-server-ip>
    ./run_1.sh
    ```
    **Read through scripts first** to make sure you understand what is happening and it's correct. It can bork your server.
