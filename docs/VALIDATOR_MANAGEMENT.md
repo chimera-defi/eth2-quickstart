@@ -194,7 +194,7 @@ balances. The source validator exits; its stake moves to the target.
 - You need the private key of that withdrawal address to sign the transaction.
 - A dynamic fee is required (queried live from the contract).
 
-**Contract:** `0x00431F263cE400f4455c2dCf564e53007Ca4bbBb` (mainnet)
+**Contract:** `0x0000BBdDc7CE488642fb579F8B00f3a590007251` (mainnet)
 
 The consolidation flow:
 
@@ -211,7 +211,7 @@ The consolidation flow:
 ```bash
 # Import the withdrawal key into a temporary keystore, then send with cast.
 cast wallet import --interactive --keystore-dir <TEMP_DIR> <ACCOUNT_NAME>
-cast send 0x00431F263cE400f4455c2dCf564e53007Ca4bbBb \
+cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 \
   --value <fee_wei>wei \
   --data 0x<source_pubkey_hex><target_pubkey_hex> \
   --rpc-url http://127.0.0.1:8545 \
