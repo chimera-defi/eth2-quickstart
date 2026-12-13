@@ -48,6 +48,16 @@ Validator:
   validator-manage [--exit|--consolidate|--eip7002-exit|--withdraw-change]   Manage validators: exits, EIP-7251/7002, credential changes
   validator-withdrawal-changes      Generate or submit BLS-to-execution changes for 0x00 validators
 
+Credential migration (Swiss-army-knife flow for 0x00→0x01→0x02):
+  credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]
+                                   Read-only: show prefix (0x00/0x01/0x02), balance, status, queue state,
+                                   and withdrawal address type (EOA / EIP-7702 / contract)
+  credentials change-prepare [opts]  Offline-sign BLS-to-execution change (refuses to run while online
+                                   unless --force-online; triple address checksum)
+  credentials change-submit [opts]   POST signed BLS-to-execution change messages to beacon node
+  credentials consolidate-prepare [opts]  Preview EIP-7251 consolidation TX (source→target or self-upgrade)
+  credentials consolidate-submit [opts]   Send EIP-7251 consolidation TX via temporary keystore
+
 Utility:
   help                    Show this help text
 
@@ -75,6 +85,13 @@ Examples:
   ./scripts/eth2qs.sh validator-manage --exit
   ./scripts/eth2qs.sh validator-manage --consolidate
   ./scripts/eth2qs.sh validator-withdrawal-changes --generate --submit --yes
+  ./scripts/eth2qs.sh credentials audit
+  ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:5052 --pubkeys 0xabc...
+  ./scripts/eth2qs.sh credentials audit --pubkey-file /path/to/pubkeys.txt --el-rpc http://127.0.0.1:8545 --json
+  ./scripts/eth2qs.sh credentials change-prepare --withdrawal-address 0xYourAddr --mnemonic-file /safe/mnemonic
+  ./scripts/eth2qs.sh credentials change-submit --out-dir validator_withdrawal_changes/run-latest
+  ./scripts/eth2qs.sh credentials consolidate-prepare --source 0xSRC --target 0xTGT
+  ./scripts/eth2qs.sh credentials consolidate-submit --source 0xSRC --target 0xTGT
 EOF
 }
 
@@ -182,6 +199,33 @@ case "$cmd" in
         ;;
     validator-withdrawal-changes)
         run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" "$@"
+        ;;
+    credentials)
+        # credentials <subcommand> [args...]
+        # audit             → validator_credentials.sh audit
+        # change-prepare    → validator_withdrawal_changes.sh --generate (with safety guards)
+        # change-submit     → validator_withdrawal_changes.sh --submit
+        # consolidate-prepare → validator_manage.sh --consolidate --dry-run
+        # consolidate-submit  → validator_manage.sh --consolidate
+        cred_subcmd="${1:-help}"
+        if [[ $# -gt 0 ]]; then shift; fi
+        case "$cred_subcmd" in
+            audit)
+                run_cmd "$ROOT_DIR/install/utils/validator_credentials.sh" audit "$@"
+                ;;
+            change-prepare|change-submit|consolidate-prepare|consolidate-submit)
+                echo "The '$cred_subcmd' subcommand is not yet available (coming in a later PR)." >&2
+                exit 1
+                ;;
+            help|-h|--help)
+                usage
+                ;;
+            *)
+                echo "Unknown credentials subcommand: $cred_subcmd" >&2
+                echo "Run './scripts/eth2qs.sh help' for supported commands." >&2
+                exit 1
+                ;;
+        esac
         ;;
     *)
         echo "Unknown command: $cmd" >&2
