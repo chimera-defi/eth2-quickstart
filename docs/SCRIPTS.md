@@ -59,7 +59,8 @@ Validator helpers:
 - `./scripts/eth2qs.sh validator-create-0x02` for the 0x02 entry checklist and deposit CLI launcher.
 - `./scripts/eth2qs.sh validator-deploy --num-validators 1 --withdrawal-type 0x01|0x02` for key generation, import, and deposit-data creation.
 - `./scripts/eth2qs.sh validator-withdrawal-changes --dry-run --generate --submit --yes` to preview BLS-to-execution credential changes on `0x00` validators without executing them.
-- `./scripts/eth2qs.sh validator-withdrawal-changes --generate --submit --yes` to generate and POST signed BLS-to-execution changes on `0x00` validators.
+- `./scripts/eth2qs.sh credentials change-prepare --withdrawal-address <addr> --mnemonic-file <path> --force-online --yes` to generate signed BLS-to-execution messages (use `--force-online` only in test/CI; production signing should be air-gapped).
+- `./scripts/eth2qs.sh credentials change-submit --beacon-url <url> --yes` to POST previously generated messages to the beacon node.
 - `./scripts/eth2qs.sh validator-manage` for the combined exit / consolidation menu.
 - `./scripts/eth2qs.sh credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]` — read-only: show credential prefix (0x00/0x01/0x02), balance, status, BLS-change queue state, and withdrawal-address type (EOA / EIP-7702 / contract) for each validator. Works without local keystores; source: `install/utils/validator_credentials.sh`.
 

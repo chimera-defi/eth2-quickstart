@@ -209,7 +209,15 @@ case "$cmd" in
             audit)
                 run_cmd "$ROOT_DIR/install/utils/validator_credentials.sh" audit "$@"
                 ;;
-            change-prepare|change-submit|consolidate-prepare|consolidate-submit)
+            change-prepare)
+                # Offline-sign BLS-to-execution change messages (refuses if online by default)
+                run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" --generate "$@"
+                ;;
+            change-submit)
+                # POST signed BLS-to-execution change messages to the beacon node
+                run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" --submit "$@"
+                ;;
+            consolidate-prepare|consolidate-submit)
                 echo "The '$cred_subcmd' subcommand is not yet available (coming in a later PR)." >&2
                 exit 1
                 ;;
