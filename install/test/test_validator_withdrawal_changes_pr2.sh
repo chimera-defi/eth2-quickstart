@@ -69,7 +69,7 @@ cat > "$FIXTURE_VALIDATORS" <<'JSONEOF'
 JSONEOF
 
 MNEMONIC_FILE="$TMPDIR_TEST/mnemonic.txt"
-printf 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\n' > "$MNEMONIC_FILE"
+printf 'word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12\n' > "$MNEMONIC_FILE"
 
 ADDR="0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
 
