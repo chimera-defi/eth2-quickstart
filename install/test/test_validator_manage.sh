@@ -72,7 +72,7 @@ test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys() {
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
     source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
-    target_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+    target_pubkey="0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     runner="$temp_root/run.sh"
 
@@ -106,7 +106,7 @@ EOF
 
     output="$(printf '%s\n%s\n%s\n' "$source_pubkey" "$target_pubkey" "$priv_key" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner" 2>&1 || true)"
 
-    printf '%s\n' "$output" | grep -q 'Source and target pubkeys must be different.'
+    printf '%s\n' "$output" | grep -q 'Target pubkey not found in local inventory:'
     [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
 
     rm -rf "$temp_root"

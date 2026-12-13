@@ -218,9 +218,13 @@ case "$cmd" in
                 # POST signed BLS-to-execution change messages to the beacon node
                 run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" --submit "$@"
                 ;;
-            consolidate-prepare|consolidate-submit)
-                echo "The '$cred_subcmd' subcommand is not yet available (coming in a later PR)." >&2
-                exit 1
+            consolidate-prepare)
+                # Dry-run: show fee, calldata, cast command — do not submit
+                run_cmd "$ROOT_DIR/install/utils/validator_manage.sh" --consolidate --dry-run "$@"
+                ;;
+            consolidate-submit)
+                # Submit the consolidation transaction
+                run_cmd "$ROOT_DIR/install/utils/validator_manage.sh" --consolidate "$@"
                 ;;
             help|-h|--help)
                 usage

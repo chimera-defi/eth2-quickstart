@@ -36,23 +36,37 @@ fi
 
 ACTION=""
 CONSOLIDATE_DRY_RUN=false
+SRC_PUBKEY=""
+TGT_PUBKEY=""
+EL_RPC="${EL_RPC:-http://127.0.0.1:8545}"
+AUTO_YES=false
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --exit)        ACTION="exit" ;;
-            --consolidate) ACTION="consolidate" ;;
-            --dry-run)     CONSOLIDATE_DRY_RUN=true ;;
+            --exit)          ACTION="exit" ;;
+            --consolidate)   ACTION="consolidate" ;;
+            --dry-run)       CONSOLIDATE_DRY_RUN=true ;;
+            --source-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; SRC_PUBKEY="$2"; shift ;;
+            --target-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; TGT_PUBKEY="$2"; shift ;;
+            --el-rpc)        [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; EL_RPC="$2"; shift ;;
+            --yes)           AUTO_YES=true ;;
             --help|-h)
                 cat <<'EOF'
 Usage: ./install/utils/validator_manage.sh [options]
 
 Options:
-  --exit          Initiate voluntary exit for one or more local validators
-  --consolidate   Consolidate two local validators via EIP-7251
-  --dry-run       Preview consolidation without importing keys or sending TXs
-  --help          Show this help
+  --exit                     Initiate voluntary exit for one or more local validators
+  --consolidate              Consolidate validators via EIP-7251
+  --dry-run                  Preview consolidation without importing keys or sending TXs
+  --source-pubkey <0xPUBKEY> Source validator pubkey (non-interactive)
+  --target-pubkey <0xPUBKEY> Target validator pubkey; if same as source -> self-upgrade 0x01->0x02
+  --el-rpc <URL>             Execution layer RPC (default: http://127.0.0.1:8545)
+  --yes                      Skip the confirmation prompt (for scripted submit)
+  --help                     Show this help
 
+Passing the same pubkey to --source-pubkey and --target-pubkey performs a valid
+EIP-7251 self-consolidation (0x01 -> 0x02 credential upgrade).
 Without options, an interactive menu is shown.
 
 WARNING: Voluntary exit is permanent and irreversible.
@@ -194,7 +208,7 @@ validate_consolidation_selection() {
     local target_pubkey="$3"
 
     python3 - "$data_file" "$source_pubkey" "$target_pubkey" <<'PYEOF'
-import json, sys
+import json, re, sys
 
 data_file, source_pubkey, target_pubkey = sys.argv[1:4]
 source_pubkey = source_pubkey.strip().lower()
@@ -204,6 +218,7 @@ if not source_pubkey.startswith('0x'):
 if not target_pubkey.startswith('0x'):
     target_pubkey = '0x' + target_pubkey
 
+pubkey_re = re.compile(r'^0x([0-9a-f]{64}|[0-9a-f]{96})$')
 with open(data_file) as fh:
     raw = json.load(fh)
 rows = raw.get('validators', [])
@@ -214,8 +229,10 @@ for row in rows:
         inventory.add(pubkey if pubkey.startswith('0x') else '0x' + pubkey)
 
 errors = []
-if source_pubkey == target_pubkey:
-    errors.append('Source and target pubkeys must be different.')
+if not pubkey_re.match(source_pubkey):
+    errors.append(f'Invalid source pubkey format: {source_pubkey}')
+if not pubkey_re.match(target_pubkey):
+    errors.append(f'Invalid target pubkey format: {target_pubkey}')
 if source_pubkey not in inventory:
     errors.append(f'Source pubkey not found in local inventory: {source_pubkey}')
 if target_pubkey not in inventory:
@@ -523,9 +540,22 @@ prepare_consolidation_signer() {
 cmd_consolidate() {
     local beacon_url
     beacon_url=$(detect_beacon_url)
-    local el_rpc="http://127.0.0.1:8545"
+    local el_rpc="${EL_RPC:-http://127.0.0.1:8545}"
     local consolidation_contract
     consolidation_contract=$(resolve_consolidation_contract) || return 1
+
+    if [[ -n "${SRC_PUBKEY:-}" || -n "${TGT_PUBKEY:-}" ]]; then
+        local pk
+        for pk in "${SRC_PUBKEY:-}" "${TGT_PUBKEY:-}"; do
+            [[ -z "$pk" ]] && continue
+            pk="${pk// /}"
+            [[ "$pk" != 0x* ]] && pk="0x${pk}"
+            if [[ ! "$pk" =~ ^0x([0-9a-fA-F]{64}|[0-9a-fA-F]{96})$ ]]; then
+                log_error "Invalid pubkey format: $pk"
+                return 1
+            fi
+        done
+    fi
 
     printf "
 "
@@ -556,15 +586,17 @@ EOF
     load_local_validators "$tmpfile" || return 0
     print_local_validators "$tmpfile"
 
-    printf "  Enter the SOURCE validator pubkey (will be exited):
-"
-    read -rp "  Source pubkey (0x...): " src_pubkey
-    printf "
-  Enter the TARGET validator pubkey (receives the stake):
-"
-    read -rp "  Target pubkey (0x...): " tgt_pubkey
-    printf "
-"
+    local src_pubkey="${SRC_PUBKEY:-}"
+    local tgt_pubkey="${TGT_PUBKEY:-}"
+    if [[ -z "$src_pubkey" ]]; then
+        printf "  Enter the SOURCE validator pubkey (will be exited):\n"
+        read -rp "  Source pubkey (0x...): " src_pubkey
+    fi
+    if [[ -z "$tgt_pubkey" ]]; then
+        printf "\n  Enter the TARGET validator pubkey (receives the stake):\n"
+        read -rp "  Target pubkey (0x...): " tgt_pubkey
+    fi
+    printf "\n"
 
     if [[ -z "$src_pubkey" || -z "$tgt_pubkey" ]]; then
         log_warn "Both pubkeys are required. Aborting."
@@ -579,6 +611,10 @@ EOF
 
     if ! validate_consolidation_selection "$tmpfile" "$src_pubkey" "$tgt_pubkey"; then
         return 1
+    fi
+
+    if [[ "${src_pubkey,,}" == "${tgt_pubkey,,}" ]]; then
+        log_info "Self-consolidation: upgrading ${src_pubkey} (0x01 -> 0x02 credentials)."
     fi
 
     local chain_id_hex
@@ -659,9 +695,11 @@ print(d.get('result', '0x0'))
         return 0
     fi
 
-    if ! confirm_destructive "Consolidation permanently exits the source validator."; then
-        log_warn "Aborted. Run the temp-keystore flow above manually when ready."
-        return 0
+    if [[ "$AUTO_YES" != "true" ]]; then
+        if ! confirm_destructive "Consolidation permanently exits the source validator."; then
+            log_warn "Aborted. Run the temp-keystore flow above manually when ready."
+            return 0
+        fi
     fi
 
     read -rsp "  Private key of withdrawal address (hidden; imported into a temp keystore): " priv_key
