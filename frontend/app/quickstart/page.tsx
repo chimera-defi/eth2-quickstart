@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import { Button } from '@/components/ui/Button'
+import { VerifiedBox } from '@/components/ui/VerifiedBox'
+import { GET as getNetworkStats } from '@/app/api/network-stats/route'
 import {
   INSTALLATION_STEPS_ONELINER,
   INSTALLATION_STEPS_MANUAL,
@@ -87,7 +89,45 @@ function InstallationStepsList({ steps, idPrefix }: { steps: Step[]; idPrefix: s
   )
 }
 
-export default function QuickstartPage() {
+interface NetworkStats {
+  fetchedAt: string
+  epoch: { current: number; finalized: number; participation: number } | null
+  queue: { entering: number; exiting: number; churn: number } | null
+  spec: { fork: string; maxEffectiveBalance: string; maxConsolidations: string } | null
+  clients: Array<{ name: string; version: string; date: string | null }>
+  validator?: { index: string; credentialType: '0x00' | '0x01' | '0x02' | 'unknown'; status: string; balance: string; pendingChanges: string[]; mismatch: boolean; sources: string[]; fetchedAt: string }
+  source_errors: Record<string, string>
+}
+
+const CLIENT_ALIASES: Record<string, string> = { 'Nimbus-eth1': 'Nimbus-EL', Nimbus: 'Nimbus-CL' }
+
+async function loadNetworkStats(raw?: string): Promise<NetworkStats | null> {
+  try {
+    const q = raw?.trim()
+    const qs = q ? `?${new URLSearchParams({ [q.startsWith('0x') ? 'pubkey' : 'index']: q })}` : ''
+    const res = await getNetworkStats(new Request(`http://localhost/api/network-stats${qs}`))
+    return res.ok ? ((await res.json()) as NetworkStats) : null
+  } catch { return null }
+}
+
+export default async function QuickstartPage({ searchParams }: { searchParams?: { validator?: string; index?: string; pubkey?: string } }) {
+  const rawQuery = searchParams?.validator ?? searchParams?.index ?? searchParams?.pubkey
+  const stats = await loadNetworkStats(rawQuery)
+  const clientMap = new Map((stats?.clients ?? []).map((c) => [c.name.toLowerCase(), c]))
+  const allClients = [
+    ...EXECUTION_CLIENTS.map((c) => ({ name: c.name, type: 'EL' as const })),
+    ...CONSENSUS_CLIENTS.map((c) => ({ name: c.name, type: 'CL' as const })),
+  ]
+  const part = stats?.epoch?.participation
+  const netParams: Array<[string, string | number]> = [
+    ['Current Epoch', stats?.epoch?.current ?? '—'],
+    ['Finalized Epoch', stats?.epoch?.finalized ?? '—'],
+    ['Participation', part == null ? '—' : `${(part <= 1 ? part * 100 : part).toFixed(2)}%`],
+    ['Queue (Enter / Exit / Churn)', stats?.queue ? `${stats.queue.entering} / ${stats.queue.exiting} / ${stats.queue.churn}` : '—'],
+    ['Fork', stats?.spec?.fork ?? '—'],
+    ['MAX_EFFECTIVE_BALANCE', stats?.spec?.maxEffectiveBalance ?? '—'],
+    ['MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD', stats?.spec?.maxConsolidations ?? '—'],
+  ]
   return (
     <div className="min-h-screen py-12 sm:py-16 md:py-24">
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
@@ -120,6 +160,54 @@ export default function QuickstartPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* Live Network & Validator Data */}
+        <section className="mt-10 sm:mt-16 space-y-4">
+          <h2 className="text-lg sm:text-xl font-semibold text-foreground">Live Network Data</h2>
+          <VerifiedBox title="Validator Lookup" fetchedAt={stats?.validator?.fetchedAt ?? stats?.fetchedAt ?? null} error={stats?.source_errors?.validator} defaultOpen={Boolean(rawQuery)}>
+            <form action="/quickstart" method="GET" className="flex flex-col sm:flex-row gap-2">
+              <input type="text" name="validator" placeholder="Validator index (e.g. 12345) or 0x pubkey" aria-label="Validator index or pubkey" className="flex-1 rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground" />
+              <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Look up</button>
+            </form>
+            {stats?.validator && (
+              <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div><dt className="text-muted-foreground">Credential</dt><dd className="font-mono text-foreground">{stats.validator.credentialType}</dd></div>
+                <div><dt className="text-muted-foreground">Status</dt><dd className="font-mono text-foreground">{stats.validator.status}</dd></div>
+                <div><dt className="text-muted-foreground">Balance</dt><dd className="font-mono text-foreground">{stats.validator.balance}</dd></div>
+                <div><dt className="text-muted-foreground">Pending</dt><dd className="font-mono text-foreground">{stats.validator.pendingChanges.join(', ') || 'None'}</dd></div>
+                {stats.validator.mismatch && (
+                  <p className="col-span-full rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-400">
+                    Source mismatch detected: {stats.validator.sources.join(' vs ')}
+                  </p>
+                )}
+              </dl>
+            )}
+          </VerifiedBox>
+          <VerifiedBox title="Network Parameters" fetchedAt={stats?.fetchedAt ?? null} error={!stats ? 'Network parameters unavailable' : undefined}>
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              {netParams.map(([label, val]) => (
+                <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-mono text-foreground">{val}</dd></div>
+              ))}
+            </dl>
+          </VerifiedBox>
+          <VerifiedBox title="Client Versions" fetchedAt={stats?.fetchedAt ?? null} error={!stats ? 'Client versions unavailable' : undefined}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead><tr className="border-b border-border text-left text-muted-foreground"><th className="pb-2 font-medium">Client</th><th className="pb-2 font-medium">Type</th><th className="pb-2 font-medium">Latest version</th><th className="pb-2 font-medium">Date</th></tr></thead>
+                <tbody className="divide-y divide-border">
+                  {allClients.map(({ name, type }) => {
+                    const rel = clientMap.get((CLIENT_ALIASES[name] ?? name).toLowerCase())
+                    return (
+                      <tr key={`${type}-${name}`}>
+                        <td className="py-2 font-medium text-foreground">{name}</td><td className="py-2 font-mono text-muted-foreground">{type}</td><td className="py-2 font-mono text-foreground">{rel?.version ?? '—'}</td><td className="py-2 font-mono text-muted-foreground">{rel?.date ? rel.date.slice(0, 10) : '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </VerifiedBox>
         </section>
         
         {/* Recommended Specs */}
