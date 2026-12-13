@@ -1,0 +1,461 @@
+#!/bin/bash
+
+# Eth2 Quick Start — Validator Credentials Audit
+# Read-only view of validator credential state: prefix (0x00/0x01/0x02),
+# balance, status, pending queue changes, and withdrawal-address type.
+#
+# Works without local keystores: accepts --beacon-url + --pubkeys or --pubkey-file.
+# Falls back to local keystores via validator_list.sh when neither is supplied.
+#
+# Usage:
+#   ./install/utils/validator_credentials.sh audit
+#   ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:5052 --pubkeys 0xabc...,0xdef...
+#   ./scripts/eth2qs.sh credentials audit --pubkey-file /path/to/pubkeys.txt --el-rpc http://127.0.0.1:8545
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/../../" && pwd)"
+
+# shellcheck source=../../lib/common_functions.sh
+source "$ROOT_DIR/lib/common_functions.sh"
+
+# Always route diagnostic output to stderr so stdout stays clean for --json consumers.
+# shellcheck disable=SC2034
+log_info()  { echo -e "${GREEN}[INFO]${NC} $1"   >&2; }
+# shellcheck disable=SC2034
+log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"  >&2; }
+# shellcheck disable=SC2034
+log_error() { echo -e "${RED}[ERROR]${NC} $1"    >&2; }
+# shellcheck source=../../exports.sh
+if [[ -f "$ROOT_DIR/exports.sh" ]]; then
+    source "$ROOT_DIR/exports.sh" 2>/dev/null || true
+fi
+if [[ -f "$ROOT_DIR/config/user_config.env" ]]; then
+    # shellcheck source=/dev/null
+    source "$ROOT_DIR/config/user_config.env" 2>/dev/null || true
+fi
+
+SUBCOMMAND=""
+BEACON_URL=""
+EL_RPC=""
+PUBKEYS_ARG=""
+PUBKEY_FILE=""
+JSON_OUTPUT=false
+
+usage() {
+    cat <<'EOF'
+Usage: ./install/utils/validator_credentials.sh <subcommand> [options]
+
+Subcommands:
+  audit       Read-only: show credential prefix, balance, status, queue state
+
+Options (audit):
+  --beacon-url <url>   Beacon REST API base URL (auto-detected if omitted)
+  --el-rpc <url>       Execution layer RPC for withdrawal-address type check (optional)
+  --pubkeys <csv>      Comma-separated 0x-prefixed pubkeys or indices
+  --pubkey-file <path> File with one pubkey per line (or CSV on first line)
+  --json               Machine-readable output
+  --help               Show this help
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Beacon client auto-detection (mirrors validator_list.sh logic)
+# ---------------------------------------------------------------------------
+
+_detect_beacon_url() {
+    local exec_start
+    exec_start=$(systemctl show cl --property=ExecStart --value 2>/dev/null || true)
+    local port="5052"
+    if echo "$exec_start" | grep -qi "teku"; then port="5051"
+    elif echo "$exec_start" | grep -qi "lodestar"; then port="9596"
+    fi
+    printf 'http://127.0.0.1:%s' "$port"
+}
+
+# ---------------------------------------------------------------------------
+# Beacon API helpers
+# ---------------------------------------------------------------------------
+
+# Returns JSON array of validator objects from /eth/v1/beacon/states/head/validators
+# filtered to the given pubkeys (comma-separated).
+_query_validators() {
+    local beacon_url="$1"
+    local ids_csv="$2"  # comma-separated pubkeys or indices
+
+    local url="${beacon_url}/eth/v1/beacon/states/head/validators?id=${ids_csv}"
+    local resp
+    resp=$(curl -sf --max-time 15 "$url" 2>/dev/null || echo "")
+    if [[ -z "$resp" ]]; then
+        printf '[]'
+        return
+    fi
+    printf '%s' "$resp" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(json.dumps(d.get('data', [])))
+except Exception:
+    print('[]')
+"
+}
+
+# Returns JSON object mapping pubkey→list of pending BLS-to-execution changes from pool.
+_query_pending_bls_changes() {
+    local beacon_url="$1"
+    local url="${beacon_url}/eth/v1/beacon/pool/bls_to_execution_changes"
+    local resp
+    resp=$(curl -sf --max-time 10 "$url" 2>/dev/null || echo "")
+    if [[ -z "$resp" ]]; then
+        printf '{}'
+        return
+    fi
+    printf '%s' "$resp" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    items = d.get('data', [])
+    by_pubkey = {}
+    for item in items:
+        msg = item.get('message', item)
+        pubkey = str(msg.get('from_bls_pubkey', msg.get('validator_index', ''))).lower()
+        if not pubkey.startswith('0x'):
+            pubkey = '0x' + pubkey
+        by_pubkey.setdefault(pubkey, []).append(item)
+    print(json.dumps(by_pubkey))
+except Exception:
+    print('{}')
+"
+}
+
+# Returns address type string: EOA, EIP-7702, contract, unknown, or skip.
+_query_address_type() {
+    local el_rpc="$1"
+    local addr="$2"
+
+    if [[ -z "$el_rpc" || -z "$addr" || "$addr" == "0x0000000000000000000000000000000000000000" ]]; then
+        printf 'skip'
+        return
+    fi
+
+    local resp
+    resp=$(curl -sf --max-time 8 \
+        -X POST "$el_rpc" \
+        -H "Content-Type: application/json" \
+        -d "{\"jsonrpc\":\"2.0\",\"method\":\"eth_getCode\",\"params\":[\"$addr\",\"latest\"],\"id\":1}" \
+        2>/dev/null || echo "")
+
+    if [[ -z "$resp" ]]; then
+        printf 'skip'
+        return
+    fi
+
+    printf '%s' "$resp" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    if 'error' in d:
+        print('skip')
+        sys.exit()
+    code = d.get('result', '0x')
+    if len(code) <= 4:
+        print('EOA')
+    elif code.lower().startswith('0xef0100'):
+        print('EIP-7702')
+    else:
+        print('contract')
+except Exception:
+    print('skip')
+"
+}
+
+# ---------------------------------------------------------------------------
+# Withdrawal address extraction from credentials
+# ---------------------------------------------------------------------------
+
+# Given a hex credential string, return the execution address if prefix is 0x01 or 0x02.
+_cred_to_address() {
+    local cred="$1"
+    python3 -c "
+import sys
+cred = sys.argv[1].lower()
+if not cred.startswith('0x') or len(cred) < 4:
+    print('')
+    sys.exit()
+prefix = cred[2:4]
+if prefix in ('01', '02'):
+    # Last 20 bytes = last 40 hex chars
+    print('0x' + cred[-40:])
+else:
+    print('')
+" "$cred" 2>/dev/null || printf ''
+}
+
+# ---------------------------------------------------------------------------
+# Main audit command
+# ---------------------------------------------------------------------------
+
+cmd_audit() {
+    local beacon_url="$BEACON_URL"
+    if [[ -z "$beacon_url" ]]; then
+        beacon_url=$(_detect_beacon_url)
+    fi
+
+    # Build pubkeys list from args, file, or local keystores
+    local pubkeys_csv=""
+    if [[ -n "$PUBKEYS_ARG" ]]; then
+        pubkeys_csv="$PUBKEYS_ARG"
+    elif [[ -n "$PUBKEY_FILE" ]]; then
+        if [[ ! -f "$PUBKEY_FILE" ]]; then
+            log_error "Pubkey file not found: $PUBKEY_FILE"
+            return 1
+        fi
+        # Accept one-per-line or CSV on first line
+        pubkeys_csv=$(tr '\n' ',' < "$PUBKEY_FILE" | tr -s ',' | sed 's/,$//') || true
+    fi
+
+    # If no explicit pubkeys, fall back to local keystore discovery
+    local using_local=false
+    if [[ -z "$pubkeys_csv" ]]; then
+        if [[ ! -x "$SCRIPT_DIR/validator_list.sh" ]]; then
+            log_error "No pubkeys specified and validator_list.sh not found."
+            log_error "Use --pubkeys or --pubkey-file to specify validators explicitly."
+            return 1
+        fi
+        using_local=true
+        local list_json
+        list_json=$("$SCRIPT_DIR/validator_list.sh" --json 2>/dev/null || echo "")
+        if [[ -z "$list_json" ]]; then
+            log_warn "No local validators found and no --pubkeys supplied."
+            if [[ "$JSON_OUTPUT" == true ]]; then
+                printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
+                    "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            fi
+            return 0
+        fi
+        pubkeys_csv=$(python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+keys = [v.get('validator', {}).get('pubkey', '') for v in d.get('validators', [])]
+print(','.join(k for k in keys if k))
+" "$list_json" 2>/dev/null || true)
+    fi
+
+    if [[ -z "$pubkeys_csv" ]]; then
+        log_warn "No validators to audit."
+        if [[ "$JSON_OUTPUT" == true ]]; then
+            printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
+                "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        fi
+        return 0
+    fi
+
+    log_info "Beacon: $beacon_url"
+    if [[ "$using_local" == true ]]; then
+        log_info "Source: local keystores"
+    else
+        log_info "Source: supplied pubkeys/indices"
+    fi
+
+    # Fetch validator state
+    local validators_json
+    validators_json=$(_query_validators "$beacon_url" "$pubkeys_csv")
+
+    local count
+    count=$(python3 -c "import json,sys; print(len(json.loads(sys.argv[1])))" "$validators_json" 2>/dev/null || echo 0)
+    if [[ "$count" -eq 0 ]]; then
+        log_warn "No validator data returned from beacon node."
+        log_warn "The node may still be syncing or the pubkeys may not be on-chain."
+        if [[ "$JSON_OUTPUT" == true ]]; then
+            printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
+                "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        fi
+        return 0
+    fi
+
+    # Fetch pending BLS-to-execution changes from pool
+    local pending_json
+    pending_json=$(_query_pending_bls_changes "$beacon_url")
+
+    # Build address→type cache: collect unique addresses first, then query EL
+    local addr_type_json="{}"
+    if [[ -n "$EL_RPC" ]]; then
+        local addresses
+        addresses=$(python3 -c "
+import json, sys
+vals = json.loads(sys.argv[1])
+addrs = set()
+for v in vals:
+    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
+    prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else ''
+    if prefix in ('01', '02'):
+        addr = '0x' + cred[-40:]
+        addrs.add(addr.lower())
+print(','.join(addrs))
+" "$validators_json" 2>/dev/null || true)
+
+        if [[ -n "$addresses" ]]; then
+            declare -A addr_map
+            for addr in $(echo "$addresses" | tr ',' '\n'); do
+                [[ -n "$addr" ]] || continue
+                addr_map["$addr"]=$(_query_address_type "$EL_RPC" "$addr")
+            done
+            addr_type_json=$(python3 -c "
+import json, sys
+items = sys.argv[1].split(',')
+d = {}
+for item in items:
+    if '=' in item:
+        k, v = item.split('=', 1)
+        d[k] = v
+print(json.dumps(d))
+" "$(for k in "${!addr_map[@]}"; do printf '%s=%s,' "$k" "${addr_map[$k]}"; done | sed 's/,$//')" 2>/dev/null || printf '{}')
+        fi
+    fi
+
+    if [[ "$JSON_OUTPUT" == true ]]; then
+        python3 - "$validators_json" "$pending_json" "$addr_type_json" "$beacon_url" <<'PYEOF'
+import json, sys
+from datetime import datetime, timezone
+
+validators_json, pending_json, addr_type_json, beacon_url = sys.argv[1:5]
+validators = json.loads(validators_json)
+pending = json.loads(pending_json)
+addr_types = json.loads(addr_type_json)
+
+rows = []
+for v in validators:
+    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
+    prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else '??'
+    pubkey = v.get('validator', {}).get('pubkey', '?')
+    addr = ('0x' + cred[-40:]) if prefix in ('01', '02') else ''
+    addr_type = addr_types.get(addr.lower(), '') if addr else ''
+    has_pending = pubkey.lower() in pending
+    rows.append({
+        'index': v.get('index', '?'),
+        'pubkey': pubkey,
+        'status': v.get('status', '?'),
+        'balance_gwei': int(v.get('balance', 0)),
+        'withdrawal_credentials': cred,
+        'credential_prefix': '0x' + prefix,
+        'withdrawal_address': addr,
+        'withdrawal_address_type': addr_type,
+        'pending_bls_change': has_pending,
+    })
+
+out = {
+    'beacon_url': beacon_url,
+    'generated_at_utc': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+    'validators': rows,
+}
+print(json.dumps(out, indent=2))
+PYEOF
+    else
+        python3 - "$validators_json" "$pending_json" "$addr_type_json" <<'PYEOF'
+import json, sys
+
+validators = json.loads(sys.argv[1])
+pending = json.loads(sys.argv[2])
+addr_types = json.loads(sys.argv[3])
+
+COLS = {
+    'index':  8,
+    'pubkey': 20,
+    'prefix': 7,
+    'status': 22,
+    'balance': 14,
+    'withdrawal_addr': 44,
+    'queue': 7,
+}
+
+hdr = (f"{'Index':<{COLS['index']}}  {'Pubkey (truncated)':<{COLS['pubkey']}}  "
+       f"{'Prefix':<{COLS['prefix']}}  {'Status':<{COLS['status']}}  "
+       f"{'Balance (ETH)':<{COLS['balance']}}  {'Withdrawal Address':<{COLS['withdrawal_addr']}}  Queue")
+print()
+print(hdr)
+print('-' * len(hdr))
+
+for v in validators:
+    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
+    prefix = '0x' + (cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else '??')
+    pubkey = v.get('validator', {}).get('pubkey', '?')
+    pubkey_short = pubkey[:6] + '..' + pubkey[-12:] if len(pubkey) > 20 else pubkey
+    idx = str(v.get('index', '?'))
+    status = v.get('status', '?')
+    balance = int(v.get('balance', 0)) / 1e9
+    addr = ('0x' + cred[-40:]) if prefix in ('0x01', '0x02') else ''
+    addr_type = addr_types.get(addr.lower(), '') if addr else ''
+    addr_display = addr if not addr_type else f'{addr} ({addr_type})'
+    has_pending = pubkey.lower() in pending
+    queue = 'pending' if has_pending else ''
+
+    print(f"{idx:<{COLS['index']}}  {pubkey_short:<{COLS['pubkey']}}  "
+          f"{prefix:<{COLS['prefix']}}  {status:<{COLS['status']}}  "
+          f"{balance:<{COLS['balance']}.6f}  {addr_display:<{COLS['withdrawal_addr']}}  {queue}")
+
+print('-' * len(hdr))
+print(f'  {len(validators)} validator(s)')
+print()
+PYEOF
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+main() {
+    # Parse subcommand
+    if [[ $# -gt 0 ]]; then
+        SUBCOMMAND="$1"
+        shift
+    fi
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --beacon-url)
+                shift; [[ $# -gt 0 ]] || { echo "Missing value for --beacon-url" >&2; exit 1; }
+                BEACON_URL="$1"
+                ;;
+            --el-rpc)
+                shift; [[ $# -gt 0 ]] || { echo "Missing value for --el-rpc" >&2; exit 1; }
+                EL_RPC="$1"
+                ;;
+            --pubkeys)
+                shift; [[ $# -gt 0 ]] || { echo "Missing value for --pubkeys" >&2; exit 1; }
+                PUBKEYS_ARG="$1"
+                ;;
+            --pubkey-file)
+                shift; [[ $# -gt 0 ]] || { echo "Missing value for --pubkey-file" >&2; exit 1; }
+                PUBKEY_FILE="$1"
+                ;;
+            --json)
+                JSON_OUTPUT=true
+                ;;
+            -h|--help)
+                usage; exit 0
+                ;;
+            *)
+                echo "Unknown option: $1" >&2; usage >&2; exit 1
+                ;;
+        esac
+        shift
+    done
+
+    case "$SUBCOMMAND" in
+        audit)
+            cmd_audit
+            ;;
+        ""|help|-h|--help)
+            usage
+            ;;
+        *)
+            echo "Unknown subcommand: $SUBCOMMAND" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
