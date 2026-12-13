@@ -57,6 +57,7 @@ Credential migration (Swiss-army-knife flow for 0x00→0x01→0x02):
   credentials change-submit [opts]   POST signed BLS-to-execution change messages to beacon node
   credentials consolidate-prepare [opts]  Preview EIP-7251 consolidation TX (source→target or self-upgrade)
   credentials consolidate-submit [opts]   Send EIP-7251 consolidation TX via temporary keystore
+  credentials check-address --address ADDR [--el-rpc URL]  Classify EOA / EIP-7702 / contract wallet; show pubkey-exposure advice
 
 Utility:
   do <args...>            Pass through commands directly to ethdo (run 'do --help' for examples)
@@ -217,6 +218,10 @@ case "$cmd" in
             change-submit)
                 # POST signed BLS-to-execution change messages to the beacon node
                 run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" --submit "$@"
+                ;;
+            check-address)
+                # Classify withdrawal address: EOA / EIP-7702 / contract wallet
+                run_cmd "$ROOT_DIR/install/utils/validator_credentials.sh" check-address "$@"
                 ;;
             consolidate-prepare)
                 # Dry-run: show fee, calldata, cast command — do not submit

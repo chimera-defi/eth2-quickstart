@@ -42,13 +42,15 @@ EL_RPC=""
 PUBKEYS_ARG=""
 PUBKEY_FILE=""
 JSON_OUTPUT=false
+CHECK_ADDRESS=""
 
 usage() {
     cat <<'EOF'
 Usage: ./install/utils/validator_credentials.sh <subcommand> [options]
 
 Subcommands:
-  audit       Read-only: show credential prefix, balance, status, queue state
+  audit           Read-only: show credential prefix, balance, status, queue state
+  check-address   Classify a withdrawal address: EOA / EIP-7702 / contract wallet
 
 Options (audit):
   --beacon-url <url>   Beacon REST API base URL (auto-detected if omitted)
@@ -57,6 +59,10 @@ Options (audit):
   --pubkey-file <path> File with one pubkey per line (or CSV on first line)
   --json               Machine-readable output
   --help               Show this help
+
+Options (check-address):
+  --address <addr>     Execution address to classify (required)
+  --el-rpc <url>       Execution layer RPC (default: http://127.0.0.1:8545)
 EOF
 }
 
@@ -402,6 +408,81 @@ PYEOF
 }
 
 # ---------------------------------------------------------------------------
+# check-address: classify a withdrawal address and explain pubkey exposure
+# ---------------------------------------------------------------------------
+
+cmd_check_address() {
+    local addr="$CHECK_ADDRESS"
+    local el_rpc="${EL_RPC:-http://127.0.0.1:8545}"
+
+    if [[ -z "$addr" ]]; then
+        log_error "--address is required for check-address"
+        usage >&2
+        exit 1
+    fi
+
+    # Normalize to EIP-55 checksum form
+    local checksum
+    checksum=$(python3 -c "
+import sys
+addr = sys.argv[1].strip()
+if not addr.startswith('0x') or len(addr) != 42:
+    print('invalid'); sys.exit(1)
+import hashlib
+hex_addr = addr[2:].lower()
+h = hashlib.sha3_256(hex_addr.encode()).hexdigest()
+out = '0x' + ''.join(c.upper() if int(h[i], 16) >= 8 else c for i, c in enumerate(hex_addr))
+print(out)
+" "$addr" 2>/dev/null) || { log_error "Invalid address format: $addr"; exit 1; }
+
+    log_info "Address: $checksum"
+    local addr_type
+    addr_type=$(_query_address_type "$el_rpc" "$checksum")
+
+    case "$addr_type" in
+        EOA)
+            log_info "Type: EOA (externally owned account)"
+            printf '\n'
+            printf '  %bSecurity note:%b\n' "${YELLOW}" "${NC}"
+            printf '  The first transaction you send FROM this address (e.g. a 0x01->0x02\n'
+            printf '  self-consolidation, a merge, or a PQ registration) permanently exposes\n'
+            printf '  its secp256k1 public key on-chain. Any future quantum-capable attacker\n'
+            printf '  who breaks secp256k1 can then control the withdrawal address and:\n'
+            printf '    - exit or drain the validator\n'
+            printf '    - consolidate it into an attacker-controlled validator\n'
+            printf '    - overwrite a PQ registration\n'
+            printf '\n'
+            printf '  For large stakes or long time horizons, prefer a contract wallet\n'
+            printf '  (Safe, Gnosis, ERC-4337 account) whose signers can be rotated.\n'
+            printf '  For stakes under ~10 ETH or a short migration window, an EOA is\n'
+            printf '  acceptable if you understand the trade-off.\n'
+            ;;
+        EIP-7702)
+            log_info "Type: EIP-7702 delegated EOA"
+            printf '\n'
+            printf '  %bNote:%b EIP-7702 gives this EOA contract-like behaviour, but the\n' "${YELLOW}" "${NC}"
+            printf '  underlying secp256k1 key is still exposed on first transaction.\n'
+            printf '  Rotation of the delegate does NOT hide the original key.\n'
+            ;;
+        contract)
+            log_info "Type: contract wallet"
+            printf '\n'
+            printf '  %bGood:%b Contract wallets allow signer rotation.\n' "${GREEN}" "${NC}"
+            printf '  The secp256k1 keys of individual signers are exposed only when THEY\n'
+            printf '  transact. Replace signers after each sensitive operation to minimise\n'
+            printf '  the window of exposure (e.g. Safe guardian rotation after each\n'
+            printf '  consolidation or PQ-registration round).\n'
+            ;;
+        skip|unknown|*)
+            log_warn "Could not classify address (EL RPC unreachable or no response)."
+            printf '  Provide --el-rpc <url> pointing to a synced execution node.\n'
+            exit 1
+            ;;
+    esac
+    printf '\n'
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -433,6 +514,10 @@ main() {
             --json)
                 JSON_OUTPUT=true
                 ;;
+            --address)
+                shift; [[ $# -gt 0 ]] || { echo "Missing value for --address" >&2; exit 1; }
+                CHECK_ADDRESS="$1"
+                ;;
             -h|--help)
                 usage; exit 0
                 ;;
@@ -446,6 +531,9 @@ main() {
     case "$SUBCOMMAND" in
         audit)
             cmd_audit
+            ;;
+        check-address)
+            cmd_check_address
             ;;
         ""|help|-h|--help)
             usage
