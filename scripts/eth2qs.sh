@@ -59,6 +59,7 @@ Credential migration (Swiss-army-knife flow for 0x00→0x01→0x02):
   credentials consolidate-submit [opts]   Send EIP-7251 consolidation TX via temporary keystore
 
 Utility:
+  do <args...>            Pass through commands directly to ethdo (run 'do --help' for examples)
   help                    Show this help text
 
 Examples:
@@ -230,6 +231,9 @@ case "$cmd" in
                 exit 1
                 ;;
         esac
+        ;;
+    do)
+        exec "$ROOT_DIR/install/utils/ethdo_passthrough.sh" "$@"
         ;;
     *)
         echo "Unknown command: $cmd" >&2

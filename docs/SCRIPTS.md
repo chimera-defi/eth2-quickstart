@@ -64,6 +64,14 @@ Validator helpers:
 - `./scripts/eth2qs.sh validator-manage` for the combined exit / consolidation menu.
 - `./scripts/eth2qs.sh credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]` — read-only: show credential prefix (0x00/0x01/0x02), balance, status, BLS-change queue state, and withdrawal-address type (EOA / EIP-7702 / contract) for each validator. Works without local keystores; source: `install/utils/validator_credentials.sh`.
 
+### ethdo passthrough
+
+```bash
+./scripts/eth2qs.sh do validator status --validators=1 --connection=http://127.0.0.1:5052
+./scripts/eth2qs.sh do chain status      --connection=http://127.0.0.1:5052
+./scripts/eth2qs.sh do --help
+```
+
 Maintenance utilities:
 - `./clean_geth_history.sh` (repo root) to prune geth's ancient freezer on an already-synced node and keep `eth1.service` pinned to `--history.chain postmerge`.
 - `./install/utils/update_all.sh` / `./install/utils/update_git.sh` for repo + software-stack updates — full guide: [`install/utils/README_UPDATE_SCRIPTS.md`](../install/utils/README_UPDATE_SCRIPTS.md).
