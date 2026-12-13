@@ -114,32 +114,32 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Passphrase file is accepted (no refusal) and content is never echoed
+# Passphrase file refusal (non-dry-run generate only)
 # ---------------------------------------------------------------------------
 echo ""
-echo "=== Passphrase file ==="
+echo "=== Passphrase guard ==="
 
 PASS_FILE="$TMPDIR_TEST/passphrase.txt"
 printf 'secretpass\n' > "$PASS_FILE"
 
-# --mnemonic-password-file is accepted (not refused); passphrase not in output
-OUTPUT=$(PATH="$OFFLINE_DIR:$PATH" bash "$VWC" \
+# Non-dry-run --generate with --mnemonic-password-file must be refused
+OUT=$(PATH="$OFFLINE_DIR:$PATH" bash "$VWC" \
     --generate \
-    --dry-run \
     --validators-json "$FIXTURE_VALIDATORS" \
     --withdrawal-address "$ADDR" \
     --mnemonic-file "$MNEMONIC_FILE" \
     --mnemonic-password-file "$PASS_FILE" 2>&1 || true)
-if echo "$OUTPUT" | grep -q "secretpass"; then
-    fail "passphrase content not leaked in output"
+if echo "$OUT" | grep -q "not supported"; then
+    pass "--mnemonic-password-file is refused for non-dry-run generate"
 else
-    pass "passphrase content not leaked in output"
+    fail "--mnemonic-password-file is refused for non-dry-run generate"
 fi
 
-if echo "$OUTPUT" | grep -q "not supported\|not allowed\|refused"; then
-    fail "--mnemonic-password-file is accepted (not refused)"
+# Passphrase refusal must NOT expose the passphrase content in output
+if echo "$OUT" | grep -q "secretpass"; then
+    fail "passphrase content not leaked in refusal output"
 else
-    pass "--mnemonic-password-file is accepted (not refused)"
+    pass "passphrase content not leaked in refusal output"
 fi
 
 # ---------------------------------------------------------------------------

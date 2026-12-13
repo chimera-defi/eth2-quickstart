@@ -227,7 +227,6 @@ test_generate_and_submit_0x00_changes() {
         --yes \
         --withdrawal-address 0x1111111111111111111111111111111111111111 \
         --mnemonic-file "$temp_root/mnemonic.txt" \
-        --mnemonic-password-file "$temp_root/password.txt" \
         --out-dir "$out_dir" \
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052)"
@@ -249,6 +248,31 @@ test_generate_and_submit_0x00_changes() {
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_passphrase_file_refused() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+
+    set +e
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --yes \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --mnemonic-password-file "$temp_root/password.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh 2>&1)"
+    local rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Mnemonic passphrases are not supported"
+
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Validator Withdrawal Change Test Suite"
 echo "=========================================="
@@ -258,6 +282,7 @@ run_test "inventory shows withdrawal types" test_inventory_shows_withdrawal_type
 run_test "submit requires generation manifest" test_submit_requires_generation_manifest
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
+run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 
 echo ""
 echo "=========================================="

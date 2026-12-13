@@ -451,6 +451,16 @@ generate_changes() {
         return 1
     fi
 
+    # --- Passphrase guard: staking-deposit-cli only accepts --mnemonic_password
+    # on argv, which exposes it in /proc/<pid>/cmdline and ps. ---
+    if [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
+        log_error "Mnemonic passphrases are not supported."
+        log_error "The staking-deposit-cli only accepts --mnemonic_password on the command"
+        log_error "line, which would expose the passphrase in /proc/<pid>/cmdline and ps."
+        log_error "Use a passphrase-free withdrawal mnemonic, or run the deposit CLI manually."
+        return 1
+    fi
+
     local launcher
     launcher=$(detect_deposit_launcher) || return 1
 
