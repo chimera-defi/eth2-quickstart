@@ -52,6 +52,14 @@ else
     fail "invalid address format rejected"
 fi
 
+# 2b. Non-hex chars after 0x rejected (0x + 40 g's)
+OUT=$("$VC" check-address --address "0xgggggggggggggggggggggggggggggggggggggggg" 2>&1 || true)
+if echo "$OUT" | grep -q "Invalid address"; then
+    pass "0x + non-hex chars rejected"
+else
+    fail "0x + non-hex chars rejected"
+fi
+
 # 3. EOA classification + pubkey-exposure warning
 OUT=$(bash -c "
     source \"$VC\"

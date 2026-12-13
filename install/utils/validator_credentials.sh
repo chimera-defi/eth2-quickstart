@@ -421,19 +421,42 @@ cmd_check_address() {
         exit 1
     fi
 
-    # Normalize to EIP-55 checksum form
+    # Normalize to EIP-55 checksum form (Keccak-256, no external deps)
     local checksum
-    checksum=$(python3 -c "
-import sys
-addr = sys.argv[1].strip()
-if not addr.startswith('0x') or len(addr) != 42:
-    print('invalid'); sys.exit(1)
-import hashlib
-hex_addr = addr[2:].lower()
-h = hashlib.sha3_256(hex_addr.encode()).hexdigest()
-out = '0x' + ''.join(c.upper() if int(h[i], 16) >= 8 else c for i, c in enumerate(hex_addr))
-print(out)
-" "$addr" 2>/dev/null) || { log_error "Invalid address format: $addr"; exit 1; }
+    checksum=$(python3 -c '
+import sys,re
+addr=sys.argv[1].strip()
+if not addr.startswith("0x") or len(addr)!=42 or not re.match(r"^[0-9a-fA-F]{40}$",addr[2:]):
+    print("invalid");sys.exit(1)
+RC=[0x0000000000000001,0x0000000000008082,0x800000000000808A,0x8000000080008000,0x000000000000808B,0x0000000080000001,0x8000000080008081,0x8000000000008009,0x000000000000008A,0x0000000000000088,0x0000000080008009,0x000000008000000A,0x000000008000808B,0x800000000000008B,0x8000000000008089,0x8000000000008003,0x8000000000008002,0x8000000000000080,0x000000000000800A,0x800000008000000A,0x8000000080008081,0x8000000000008080,0x0000000080000001,0x8000000080008008]
+ROT=[[0,36,3,41,18],[1,44,10,45,2],[62,6,43,15,61],[28,55,25,21,56],[27,20,39,8,14]]
+rol=lambda x,n:((x<<n)|(x>>(64-n)))&0xFFFFFFFFFFFFFFFF
+def f(s):
+ for rc in RC:
+  C=[s[x][0]^s[x][1]^s[x][2]^s[x][3]^s[x][4] for x in range(5)]
+  D=[C[(x-1)%5]^rol(C[(x+1)%5],1) for x in range(5)]
+  s=[[s[x][y]^D[x] for y in range(5)] for x in range(5)]
+  B=[[0]*5 for _ in range(5)]
+  for x in range(5):
+   for y in range(5):B[y][(2*x+3*y)%5]=rol(s[x][y],ROT[x][y])
+  s=[[(B[x][y]^((~B[(x+1)%5][y])&B[(x+2)%5][y]))&0xFFFFFFFFFFFFFFFF for y in range(5)] for x in range(5)]
+  s[0][0]^=rc
+ return s
+def k256(d):
+ r=136;m=bytearray(d);m.append(1)
+ while len(m)%r:m.append(0)
+ m[-1]|=128;st=[[0]*5 for _ in range(5)]
+ for i in range(0,len(m),r):
+  b=m[i:i+r]
+  for j in range(17):st[j%5][j//5]^=int.from_bytes(b[j*8:j*8+8],"little")
+  st=f(st)
+ o=b""
+ for y in range(5):
+  for x in range(5):o+=st[x][y].to_bytes(8,"little")
+ return o[:32].hex()
+h=addr[2:].lower();kh=k256(h.encode())
+print("0x"+"".join(c.upper() if int(kh[i],16)>=8 else c for i,c in enumerate(h)))
+' "$addr" 2>/dev/null) || { log_error "Invalid address format: $addr"; exit 1; }
 
     log_info "Address: $checksum"
     local addr_type
