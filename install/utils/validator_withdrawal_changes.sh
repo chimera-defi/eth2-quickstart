@@ -599,13 +599,15 @@ for item in items:
     addr = item.get("message", item).get("to_execution_address", "")
     if addr:
         print(addr)
-        break' "$file" 2>/dev/null || echo "")
-        if [[ -n "$file_addr" ]]; then
-            _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
-                log_error "Address check failed in generated file. Aborting submission."
-                return 1
-            }
+        break' "$file" 2>/dev/null || true)
+        if [[ -z "$file_addr" ]]; then
+            log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
+            return 1
         fi
+        _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
+            log_error "Address check failed in generated file. Aborting submission."
+            return 1
+        }
     done
 
     local submitted=0

@@ -58,22 +58,27 @@ if [[ -n "${MOCK_MNEMONIC_LOG:-}" ]]; then
 fi
 out_dir=""
 indices=""
+exec_addr=""
 for arg in "$@"; do
     case "$arg" in
         --bls_to_execution_changes_folder=*) out_dir="${arg#*=}" ;;
         --validator_indices=*) indices="${arg#*=}" ;;
+        --execution_address=*) exec_addr="${arg#*=}" ;;
     esac
 done
 mkdir -p "$out_dir"
-python3 - "$out_dir" "$indices" <<'PYEOF'
+python3 - "$out_dir" "$indices" "$exec_addr" <<'PYEOF'
 import json, os, sys
-out_dir, indices = sys.argv[1:3]
+out_dir, indices, exec_addr = sys.argv[1:4]
 idxs = [i for i in indices.split(',') if i]
 # Mirror the real staking-deposit-cli: ONE timestamped file for ALL validators,
 # not one file per index. Fixed epoch keeps the assertion deterministic.
+# Include to_execution_address so the submit address check can verify it.
 path = os.path.join(out_dir, 'bls_to_execution_change-1700000000.json')
+records = [{'message': {'to_execution_address': exec_addr, 'validator_index': idx},
+             'signature': '0xdeadbeef'} for idx in idxs]
 with open(path, 'w') as fh:
-    json.dump({'mock': True, 'validator_indices': idxs}, fh)
+    json.dump(records, fh)
     fh.write('\n')
 PYEOF
 EOF
@@ -183,7 +188,7 @@ test_submit_only_accepts_manifest_withdrawal_address() {
     curl_log="$temp_root/curl.log"
     out_dir="$temp_root/generated"
     mkdir -p "$out_dir"
-    printf '{"mock":true}\n' > "$out_dir/bls_to_execution_change-101.json"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
     cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
 {
   "chain": "mainnet",
