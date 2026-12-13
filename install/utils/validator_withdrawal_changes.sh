@@ -451,16 +451,6 @@ generate_changes() {
         return 1
     fi
 
-    # --- Passphrase guard: deposit CLI exposes --mnemonic_password on argv ---
-    if [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
-        log_error "Mnemonic passphrases are not supported."
-        log_error "The staking-deposit-cli only accepts --mnemonic_password on the command"
-        log_error "line, which would expose the passphrase in /proc/<pid>/cmdline and ps."
-        log_error "Use a passphrase-free withdrawal mnemonic, or run the deposit CLI manually:"
-        log_error "  deposit generate-bls-to-execution-change --mnemonic_password=... ..."
-        return 1
-    fi
-
     local launcher
     launcher=$(detect_deposit_launcher) || return 1
 
@@ -822,16 +812,6 @@ PYEOF
         log_error "Signing uses your withdrawal mnemonic. Run on an air-gapped machine, then"
         log_error "transfer the generated JSON to the online node and use --submit there."
         log_error "To override (test/CI only): pass --force-online"
-        return 1
-    fi
-
-    # --- Passphrase guard (also enforced inside generate_changes) ---
-    # Dry-run never invokes the deposit CLI, so there is no argv-exposure risk.
-    if [[ "$GENERATE" == true ]] && [[ "$DRY_RUN" != true ]] && [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
-        log_error "Mnemonic passphrases are not supported."
-        log_error "The staking-deposit-cli only accepts --mnemonic_password on the command"
-        log_error "line, which would expose the passphrase in /proc/<pid>/cmdline and ps."
-        log_error "Use a passphrase-free withdrawal mnemonic, or run the deposit CLI manually."
         return 1
     fi
 
