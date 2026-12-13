@@ -58,22 +58,27 @@ if [[ -n "${MOCK_MNEMONIC_LOG:-}" ]]; then
 fi
 out_dir=""
 indices=""
+exec_addr=""
 for arg in "$@"; do
     case "$arg" in
         --bls_to_execution_changes_folder=*) out_dir="${arg#*=}" ;;
         --validator_indices=*) indices="${arg#*=}" ;;
+        --execution_address=*) exec_addr="${arg#*=}" ;;
     esac
 done
 mkdir -p "$out_dir"
-python3 - "$out_dir" "$indices" <<'PYEOF'
+python3 - "$out_dir" "$indices" "$exec_addr" <<'PYEOF'
 import json, os, sys
-out_dir, indices = sys.argv[1:3]
+out_dir, indices, exec_addr = sys.argv[1:4]
 idxs = [i for i in indices.split(',') if i]
 # Mirror the real staking-deposit-cli: ONE timestamped file for ALL validators,
 # not one file per index. Fixed epoch keeps the assertion deterministic.
+# Include to_execution_address so the submit address check can verify it.
 path = os.path.join(out_dir, 'bls_to_execution_change-1700000000.json')
+records = [{'message': {'to_execution_address': exec_addr, 'validator_index': idx},
+             'signature': '0xdeadbeef'} for idx in idxs]
 with open(path, 'w') as fh:
-    json.dump({'mock': True, 'validator_indices': idxs}, fh)
+    json.dump(records, fh)
     fh.write('\n')
 PYEOF
 EOF
@@ -87,7 +92,13 @@ printf '200'
 exit 0
 EOF
 
-    chmod +x "$temp_root/bin/deposit.sh" "$temp_root/bin/curl"
+    # Fake ip(8) that returns no default route — simulates an offline machine,
+    # which is the correct operating environment for BLS signing.
+    cat > "$temp_root/bin/ip" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+    chmod +x "$temp_root/bin/deposit.sh" "$temp_root/bin/curl" "$temp_root/bin/ip"
 
     cat > "$temp_root/mnemonic.txt" <<'EOF'
 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
@@ -177,7 +188,7 @@ test_submit_only_accepts_manifest_withdrawal_address() {
     curl_log="$temp_root/curl.log"
     out_dir="$temp_root/generated"
     mkdir -p "$out_dir"
-    printf '{"mock":true}\n' > "$out_dir/bls_to_execution_change-101.json"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
     cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
 {
   "chain": "mainnet",
@@ -221,7 +232,6 @@ test_generate_and_submit_0x00_changes() {
         --yes \
         --withdrawal-address 0x1111111111111111111111111111111111111111 \
         --mnemonic-file "$temp_root/mnemonic.txt" \
-        --mnemonic-password-file "$temp_root/password.txt" \
         --out-dir "$out_dir" \
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052)"
@@ -243,6 +253,31 @@ test_generate_and_submit_0x00_changes() {
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_passphrase_file_refused() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+
+    set +e
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --yes \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --mnemonic-password-file "$temp_root/password.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh 2>&1)"
+    local rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Mnemonic passphrases are not supported"
+
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Validator Withdrawal Change Test Suite"
 echo "=========================================="
@@ -252,6 +287,7 @@ run_test "inventory shows withdrawal types" test_inventory_shows_withdrawal_type
 run_test "submit requires generation manifest" test_submit_requires_generation_manifest
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
+run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 
 echo ""
 echo "=========================================="

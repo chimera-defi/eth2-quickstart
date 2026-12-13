@@ -42,6 +42,7 @@ SELECTED_WITHDRAWAL_CREDENTIALS=""
 GENERATED_OUTPUT_DIR=""
 MANIFEST_FILENAME=".eth2qs-withdrawal-manifest"
 DRY_RUN=false
+FORCE_ONLINE=false
 
 usage() {
     cat <<'USAGE'
@@ -55,23 +56,140 @@ Options:
   --submit                    Submit generated JSON files to the beacon node.
   --yes                       Skip the final confirmation prompt before submit.
   --dry-run                   Print the planned actions without writing or submitting.
-  --withdrawal-address <addr> Execution address to write into the change message.
+  --withdrawal-address <addr> Execution address to write into the change message
+                              (must be EIP-55 checksummed or all-lowercase hex).
   --mnemonic-file <path>      File containing the withdrawal mnemonic.
-  --mnemonic-password-file <path>
-                              File containing the mnemonic password (optional).
   --validators-json <path>    Use a fixture or captured validator_list --json output.
   --beacon-url <url>          Override the beacon REST API base URL.
   --chain <name>              Signing chain for the deposit CLI (default: mainnet).
   --out-dir <path>            Folder to write generated messages (default: validator_withdrawal_changes/).
   --deposit-tool <auto|deposit|deposit-sh>
                               Select the local deposit CLI launcher.
+  --force-online              Allow --generate to run on a networked machine.
+                              Default: refuse if a default route is detected.
   --help                      Show this help.
+
+Security model for --generate:
+  Signing uses your withdrawal mnemonic.  Run on an air-gapped machine, then
+  transfer the generated JSON to the online node and submit with --submit.
+  --force-online overrides the network check for test/CI environments.
+  Mnemonic passphrases are NOT supported: the deposit CLI has no non-argv
+  route for --mnemonic_password, which would expose it in process listings.
 
 This helper focuses on BLS-to-execution changes for 0x00 validators.
 It shows the local validator inventory, filters by withdrawal credential type,
 generates signed change messages with the deposit CLI, and can submit them
 to the local beacon node REST API.
 USAGE
+}
+
+# ---------------------------------------------------------------------------
+# Network detection — used by the online guard in generate_changes().
+# Fail-safe: returns 0 (online) unless a default-route lookup positively
+# confirms the machine has no default route on either IP family.
+# ---------------------------------------------------------------------------
+_is_networked() {
+    if ip route show default 2>/dev/null | grep -q .; then
+        return 0  # IPv4 default route present
+    fi
+    if ip -6 route show default 2>/dev/null | grep -q .; then
+        return 0  # IPv6 default route present
+    fi
+    if ! command -v ip &>/dev/null; then
+        return 0  # ip(8) absent — cannot determine; assume online
+    fi
+    return 1  # no default route on either family
+}
+
+# ---------------------------------------------------------------------------
+# EIP-55 address checksum computation.
+# Tries cast(1) (Foundry) first, then falls back to an embedded pure-Python
+# Keccak-256 that works on stock Python 3 without extra packages.
+# Outputs the checksummed form on stdout, or exits non-zero on failure.
+# ---------------------------------------------------------------------------
+_eip55_checksum() {
+    local addr="$1"
+    if command -v cast &>/dev/null; then
+        cast to-checksum-address "$addr" 2>/dev/null
+        return
+    fi
+    # Embedded pure-Python Keccak-256 for EIP-55 (pre-NIST Keccak, not SHA3)
+    python3 - "$addr" <<'PYEOF'
+import sys
+_RC=[0x0000000000000001,0x0000000000008082,0x800000000000808A,
+     0x8000000080008000,0x000000000000808B,0x0000000080000001,
+     0x8000000080008081,0x8000000000008009,0x000000000000008A,
+     0x0000000000000088,0x0000000080008009,0x000000008000000A,
+     0x000000008000808B,0x800000000000008B,0x8000000000008089,
+     0x8000000000008003,0x8000000000008002,0x8000000000000080,
+     0x000000000000800A,0x800000008000000A,0x8000000080008081,
+     0x8000000000008080,0x0000000080000001,0x8000000080008008]
+_RHO=[[0,36,3,41,18],[1,44,10,45,2],[62,6,43,15,61],[28,55,25,21,56],[27,20,39,8,14]]
+def _r(x,n):return((x<<n)|(x>>(64-n)))&0xFFFFFFFFFFFFFFFF
+def _f(A):
+    for i in range(24):
+        C=[A[x][0]^A[x][1]^A[x][2]^A[x][3]^A[x][4]for x in range(5)]
+        D=[C[(x-1)%5]^_r(C[(x+1)%5],1)for x in range(5)]
+        A=[[A[x][y]^D[x]for y in range(5)]for x in range(5)]
+        B=[[0]*5 for _ in range(5)]
+        for x in range(5):
+            for y in range(5):B[y][(2*x+3*y)%5]=_r(A[x][y],_RHO[x][y])
+        A=[[B[x][y]^((B[(x+1)%5][y]^0xFFFFFFFFFFFFFFFF)&B[(x+2)%5][y])for y in range(5)]for x in range(5)]
+        A[0][0]^=_RC[i]
+    return A
+def keccak256(data):
+    r=136;m=bytearray(data)+b'\x01'
+    while len(m)%r:m+=b'\x00'
+    m[-1]|=0x80
+    s=[[0]*5 for _ in range(5)]
+    for b in range(0,len(m),r):
+        for i in range(0,r,8):
+            x,y=i//8%5,i//8//5;s[x][y]^=int.from_bytes(m[b+i:b+i+8],'little')
+        s=_f(s)
+    return b''.join(s[i//8%5][i//8//5].to_bytes(8,'little')for i in range(0,32,8))
+addr=sys.argv[1].lower()[2:]
+h=keccak256(addr.encode()).hex()
+print('0x'+''.join(c.upper()if int(h[i],16)>=8 else c for i,c in enumerate(addr)))
+PYEOF
+}
+
+# ---------------------------------------------------------------------------
+# Triple withdrawal-address verification (called at input, in generated JSON,
+# and before submit POST).  Never prints a "correct" form for a bad address —
+# the user must re-verify independently.
+# ---------------------------------------------------------------------------
+_verify_withdrawal_address() {
+    local addr="$1"
+    local label="${2:-Withdrawal address}"
+
+    # Pass 1: format
+    if ! [[ "$addr" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+        log_error "$label is not a valid Ethereum address: '$addr'"
+        log_error "  Must be 0x followed by exactly 40 hexadecimal characters."
+        return 1
+    fi
+
+    # Pass 2: compute EIP-55 checksum
+    local checksum
+    checksum=$(_eip55_checksum "$addr") || {
+        log_error "EIP-55 checksum computation failed for '$addr'."
+        return 1
+    }
+    if [[ -z "$checksum" ]]; then
+        log_error "EIP-55 checksum returned empty. Ensure cast (Foundry) or Python 3 is available."
+        return 1
+    fi
+
+    # Pass 3: compare (all-lowercase input is accepted; mixed-case must match EIP-55 exactly)
+    local addr_lower="${addr,,}"
+    if [[ "$addr" != "$addr_lower" && "$addr" != "$checksum" ]]; then
+        log_error "$label has an incorrect EIP-55 checksum."
+        log_error "  Re-verify the address from an independent source before proceeding."
+        return 1
+    fi
+
+    log_info "$label (EIP-55 verified): $checksum"
+    return 0
 }
 
 load_inventory_json() {
@@ -324,6 +442,25 @@ read_file_or_prompt() {
 }
 
 generate_changes() {
+    # --- Online guard: refuse to sign on a networked machine by default ---
+    if [[ "$FORCE_ONLINE" != true ]] && _is_networked; then
+        log_error "Refusing to generate signed BLS-to-execution messages on a networked machine."
+        log_error "Signing uses your withdrawal mnemonic. Run on an air-gapped machine, then"
+        log_error "transfer the generated JSON to the online node and use --submit there."
+        log_error "To override (test/CI only): pass --force-online"
+        return 1
+    fi
+
+    # --- Passphrase guard: staking-deposit-cli only accepts --mnemonic_password
+    # on argv, which exposes it in /proc/<pid>/cmdline and ps. ---
+    if [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
+        log_error "Mnemonic passphrases are not supported."
+        log_error "The staking-deposit-cli only accepts --mnemonic_password on the command"
+        log_error "line, which would expose the passphrase in /proc/<pid>/cmdline and ps."
+        log_error "Use a passphrase-free withdrawal mnemonic, or run the deposit CLI manually."
+        return 1
+    fi
+
     local launcher
     launcher=$(detect_deposit_launcher) || return 1
 
@@ -334,10 +471,6 @@ generate_changes() {
 
     local mnemonic
     mnemonic=$(read_file_or_prompt "Withdrawal mnemonic" "$MNEMONIC_FILE" true) || return 1
-    local mnemonic_password=""
-    if [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
-        mnemonic_password=$(read_file_or_prompt "Mnemonic password" "$MNEMONIC_PASSWORD_FILE" true) || return 1
-    fi
 
     cleanup_stale_staging_dirs
 
@@ -357,16 +490,10 @@ generate_changes() {
         --bls_withdrawal_credentials_list="$SELECTED_WITHDRAWAL_CREDENTIALS"
         --execution_address="$WITHDRAWAL_ADDRESS"
     )
-    if [[ -n "$mnemonic_password" ]]; then
-        args+=(--mnemonic_password="$mnemonic_password")
-    fi
 
     log_info "Generating BLS-to-execution changes with $launcher"
-    # Feed the mnemonic on stdin instead of via --mnemonic= on argv, so the
-    # master secret never appears in /proc/<pid>/cmdline or `ps` while the
-    # deposit CLI runs. The CLI prompts for the mnemonic when the flag is
-    # omitted and reads it from stdin. (A mnemonic passphrase, if used, still
-    # transits --mnemonic_password on argv — the CLI does not prompt for it.)
+    # Mnemonic is fed on stdin so it never appears in /proc/<pid>/cmdline or ps.
+    # The deposit CLI prompts for it when --mnemonic is omitted and reads from stdin.
     printf '%s\n' "$mnemonic" | "$launcher" "${args[@]}"
     write_generation_manifest "$target_dir" || return 1
 }
@@ -418,7 +545,18 @@ preview_submission() {
     log_info "Dry run: submission would POST these files to ${beacon_url}/eth/v1/beacon/pool/bls_to_execution_changes:"
     local file
     for file in "${files[@]}"; do
-        printf '  %s\n' "$(basename "$file")"
+        local preview_addr
+        # shellcheck disable=SC2016
+        preview_addr=$(python3 -c 'import json,sys
+with open(sys.argv[1]) as fh:
+    d = json.load(fh)
+items = d if isinstance(d, list) else [d]
+for item in items:
+    addr = item.get("message", item).get("to_execution_address", "")
+    if addr:
+        print(addr)
+        break' "$file" 2>/dev/null || echo "")
+        printf '  %s%s\n' "$(basename "$file")" "${preview_addr:+  → to_execution_address: $preview_addr}"
     done
 }
 
@@ -448,9 +586,32 @@ submit_changes() {
         return 1
     fi
 
+    # Verify to_execution_address in every generated file before any POST (3rd checksum point)
+    local file
+    for file in "${files[@]}"; do
+        local file_addr
+        # shellcheck disable=SC2016
+        file_addr=$(python3 -c 'import json,sys
+with open(sys.argv[1]) as fh:
+    d = json.load(fh)
+items = d if isinstance(d, list) else [d]
+for item in items:
+    addr = item.get("message", item).get("to_execution_address", "")
+    if addr:
+        print(addr)
+        break' "$file" 2>/dev/null || true)
+        if [[ -z "$file_addr" ]]; then
+            log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
+            return 1
+        fi
+        _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
+            log_error "Address check failed in generated file. Aborting submission."
+            return 1
+        }
+    done
+
     local submitted=0
     local failed=0
-    local file
     for file in "${files[@]}"; do
         log_info "Submitting $(basename "$file")"
         local response_file http_code
@@ -543,6 +704,9 @@ main() {
                 shift
                 [[ $# -gt 0 ]] || { echo "Missing value for --deposit-tool" >&2; exit 1; }
                 DEPOSIT_TOOL="$1"
+                ;;
+            --force-online)
+                FORCE_ONLINE=true
                 ;;
             -h|--help)
                 usage
@@ -652,6 +816,20 @@ PYEOF
     if [[ "$GENERATE" != true && "$SUBMIT" != true ]]; then
         log_info "Run again with --generate to create signed messages or --submit to POST existing JSON files."
         return 0
+    fi
+
+    # --- Online guard (also enforced inside generate_changes; here we catch --dry-run) ---
+    if [[ "$GENERATE" == true ]] && [[ "$FORCE_ONLINE" != true ]] && _is_networked; then
+        log_error "Refusing to generate signed BLS-to-execution messages on a networked machine."
+        log_error "Signing uses your withdrawal mnemonic. Run on an air-gapped machine, then"
+        log_error "transfer the generated JSON to the online node and use --submit there."
+        log_error "To override (test/CI only): pass --force-online"
+        return 1
+    fi
+
+    # Address verification pass 1: validate the user-supplied withdrawal address
+    if [[ "$GENERATE" == true && -n "$WITHDRAWAL_ADDRESS" ]]; then
+        _verify_withdrawal_address "$WITHDRAWAL_ADDRESS" "--withdrawal-address" || return 1
     fi
 
     if [[ "$SELECTOR" != "all" && "$SELECTOR" != "0x00" ]]; then
