@@ -88,10 +88,6 @@ Examples:
   ./scripts/eth2qs.sh credentials audit
   ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:5052 --pubkeys 0xabc...
   ./scripts/eth2qs.sh credentials audit --pubkey-file /path/to/pubkeys.txt --el-rpc http://127.0.0.1:8545 --json
-  ./scripts/eth2qs.sh credentials change-prepare --withdrawal-address 0xYourAddr --mnemonic-file /safe/mnemonic
-  ./scripts/eth2qs.sh credentials change-submit --out-dir validator_withdrawal_changes/run-latest
-  ./scripts/eth2qs.sh credentials consolidate-prepare --source 0xSRC --target 0xTGT
-  ./scripts/eth2qs.sh credentials consolidate-submit --source 0xSRC --target 0xTGT
 EOF
 }
 

@@ -19,6 +19,14 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../../" && pwd)"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$ROOT_DIR/lib/common_functions.sh"
+
+# Always route diagnostic output to stderr so stdout stays clean for --json consumers.
+# shellcheck disable=SC2034
+log_info()  { echo -e "${GREEN}[INFO]${NC} $1"   >&2; }
+# shellcheck disable=SC2034
+log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"  >&2; }
+# shellcheck disable=SC2034
+log_error() { echo -e "${RED}[ERROR]${NC} $1"    >&2; }
 # shellcheck source=../../exports.sh
 if [[ -f "$ROOT_DIR/exports.sh" ]]; then
     source "$ROOT_DIR/exports.sh" 2>/dev/null || true
@@ -220,6 +228,10 @@ cmd_audit() {
         list_json=$("$SCRIPT_DIR/validator_list.sh" --json 2>/dev/null || echo "")
         if [[ -z "$list_json" ]]; then
             log_warn "No local validators found and no --pubkeys supplied."
+            if [[ "$JSON_OUTPUT" == true ]]; then
+                printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
+                    "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            fi
             return 0
         fi
         pubkeys_csv=$(python3 -c "
@@ -232,16 +244,18 @@ print(','.join(k for k in keys if k))
 
     if [[ -z "$pubkeys_csv" ]]; then
         log_warn "No validators to audit."
+        if [[ "$JSON_OUTPUT" == true ]]; then
+            printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
+                "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        fi
         return 0
     fi
 
-    if [[ "$JSON_OUTPUT" != true ]]; then
-        log_info "Beacon: $beacon_url"
-        if [[ "$using_local" == true ]]; then
-            log_info "Source: local keystores"
-        else
-            log_info "Source: supplied pubkeys/indices"
-        fi
+    log_info "Beacon: $beacon_url"
+    if [[ "$using_local" == true ]]; then
+        log_info "Source: local keystores"
+    else
+        log_info "Source: supplied pubkeys/indices"
     fi
 
     # Fetch validator state

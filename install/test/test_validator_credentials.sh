@@ -119,6 +119,24 @@ else
     fail "JSON has 'generated_at_utc' key"
 fi
 
+# Assert stdout is parseable JSON with no ANSI or log lines mixed in
+if python3 -c "
+import json, sys
+raw = sys.argv[1]
+# Any line starting with an ANSI escape or '[INFO]' / '[WARN]' means log leakage
+lines = raw.strip().splitlines()
+for line in lines:
+    assert not line.startswith('\x1b['), f'ANSI escape in stdout: {line!r}'
+    for tok in ('[INFO]', '[WARN]', '[ERROR]'):
+        assert tok not in line, f'Log token {tok!r} leaked to stdout: {line!r}'
+# Must be valid JSON
+json.loads(raw)
+" "$JSON_OUT" 2>/dev/null; then
+    pass "JSON stdout is pure parseable JSON (no log leakage)"
+else
+    fail "JSON stdout is pure parseable JSON (no log leakage)"
+fi
+
 # ---------------------------------------------------------------------------
 # Test: credential prefix detection
 # ---------------------------------------------------------------------------
@@ -176,6 +194,60 @@ TABLE_OUT=$(bash "$CREDS_SCRIPT" audit \
 if echo "$TABLE_OUT" | grep -q "0x00"; then pass "table shows 0x00"; else fail "table shows 0x00"; fi
 if echo "$TABLE_OUT" | grep -q "0x01"; then pass "table shows 0x01"; else fail "table shows 0x01"; fi
 if echo "$TABLE_OUT" | grep -q "validator(s)"; then pass "table shows validator count"; else fail "table shows validator count"; fi
+
+# ---------------------------------------------------------------------------
+# Test: _query_address_type via real script code path (fake EL RPC)
+# ---------------------------------------------------------------------------
+
+echo ""
+echo "=== _query_address_type via real code path ==="
+
+# EL RPC that returns EIP-7702 code for the 0x01 validator's withdrawal address
+EIP7702_CURL="$FIXTURE_DIR/curl_7702"
+cat > "$EIP7702_CURL" <<FAKECURL7702
+#!/bin/bash
+URL=""
+while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+        -sf|--max-time|-X|-H|-d) shift ;;
+        *) URL="\$1" ;;
+    esac
+    shift
+done
+if echo "\${URL:-}" | grep -q "bls_to_execution"; then
+    echo '{"data":[]}'
+elif echo "\${URL:-}" | grep -q "validators"; then
+    cat "$VALIDATORS_FIXTURE_FILE"
+else
+    # EL RPC: return EIP-7702 code
+    echo '{"jsonrpc":"2.0","result":"0xef01001234567890","id":1}'
+fi
+FAKECURL7702
+chmod +x "$EIP7702_CURL"
+
+EIP7702_DIR="$FIXTURE_DIR/eip7702_path"
+mkdir -p "$EIP7702_DIR"
+cp "$EIP7702_CURL" "$EIP7702_DIR/curl"
+# shellcheck disable=SC2031
+EIP7702_JSON=$(PATH="$EIP7702_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$PUBKEY_FILE" \
+    --el-rpc "http://fake-el:8545" \
+    --json 2>/dev/null) || EIP7702_JSON=""
+
+if python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+vals = d.get('validators', [])
+addrs = [v for v in vals if v.get('credential_prefix') == '0x01']
+assert addrs, 'No 0x01 validator'
+assert addrs[0].get('withdrawal_address_type') == 'EIP-7702', \
+    f'Expected EIP-7702, got: {addrs[0].get(\"withdrawal_address_type\")}'
+" "$EIP7702_JSON" 2>/dev/null; then
+    pass "_query_address_type real path: EIP-7702 code classified as EIP-7702"
+else
+    fail "_query_address_type real path: EIP-7702 code classified as EIP-7702"
+fi
 
 # ---------------------------------------------------------------------------
 # Test: EIP-7702 detection logic (pure Python, no network)
