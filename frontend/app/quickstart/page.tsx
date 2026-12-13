@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import { Button } from '@/components/ui/Button'
 import { VerifiedBox } from '@/components/ui/VerifiedBox'
+import { ValidatorLookup } from '@/components/ui/ValidatorLookup'
 import { GET as getNetworkStats } from '@/app/api/network-stats/route'
 import {
   INSTALLATION_STEPS_ONELINER,
@@ -13,6 +14,8 @@ import {
   SITE_CONFIG,
 } from '@/lib/constants'
 import { ArrowRight, Server, HardDrive, Cpu, ExternalLink } from 'lucide-react'
+
+export const revalidate = 300
 
 const PAGE_TITLE = 'Get Started - ETH2 Quick Start'
 const PAGE_DESCRIPTION =
@@ -95,24 +98,20 @@ interface NetworkStats {
   queue: { entering: number; exiting: number; churn: number } | null
   spec: { fork: string; maxEffectiveBalance: string; maxConsolidations: string } | null
   clients: Array<{ name: string; version: string; date: string | null }>
-  validator?: { index: string; credentialType: '0x00' | '0x01' | '0x02' | 'unknown'; status: string; balance: string; pendingChanges: string[]; mismatch: boolean; sources: string[]; fetchedAt: string }
   source_errors: Record<string, string>
 }
 
 const CLIENT_ALIASES: Record<string, string> = { 'Nimbus-eth1': 'Nimbus-EL', Nimbus: 'Nimbus-CL' }
 
-async function loadNetworkStats(raw?: string): Promise<NetworkStats | null> {
+async function loadNetworkStats(): Promise<NetworkStats | null> {
   try {
-    const q = raw?.trim()
-    const qs = q ? `?${new URLSearchParams({ [q.startsWith('0x') ? 'pubkey' : 'index']: q })}` : ''
-    const res = await getNetworkStats(new Request(`http://localhost/api/network-stats${qs}`))
+    const res = await getNetworkStats(new Request('http://localhost/api/network-stats'))
     return res.ok ? ((await res.json()) as NetworkStats) : null
   } catch { return null }
 }
 
-export default async function QuickstartPage({ searchParams }: { searchParams?: { validator?: string; index?: string; pubkey?: string } }) {
-  const rawQuery = searchParams?.validator ?? searchParams?.index ?? searchParams?.pubkey
-  const stats = await loadNetworkStats(rawQuery)
+export default async function QuickstartPage() {
+  const stats = await loadNetworkStats()
   const clientMap = new Map((stats?.clients ?? []).map((c) => [c.name.toLowerCase(), c]))
   const allClients = [
     ...EXECUTION_CLIENTS.map((c) => ({ name: c.name, type: 'EL' as const })),
@@ -165,24 +164,8 @@ export default async function QuickstartPage({ searchParams }: { searchParams?: 
         {/* Live Network & Validator Data */}
         <section className="mt-10 sm:mt-16 space-y-4">
           <h2 className="text-lg sm:text-xl font-semibold text-foreground">Live Network Data</h2>
-          <VerifiedBox title="Validator Lookup" fetchedAt={stats?.validator?.fetchedAt ?? stats?.fetchedAt ?? null} error={stats?.source_errors?.validator} defaultOpen={Boolean(rawQuery)}>
-            <form action="/quickstart" method="GET" className="flex flex-col sm:flex-row gap-2">
-              <input type="text" name="validator" placeholder="Validator index (e.g. 12345) or 0x pubkey" aria-label="Validator index or pubkey" className="flex-1 rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground" />
-              <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Look up</button>
-            </form>
-            {stats?.validator && (
-              <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div><dt className="text-muted-foreground">Credential</dt><dd className="font-mono text-foreground">{stats.validator.credentialType}</dd></div>
-                <div><dt className="text-muted-foreground">Status</dt><dd className="font-mono text-foreground">{stats.validator.status}</dd></div>
-                <div><dt className="text-muted-foreground">Balance</dt><dd className="font-mono text-foreground">{stats.validator.balance}</dd></div>
-                <div><dt className="text-muted-foreground">Pending</dt><dd className="font-mono text-foreground">{stats.validator.pendingChanges.join(', ') || 'None'}</dd></div>
-                {stats.validator.mismatch && (
-                  <p className="col-span-full rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-400">
-                    Source mismatch detected: {stats.validator.sources.join(' vs ')}
-                  </p>
-                )}
-              </dl>
-            )}
+          <VerifiedBox title="Validator Lookup" fetchedAt={null}>
+            <ValidatorLookup />
           </VerifiedBox>
           <VerifiedBox title="Network Parameters" fetchedAt={stats?.fetchedAt ?? null} error={!stats ? 'Network parameters unavailable' : undefined}>
             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
