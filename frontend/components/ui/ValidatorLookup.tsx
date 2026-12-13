@@ -28,6 +28,10 @@ export function ValidatorLookup() {
     try {
       const param = q.startsWith('0x') ? `pubkey=${encodeURIComponent(q)}` : `index=${encodeURIComponent(q)}`
       const res = await fetch(`/api/network-stats?${param}`)
+      if (res.status === 404 || res.status === 503) {
+        setError('Validator lookup is temporarily unavailable — the API is deploying. Try again shortly.')
+        return
+      }
       const data = await res.json()
       if (data.source_errors?.validator) {
         setError(data.source_errors.validator)
