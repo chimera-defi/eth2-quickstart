@@ -30,7 +30,7 @@ run_check() {
     local mock_fn="$1"; shift
     curl() { $mock_fn; }
     export -f curl
-    bash -c "source \"$VC\"; curl() { $mock_fn; }; _query_address_type 'http://mock:8545' '0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF'"
+    bash -c ". \"$VC\"; curl() { $mock_fn; }; _query_address_type 'http://mock:8545' '0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF'"
 }
 
 ADDR_VALID="0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF"
@@ -62,7 +62,7 @@ fi
 
 # 3. EOA classification + pubkey-exposure warning
 OUT=$(bash -c "
-    source \"$VC\"
+    . \"$VC\"
     CHECK_ADDRESS=\"$ADDR_VALID\"
     EL_RPC='http://mock:8545'
     _query_address_type() { echo 'EOA'; }
@@ -76,7 +76,7 @@ fi
 
 # 4. EIP-7702 classification
 OUT=$(bash -c "
-    source \"$VC\"
+    . \"$VC\"
     CHECK_ADDRESS=\"$ADDR_VALID\"
     EL_RPC='http://mock:8545'
     _query_address_type() { echo 'EIP-7702'; }
@@ -90,7 +90,7 @@ fi
 
 # 5. contract wallet classification
 OUT=$(bash -c "
-    source \"$VC\"
+    . \"$VC\"
     CHECK_ADDRESS=\"$ADDR_VALID\"
     EL_RPC='http://mock:8545'
     _query_address_type() { echo 'contract'; }
@@ -105,7 +105,7 @@ fi
 # 6. Unreachable EL RPC exits non-zero
 RC=0
 OUT=$(bash -c "
-    source \"$VC\"
+    . \"$VC\"
     CHECK_ADDRESS=\"$ADDR_VALID\"
     EL_RPC='http://mock:8545'
     _query_address_type() { echo 'skip'; }
