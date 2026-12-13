@@ -87,7 +87,13 @@ printf '200'
 exit 0
 EOF
 
-    chmod +x "$temp_root/bin/deposit.sh" "$temp_root/bin/curl"
+    # Fake ip(8) that returns no default route — simulates an offline machine,
+    # which is the correct operating environment for BLS signing.
+    cat > "$temp_root/bin/ip" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+    chmod +x "$temp_root/bin/deposit.sh" "$temp_root/bin/curl" "$temp_root/bin/ip"
 
     cat > "$temp_root/mnemonic.txt" <<'EOF'
 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about

@@ -826,7 +826,8 @@ PYEOF
     fi
 
     # --- Passphrase guard (also enforced inside generate_changes) ---
-    if [[ "$GENERATE" == true ]] && [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
+    # Dry-run never invokes the deposit CLI, so there is no argv-exposure risk.
+    if [[ "$GENERATE" == true ]] && [[ "$DRY_RUN" != true ]] && [[ -n "$MNEMONIC_PASSWORD_FILE" ]]; then
         log_error "Mnemonic passphrases are not supported."
         log_error "The staking-deposit-cli only accepts --mnemonic_password on the command"
         log_error "line, which would expose the passphrase in /proc/<pid>/cmdline and ps."
