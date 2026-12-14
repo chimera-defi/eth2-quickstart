@@ -48,13 +48,11 @@ through a daily scheduled rebuild.
 A merge goes live within minutes, for both new routes and edits to existing
 pages, so treat a merge to `master` as publishing to a public website.
 
-Because CloudFront caches aggressively (`s-maxage`, `stale-while-revalidate`),
-give a change a minute and force-reload if you still see the old version.
+GitHub Pages caches pages for about 10 minutes; force-reload if you still see the old version.
 
 To preview a production build locally before merging:
 
 ```bash
 bun run build
-bun run start                     # quick preview; Next warns it isn't the standalone server
-node .next/standalone/server.js   # production-faithful (matches what's deployed)
+bunx serve out                    # serves the static export, as Pages does
 ```

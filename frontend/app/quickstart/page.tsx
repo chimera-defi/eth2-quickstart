@@ -93,7 +93,11 @@ function InstallationStepsList({ steps, idPrefix }: { steps: Step[]; idPrefix: s
 const CLIENT_ALIASES: Record<string, string> = { 'Nimbus-eth1': 'Nimbus-EL', Nimbus: 'Nimbus-CL' }
 
 export default async function QuickstartPage() {
-  const stats = await getNetworkStats().catch(() => null)
+  // Cap build-time fetching at 30 s so a slow upstream can't stall the static export.
+  const stats = await Promise.race([
+    getNetworkStats().catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
+  ])
   const clientMap = new Map((stats?.clients ?? []).map((c) => [c.name.toLowerCase(), c]))
   const allClients = [
     ...EXECUTION_CLIENTS.map((c) => ({ name: c.name, type: 'EL' as const })),
