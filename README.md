@@ -129,7 +129,13 @@ This is a repo-backed operations skill, not a standalone blockchain package.
 
 ### Installation
 
-Before setup, verify from your local machine that you can sign in to the server with your SSH key. Download the project and run the first setup phase on the server.
+Before setup, add your SSH key from your local machine and check that you can sign in with it (required: setup disables password login, so this prevents lockout):
+
+```bash
+ssh-copy-id root@<your-server-ip>
+```
+
+Then download the project and run the first setup phase on the server.
 
 1. **Download and prepare**:
    ```bash
