@@ -1,4 +1,4 @@
-export const dynamic = 'force-dynamic'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const BEACON = 'https://beaconcha.in/api/v1'
 const GH = 'https://api.github.com/repos'
@@ -17,13 +17,13 @@ type Rec = Record<string, unknown>
 
 async function fetchJson<T>(url: string, cacheable: boolean): Promise<{ data: T | null; limited: boolean; error?: string }> {
   try {
-    const init: RequestInit & { next?: { revalidate: number } } = {
+    const init: RequestInit = {
       headers: HEADERS,
       signal: AbortSignal.timeout(8000),
-      ...(cacheable ? { next: { revalidate: 300 } } : { cache: 'no-store' }),
+      cache: cacheable ? 'force-cache' : 'no-store',
     }
     const res = await fetch(url, init)
-    if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
+    if (res.status === 429 || res.status === 403) {
       return { data: null, limited: true, error: 'rate_limited' }
     }
     if (!res.ok) return { data: null, limited: false, error: `HTTP ${res.status}` }
@@ -38,18 +38,18 @@ const toCred = (raw: unknown): Cred => {
   return p === '0x00' || p === '0x01' || p === '0x02' ? p : 'unknown'
 }
 
-function parseQuery(url: URL): { q: string | null; bad: boolean } {
-  const idx = url.searchParams.get('index')?.trim()
-  const pk = url.searchParams.get('pubkey')?.trim()
+function parseQuery(params: URLSearchParams): { q: string | null; bad: boolean } {
+  const idx = params.get('index')?.trim()
+  const pk = params.get('pubkey')?.trim()
   if (idx) return /^\d{1,10}$/.test(idx) ? { q: idx, bad: false } : { q: null, bad: true }
   if (pk) return /^0x[0-9a-fA-F]{96}$/.test(pk) ? { q: pk, bad: false } : { q: null, bad: true }
   return { q: null, bad: false }
 }
 
-export async function GET(request: Request): Promise<Response> {
+export async function getNetworkStats(params = new URLSearchParams()) {
   const fetchedAt = new Date().toISOString()
   const source_errors: Record<string, string> = {}
-  const { q: valQuery, bad: valInvalid } = parseQuery(new URL(request.url))
+  const { q: valQuery, bad: valInvalid } = parseQuery(params)
 
   let epoch: { current: number; finalized: number; participation: number } | null = null
   let queue: { entering: number; exiting: number; churn: number } | null = null
@@ -66,6 +66,7 @@ export async function GET(request: Request): Promise<Response> {
     epoch = { current, finalized: typeof d.finalized === 'number' ? d.finalized : Math.max(0, current - 2), participation: Number(d.globalparticipationrate ?? 0) }
   } else source_errors.epoch = eRes.error ?? 'unavailable'
   if (!beaconLim) {
+    await delay(1000)
     const [qRes, sRes] = await Promise.all([fetchJson<{ data?: Rec }>(`${BEACON}/validators/queue`, true), fetchJson<{ data?: Rec }>(`${BEACON}/config/spec`, true)])
     if (qRes.limited || sRes.limited) beaconLim = true
     if (qRes.data?.data) {
@@ -84,6 +85,7 @@ export async function GET(request: Request): Promise<Response> {
   let ghLim = false
   for (const [repo, name] of REPOS) {
     if (ghLim) { clients.push({ name, version: 'rate_limited', date: null }); continue }
+    await delay(1000)
     const r = await fetchJson<{ tag_name?: string; published_at?: string }>(`${GH}/${repo}/releases/latest`, true)
     if (r.limited) { ghLim = true; source_errors.clients = 'rate_limited'; clients.push({ name, version: 'rate_limited', date: null }) }
     else if (r.data?.tag_name) clients.push({ name, version: r.data.tag_name, date: r.data.published_at ?? null })
@@ -112,8 +114,5 @@ export async function GET(request: Request): Promise<Response> {
     } else source_errors.validator = s1.limited ? 'rate_limited' : 'Validator lookup unavailable'
   } else if (valQuery) source_errors.validator = 'rate_limited'
 
-  return Response.json(
-    { fetchedAt, epoch, queue, spec, clients, ...(validator ? { validator } : {}), source_errors },
-    { headers: { 'Cache-Control': valQuery ? 'no-store' : 's-maxage=300, stale-while-revalidate=60' } },
-  )
+  return { fetchedAt, epoch, queue, spec, clients, validator, source_errors }
 }

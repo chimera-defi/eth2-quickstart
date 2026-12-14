@@ -2,16 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   images: {
-    domains: [],
+    unoptimized: true,
     formats: ['image/avif', 'image/webp'],
   },
-  // Enable static export for deployment flexibility
-  output: 'standalone',
-  async redirects() {
-    return [
-      { source: '/learn', destination: '/quickstart', permanent: true },
-    ]
-  },
+  output: 'export',
+  trailingSlash: true,
 }
 
 module.exports = nextConfig
