@@ -15,7 +15,7 @@ The blog lives in the Next.js frontend (`frontend/app/blog/`). Articles are **ha
 All of it is live at **[eth2quickstart.com](https://eth2quickstart.com)** — e.g.
 [`/blog`](https://eth2quickstart.com/blog). **Merging to `master` publishes automatically**
 (within minutes, edits included), so a merged article change is public immediately. Preview
-locally with `bun run build && bun run start` in `frontend/` first — see
+locally with `bun run build && bunx serve out` in `frontend/` first — see
 [frontend/README.md](../frontend/README.md#deployment).
 
 ---

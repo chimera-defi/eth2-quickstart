@@ -2,8 +2,7 @@ import type { Metadata } from 'next'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import { Button } from '@/components/ui/Button'
 import { VerifiedBox } from '@/components/ui/VerifiedBox'
-import { ValidatorLookup } from '@/components/ui/ValidatorLookup'
-import { GET as getNetworkStats } from '@/app/api/network-stats/route'
+import { getNetworkStats } from '@/lib/network-stats'
 import {
   INSTALLATION_STEPS_ONELINER,
   INSTALLATION_STEPS_MANUAL,
@@ -15,8 +14,6 @@ import {
 } from '@/lib/constants'
 import { ArrowRight, Server, HardDrive, Cpu, ExternalLink } from 'lucide-react'
 
-export const revalidate = 300
-
 const PAGE_TITLE = 'Get Started - ETH2 Quick Start'
 const PAGE_DESCRIPTION =
   'Get your Ethereum node running in 30 minutes. One-liner or manual install with run_1.sh and run_2.sh.'
@@ -25,7 +22,7 @@ const PAGE_OG_ALT = 'Get your Ethereum node running in 30 minutes — one-liner 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
-  alternates: { canonical: '/quickstart' },
+  alternates: { canonical: '/quickstart/' },
   openGraph: {
     type: 'website',
     siteName: SITE_CONFIG.shortName,
@@ -92,26 +89,14 @@ function InstallationStepsList({ steps, idPrefix }: { steps: Step[]; idPrefix: s
   )
 }
 
-interface NetworkStats {
-  fetchedAt: string
-  epoch: { current: number; finalized: number; participation: number } | null
-  queue: { entering: number; exiting: number; churn: number } | null
-  spec: { fork: string; maxEffectiveBalance: string; maxConsolidations: string } | null
-  clients: Array<{ name: string; version: string; date: string | null }>
-  source_errors: Record<string, string>
-}
-
 const CLIENT_ALIASES: Record<string, string> = { 'Nimbus-eth1': 'Nimbus-EL', Nimbus: 'Nimbus-CL' }
 
-async function loadNetworkStats(): Promise<NetworkStats | null> {
-  try {
-    const res = await getNetworkStats(new Request('http://localhost/api/network-stats'))
-    return res.ok ? ((await res.json()) as NetworkStats) : null
-  } catch { return null }
-}
-
 export default async function QuickstartPage() {
-  const stats = await loadNetworkStats()
+  // Cap build-time fetching at 30 s so a slow upstream can't stall the static export.
+  const stats = await Promise.race([
+    getNetworkStats().catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
+  ])
   const clientMap = new Map((stats?.clients ?? []).map((c) => [c.name.toLowerCase(), c]))
   const allClients = [
     ...EXECUTION_CLIENTS.map((c) => ({ name: c.name, type: 'EL' as const })),
@@ -161,20 +146,20 @@ export default async function QuickstartPage() {
           </ul>
         </section>
 
-        {/* Live Network & Validator Data */}
+        {/* Network & Validator Data */}
         <section className="mt-10 sm:mt-16 space-y-4">
-          <h2 className="text-lg sm:text-xl font-semibold text-foreground">Live Network Data</h2>
-          <VerifiedBox title="Validator Lookup" fetchedAt={null}>
-            <ValidatorLookup />
-          </VerifiedBox>
-          <VerifiedBox title="Network Parameters" fetchedAt={stats?.fetchedAt ?? null} error={!stats ? 'Network parameters unavailable' : undefined}>
-            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              {netParams.map(([label, val]) => (
-                <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-mono text-foreground">{val}</dd></div>
-              ))}
-            </dl>
-          </VerifiedBox>
-          <VerifiedBox title="Client Versions" fetchedAt={stats?.fetchedAt ?? null} error={!stats ? 'Client versions unavailable' : undefined}>
+          <h2 className="text-lg sm:text-xl font-semibold text-foreground">Network Data</h2>
+          {/* Beacon data needs a beaconcha.in API key the static build doesn't have; show the box only when it loaded. */}
+          {(stats?.epoch || stats?.queue || stats?.spec) && (
+            <VerifiedBox title="Network Parameters" snapshot fetchedAt={stats?.fetchedAt ?? null}>
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                {netParams.map(([label, val]) => (
+                  <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-mono text-foreground">{val}</dd></div>
+                ))}
+              </dl>
+            </VerifiedBox>
+          )}
+          <VerifiedBox title="Client Versions" snapshot fetchedAt={stats?.fetchedAt ?? null} error={!stats?.clients.some(c => !['unavailable', 'rate_limited'].includes(c.version)) ? 'Client versions unavailable' : undefined}>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead><tr className="border-b border-border text-left text-muted-foreground"><th className="pb-2 font-medium">Client</th><th className="pb-2 font-medium">Type</th><th className="pb-2 font-medium">Latest version</th><th className="pb-2 font-medium">Date</th></tr></thead>

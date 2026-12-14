@@ -29,7 +29,8 @@ const routes: { path: string; priority: number }[] = [
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return routes.map(({ path, priority }) => ({
-    url: `${SITE_CONFIG.url}${path}`,
+    // Pages exports with trailingSlash, so page URLs end in '/'; files (.txt/.html) don't.
+    url: `${SITE_CONFIG.url}${path === '' || /\.[a-z]+$/.test(path) ? path : `${path}/`}`,
     changeFrequency: 'monthly',
     priority,
   }))

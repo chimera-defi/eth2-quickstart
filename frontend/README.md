@@ -40,20 +40,19 @@ frontend/
 (`eth2-quickstart.com`, with a hyphen, does not resolve; it was a stale reference in the code
 until it was corrected, so don't reintroduce it.)
 
-**Merging to `master` publishes automatically.** There is no deploy step in this
-repo — no workflow, no `vercel.json`/`amplify.yml`. The pipeline is configured
-outside the repository: it builds the Next.js standalone output
-(`output: 'standalone'` in `next.config.js`) and serves it behind CloudFront.
+**Merging to `master` publishes automatically.** `.github/workflows/pages.yml`
+builds the static export (`output: 'export'` in `next.config.js`, written to
+`frontend/out/`) and deploys it to GitHub Pages; `public/CNAME` holds the domain.
+There is no server: no API routes, and build-time data (client versions) refreshes
+through a daily scheduled rebuild.
 A merge goes live within minutes, for both new routes and edits to existing
 pages, so treat a merge to `master` as publishing to a public website.
 
-Because CloudFront caches aggressively (`s-maxage`, `stale-while-revalidate`),
-give a change a minute and force-reload if you still see the old version.
+GitHub Pages caches pages for about 10 minutes; force-reload if you still see the old version.
 
 To preview a production build locally before merging:
 
 ```bash
 bun run build
-bun run start                     # quick preview; Next warns it isn't the standalone server
-node .next/standalone/server.js   # production-faithful (matches what's deployed)
+bunx serve out                    # serves the static export, as Pages does
 ```
