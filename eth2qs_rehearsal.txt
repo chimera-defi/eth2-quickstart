@@ -1,0 +1,62 @@
+# eth2qs Devnet Rehearsal Transcript
+# Scenario: Prysm, 3 validators, all 0x00 credentials
+# Date: 2026-12-14
+# Mock beacon: http://127.0.0.1:19000
+# Mock EL RPC: http://127.0.0.1:19001
+
+## Step 1: Credential Audit
+$ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pubkeys 0xabc1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+[0;32m[INFO][0m Beacon: http://127.0.0.1:19000
+[0;32m[INFO][0m Source: supplied pubkeys/indices
+
+Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
+------------------------------------------------------------------------------------------------------------------------------------
+100       0xabc1..000000000001  0x00     active_ongoing          32.000000                                                     
+------------------------------------------------------------------------------------------------------------------------------------
+  1 validator(s)
+
+## Step 2: Address Classification
+$ ./scripts/eth2qs.sh credentials check-address --address 0x71C7656EC7ab88b098defB751B7401B5f6d8976F --el-rpc http://127.0.0.1:19001
+[0;32m[INFO][0m Address: 0x71C7656EC7aB88b098deFb751B7401B5f6D8976F
+[0;32m[INFO][0m Type: EOA (externally owned account)
+
+  [1;33mSecurity note:[0m
+  The first transaction you send FROM this address (e.g. a 0x01->0x02
+  self-consolidation, a merge, or a PQ registration) permanently exposes
+  its secp256k1 public key on-chain. Any future quantum-capable attacker
+  who breaks secp256k1 can then control the withdrawal address and:
+    - exit or drain the validator
+    - consolidate it into an attacker-controlled validator
+    - overwrite a PQ registration
+
+  For large stakes or long time horizons, prefer a contract wallet
+  (Safe, Gnosis, ERC-4337 account) whose signers can be rotated.
+  For stakes under ~10 ETH or a short migration window, an EOA is
+  acceptable if you understand the trade-off.
+
+## Step 3: BLS Change Prepare (0x00 -> 0x01)
+$ ./scripts/eth2qs.sh credentials change-prepare --beacon-url http://127.0.0.1:19000 --validators-json /tmp/claude-eth2qs-rehearsal/validators_fixture.json --withdrawal-address 0x71C7656EC7ab88b098defB751B7401B5f6d8976F --dry-run --force-online
+[0;32m[INFO][0m Detected consensus client: prysm
+[0;32m[INFO][0m Beacon API: http://127.0.0.1:19000
+[0;32m[INFO][0m Credential filter: 0x00
+[0;32m[INFO][0m Inventory snapshot: 2026-12-14T00:00:00Z
+
+Index        Public Key                                                                                         Status                 Balance (ETH)    WCred
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+100          0xabc1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 active_ongoing         32.000000        0x00
+101          0xabc2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 active_ongoing         32.000000        0x00
+102          0xabc3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003 active_ongoing         32.000000        0x00
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+  3 validator(s)
+
+[0;32m[INFO][0m --withdrawal-address (EIP-55 verified): 0x71C7656EC7ab88b098defB751B7401B5f6d8976F
+[0;32m[INFO][0m Dry run: no files will be written or submitted.
+[0;32m[INFO][0m Would affect 3 validator(s): 100,101,102
+[0;32m[INFO][0m Would stage into /home/agents/workspace/eth2-quickstart/validator_withdrawal_changes.
+[0;32m[INFO][0m Dry run: generation is disabled, but the planned command is:
+[1;33m[WARN][0m Deposit CLI not found; install deposit.sh or deposit before generating for real.
+
+## Step 4: Consolidation Preview (0x01 -> 0x02)
+$ ./scripts/eth2qs.sh credentials consolidate-prepare --beacon-url http://127.0.0.1:19000 --el-rpc http://127.0.0.1:19001
+The 'consolidate-prepare' subcommand is not yet available (coming in a later PR).
+
