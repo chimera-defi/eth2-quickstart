@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import { Button } from '@/components/ui/Button'
 import { VerifiedBox } from '@/components/ui/VerifiedBox'
-import { ValidatorLookup } from '@/components/ui/ValidatorLookup'
 import { getNetworkStats } from '@/lib/network-stats'
 import {
   INSTALLATION_STEPS_ONELINER,
@@ -150,16 +149,16 @@ export default async function QuickstartPage() {
         {/* Network & Validator Data */}
         <section className="mt-10 sm:mt-16 space-y-4">
           <h2 className="text-lg sm:text-xl font-semibold text-foreground">Network Data</h2>
-          <VerifiedBox title="Validator Lookup" fetchedAt={null}>
-            <ValidatorLookup />
-          </VerifiedBox>
-          <VerifiedBox title="Network Parameters" snapshot fetchedAt={stats?.fetchedAt ?? null} error={(!stats?.epoch && !stats?.queue && !stats?.spec) ? 'Network parameters unavailable' : undefined}>
-            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              {netParams.map(([label, val]) => (
-                <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-mono text-foreground">{val}</dd></div>
-              ))}
-            </dl>
-          </VerifiedBox>
+          {/* Beacon data needs a beaconcha.in API key the static build doesn't have; show the box only when it loaded. */}
+          {(stats?.epoch || stats?.queue || stats?.spec) && (
+            <VerifiedBox title="Network Parameters" snapshot fetchedAt={stats?.fetchedAt ?? null}>
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                {netParams.map(([label, val]) => (
+                  <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-mono text-foreground">{val}</dd></div>
+                ))}
+              </dl>
+            </VerifiedBox>
+          )}
           <VerifiedBox title="Client Versions" snapshot fetchedAt={stats?.fetchedAt ?? null} error={!stats?.clients.some(c => !['unavailable', 'rate_limited'].includes(c.version)) ? 'Client versions unavailable' : undefined}>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">

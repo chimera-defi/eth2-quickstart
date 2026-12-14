@@ -2,7 +2,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const BEACON = 'https://beaconcha.in/api/v1'
 const GH = 'https://api.github.com/repos'
-const HEADERS = { Accept: 'application/json', 'User-Agent': 'eth2-quickstart' }
+const HEADERS: Record<string, string> = { Accept: 'application/json', 'User-Agent': 'eth2-quickstart' }
+// Build-time only (server component during static export); never inlined into client JS.
+const GH_HEADERS: Record<string, string> = process.env.GITHUB_TOKEN ? { ...HEADERS, Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : HEADERS
 const REPOS: ReadonlyArray<readonly [string, string]> = [
   ['ethereum/go-ethereum', 'Geth'], ['paradigmxyz/reth', 'Reth'],
   ['ledgerwatch/erigon', 'Erigon'], ['NethermindEth/nethermind', 'Nethermind'],
@@ -18,7 +20,7 @@ type Rec = Record<string, unknown>
 async function fetchJson<T>(url: string, cacheable: boolean): Promise<{ data: T | null; limited: boolean; error?: string }> {
   try {
     const init: RequestInit = {
-      headers: HEADERS,
+      headers: url.startsWith(GH) ? GH_HEADERS : HEADERS,
       signal: AbortSignal.timeout(8000),
       cache: cacheable ? 'force-cache' : 'no-store',
     }
