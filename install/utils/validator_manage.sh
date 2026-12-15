@@ -239,23 +239,27 @@ if source_pubkey not in inventory:
 if target_pubkey not in inventory:
     errors.append(f'Target pubkey not found in local inventory: {target_pubkey}')
 
-# EIP-7251: both validators must be active and carry 0x01 withdrawal
-# credentials. Anything else makes the consolidation request revert on-chain,
-# burning the dynamic fee.
-checked = set()
-for label, pk in (('Source', source_pubkey), ('Target', target_pubkey)):
-    if pk in checked:
-        continue
-    checked.add(pk)
-    row = inventory.get(pk)
-    if row is None:
-        continue
-    cred = str(row.get('validator', {}).get('withdrawal_credentials', '')).strip().lower()
-    status = str(row.get('status', '')).strip().lower()
-    if not cred.startswith('0x01'):
-        errors.append(f'{label} validator does not have 0x01 withdrawal credentials (found {cred or "none"}); EIP-7251 consolidation requires 0x01 on both validators.')
-    if re.search(r'exit|slash|withdraw|pending', status):
-        errors.append(f'{label} validator is not active (status: {status or "unknown"}); consolidation requires both validators to be active.')
+# EIP-7251: both validators must be active. Source needs 0x01 or 0x02
+# credentials. Self-consolidation (source == target) is the 0x01 -> 0x02
+# switch and needs 0x01. A merge needs a 0x02 (compounding) target. Anything
+# else reverts on-chain and burns the dynamic fee.
+def cred_of(pk):
+    return str(inventory[pk].get('validator', {}).get('withdrawal_credentials', '')).strip().lower()
+
+if source_pubkey in inventory and target_pubkey in inventory:
+    scred, tcred = cred_of(source_pubkey), cred_of(target_pubkey)
+    if source_pubkey == target_pubkey:
+        if not scred.startswith('0x01'):
+            errors.append(f'Self-consolidation requires 0x01 withdrawal credentials (found {scred or "none"}).')
+    else:
+        if not (scred.startswith('0x01') or scred.startswith('0x02')):
+            errors.append(f'Source validator does not have 0x01 or 0x02 withdrawal credentials (found {scred or "none"}).')
+        if not tcred.startswith('0x02'):
+            errors.append(f'Target validator does not have 0x02 withdrawal credentials (found {tcred or "none"}); upgrade it with a self-consolidation first.')
+    for label, pk in (('Source', source_pubkey), ('Target', target_pubkey)):
+        status = str(inventory[pk].get('status', '')).strip().lower()
+        if re.search(r'exit|slash|withdraw|pending', status):
+            errors.append(f'{label} validator is not active (status: {status or "unknown"}); consolidation requires both validators to be active.')
 
 if errors:
     for error in errors:

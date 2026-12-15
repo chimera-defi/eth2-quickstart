@@ -52,7 +52,7 @@ write_all_0x01_fixture() {
 import json, sys
 d = json.load(open(sys.argv[1]))
 for v in d.get('validators', []):
-    v.setdefault('validator', {})['withdrawal_credentials'] = '0x01' + '00' * 11 + 'ab' * 20
+    v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
 json.dump(d, open(sys.argv[2], 'w'))
 PY
 }
@@ -263,7 +263,7 @@ EOF
     if output="$(printf '%s\n%s\n' "$source_pubkey" "$target_pubkey" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner" 2>&1)"; then
         return 1
     fi
-    [[ "$output" == *"Source validator does not have 0x01 withdrawal credentials"* ]]
+    [[ "$output" == *"Source validator does not have 0x01 or 0x02 withdrawal credentials"* ]]
     [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
 
     rm -rf "$temp_root"

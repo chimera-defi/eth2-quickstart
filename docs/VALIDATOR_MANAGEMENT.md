@@ -200,7 +200,7 @@ The consolidation flow:
 
 1. Shows all local validators.
 2. Prompts for source pubkey and target pubkey, then validates both against the
-   local inventory — including the `0x01` withdrawal-credential and active-status
+   local inventory — including the withdrawal-credential rules (0x01 or 0x02 source, 0x02 merge target, 0x01 for self-consolidation) and active-status
    requirements — before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
 4. Imports the withdrawal key into a temporary keystore, then displays the

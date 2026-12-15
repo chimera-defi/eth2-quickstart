@@ -23,7 +23,7 @@ python3 - "$FIXTURE_RAW" "$FIXTURE" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 for v in d.get('validators', []):
-    v.setdefault('validator', {})['withdrawal_credentials'] = '0x01' + '00' * 11 + 'ab' * 20
+    v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
 json.dump(d, open(sys.argv[2], 'w'))
 PY
 
@@ -124,22 +124,22 @@ rm -f "$CAST_LOG"
 if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
     fail "source with 0x00 credentials rejected"
 else
-    if echo "$OUT" | grep -q "Source validator does not have 0x01 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+    if echo "$OUT" | grep -q "Source validator does not have 0x01 or 0x02 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
         pass "source with 0x00 credentials rejected"
     else
         fail "source with 0x00 credentials rejected (unexpected output)"
     fi
 fi
 
-# 7. Target validator without 0x01 credentials is rejected before any TX
+# 7. Merge target without 0x02 credentials is rejected before any TX
 rm -f "$CAST_LOG"
-if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK2"'"; TGT_PUBKEY="'"$PK3"'"; cmd_consolidate' </dev/null 2>&1); then
-    fail "target with 0x02 credentials rejected"
+if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK3"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "target without 0x02 credentials rejected"
 else
-    if echo "$OUT" | grep -q "Target validator does not have 0x01 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
-        pass "target with 0x02 credentials rejected"
+    if echo "$OUT" | grep -q "Target validator does not have 0x02 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+        pass "target without 0x02 credentials rejected"
     else
-        fail "target with 0x02 credentials rejected (unexpected output)"
+        fail "target without 0x02 credentials rejected (unexpected output)"
     fi
 fi
 
@@ -148,7 +148,7 @@ rm -f "$CAST_LOG"
 if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK1"'"; cmd_consolidate' </dev/null 2>&1); then
     fail "self-consolidation with 0x00 credentials rejected"
 else
-    if echo "$OUT" | grep -q "does not have 0x01 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+    if echo "$OUT" | grep -q "Self-consolidation requires 0x01 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
         pass "self-consolidation with 0x00 credentials rejected"
     else
         fail "self-consolidation with 0x00 credentials rejected (unexpected output)"
