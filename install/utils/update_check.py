@@ -37,11 +37,12 @@ def latest_release_tag(repo: str) -> str | None:
     if fixtures:
         try:
             payload = json.loads(fixtures)
-            tag = payload.get(repo)
-            if isinstance(tag, str):
-                return tag
         except json.JSONDecodeError:
             return None
+        if not isinstance(payload, dict):
+            return None
+        tag = payload.get(repo)
+        return tag if isinstance(tag, str) else None
 
     request = Request(
         f"https://api.github.com/repos/{repo}/releases/latest",

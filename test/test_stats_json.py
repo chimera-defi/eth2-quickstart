@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import importlib.util
+import json
+import os
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -93,6 +96,98 @@ class StatsJsonClassificationTest(unittest.TestCase):
         issues, _ = self.classify(plan={"state": "needs_phase2", "next_action": "phase2"})
         self.assertTrue(any(issue["kind"] == "planner_state" and issue["severity"] == "warn" for issue in issues))
         self.assertEqual(stats_json.overall_status(issues), "warn")
+
+    def test_remaining_error_samples_and_non_core_threshold(self):
+        issues, preview = self.classify(
+            error_summary=[
+                {
+                    "service": "eth1",
+                    "count": 1,
+                    "sample": "listen tcp 127.0.0.1:8545: address already in use",
+                },
+                {
+                    "service": "cl",
+                    "count": 2,
+                    "sample": "peer database: resource temporarily unavailable",
+                },
+                {
+                    "service": "nginx",
+                    "count": 3,
+                    "sample": "upstream returned HTTP 502",
+                },
+                {"service": "cl", "count": 1, "sample": "minor warning"},
+            ]
+        )
+        kinds = {issue["kind"] for issue in issues}
+        self.assertIn("port_conflict", kinds)
+        self.assertIn("db_lock_or_dual_process", kinds)
+        recent = next(issue for issue in issues if issue["kind"] == "recent_errors_detected")
+        self.assertEqual(recent["severity"], "info")
+        self.assertEqual(recent["service"], "nginx")
+        self.assertTrue(any(item["action"] == "port_conflict" and item["safe"] for item in preview))
+        self.assertEqual(len([i for i in issues if i["kind"] == "recent_errors_detected"]), 1)
+
+    def test_doctor_jwt_repo_updates_and_disabled_core_service(self):
+        issues, preview = self.classify(
+            service_states={"cl": "disabled", "validator": "stopped"},
+            doctor={
+                "summary": {"status": "fail"},
+                "checks": [
+                    {"name": "Disk", "details": "ok"},
+                    {"name": "JWT secret: missing", "details": "file not found"},
+                ],
+            },
+            plan={"state": "installed"},
+            repo={"upstream": "origin/master", "ahead": 0, "behind": 4},
+        )
+        kinds = {issue["kind"] for issue in issues}
+        self.assertIn("restart_service", kinds)
+        self.assertIn("core_service_disabled", kinds)
+        self.assertIn("doctor_summary", kinds)
+        self.assertIn("jwt_missing", kinds)
+        self.assertIn("repo_updates_available", kinds)
+        disabled = next(issue for issue in issues if issue["kind"] == "core_service_disabled")
+        self.assertEqual(disabled["severity"], "warn")
+        repo_issue = next(issue for issue in issues if issue["kind"] == "repo_updates_available")
+        self.assertIn("origin/master", repo_issue["summary"])
+        self.assertTrue(any(item["command"] == "./scripts/eth2qs.sh update-all --git-only --backup" for item in preview))
+
+    def test_planner_follow_up_actions(self):
+        self.assertEqual(
+            stats_json.planner_follow_up({"next_action": "monad_install"})[0],
+            "./scripts/eth2qs.sh monad-install",
+        )
+        self.assertEqual(stats_json.planner_follow_up({"next_action": "relogin"})[0], None)
+        self.assertEqual(
+            stats_json.planner_follow_up({"next_action": "review"}),
+            ("./scripts/eth2qs.sh doctor --json", "Review doctor/stats/logs before making changes"),
+        )
+        self.assertEqual(stats_json.planner_follow_up({"next_action": "unknown"}), (None, None))
+        self.assertEqual(stats_json.planner_follow_up(None), (None, None))
+
+    def test_build_payload_aggregates_service_states_and_issues(self):
+        with (
+            patch.object(stats_json, "service_status", side_effect=lambda name: {"eth1": "running", "cl": "failed", "validator": "stopped"}[name]),
+            patch.object(stats_json, "recent_errors", side_effect=lambda name: None if name == "eth1" else {"service": name, "count": 3, "sample": "error"}),
+            patch.object(stats_json, "get_versions", return_value={"geth": "1.0"}),
+            patch.object(stats_json, "parse_json_command", side_effect=[{"summary": {"status": "warn"}}, {"state": "installed", "next_action": ""}]),
+            patch.object(stats_json, "repo_status", return_value={"upstream": "origin/master", "ahead": 0, "behind": 0}),
+            patch.object(stats_json, "duty_lines", return_value=[]),
+        ):
+            payload = stats_json.build_payload(service_names=["eth1", "cl", "validator"])
+
+        self.assertEqual(payload["summary"]["services_total"], 3)
+        self.assertEqual(payload["summary"]["services_running"], 1)
+        self.assertEqual(payload["summary"]["services_failed"], 1)
+        self.assertEqual(payload["summary"]["services_stopped"], 1)
+        self.assertEqual(payload["summary"]["status"], "fail")
+        self.assertEqual(payload["doctor_summary"], {"status": "warn"})
+        self.assertEqual(len(payload["recent_errors"]), 2)
+
+    def test_build_payload_returns_fixture_verbatim(self):
+        fixture = {"summary": {"status": "pass"}, "custom": True}
+        with patch.dict(os.environ, {stats_json.FIXTURE_ENV: json.dumps(fixture)}, clear=False):
+            self.assertEqual(stats_json.build_payload(), fixture)
 
     def test_overall_status_respects_fail_and_warn(self):
         self.assertEqual(stats_json.overall_status([{"severity": "info"}]), "pass")
