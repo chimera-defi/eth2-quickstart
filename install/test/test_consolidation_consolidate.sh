@@ -208,5 +208,31 @@ else
     fail "0x02 source merges into 0x02 target"
 fi
 
+# 11/12. RPC-supplied chainId and fee hex must be treated as data, not Python source
+cat > "$TMP_DIR/inject_curl.py" <<'PYINJECT'
+import json, os, sys
+arg = " ".join(sys.argv[1:])
+malicious = "eth_call" in arg or ("eth_chainId" in arg and os.environ.get("INJECT_CHAIN") == "1")
+payload = "0x1' + str(__import__('os').system('touch " + os.environ["MARKER"] + "')) + '0x1" if malicious else "0x1"
+print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": payload}))
+PYINJECT
+for mode in chain fee; do
+    MARKER="$TMP_DIR/injected_$mode"
+    rm -f "$MARKER"
+    inject_chain=""; [[ "$mode" == chain ]] && inject_chain=1
+    OUT=$(PATH="$TMP_DIR/bin:$PATH" CAST_LOG_FILE="$CAST_LOG" FIXTURE="$FIXTURE" MARKER="$MARKER" INJECT_CHAIN="$inject_chain" MOCK_CURL="$TMP_DIR/inject_curl.py" bash -c '
+        source "$1"
+        load_local_validators() { cp "$FIXTURE" "$1"; }
+        print_local_validators() { :; }
+        curl() { python3 "$MOCK_CURL" "$@"; }
+        CONSOLIDATE_DRY_RUN=true SRC_PUBKEY="'"$PK1"'" TGT_PUBKEY="'"$PK2"'" cmd_consolidate
+    ' _ "$VM" 2>&1) || true
+    if [[ ! -e "$MARKER" ]] && echo "$OUT" | grep -qE "invalid (chainId|consolidation fee)"; then
+        pass "malicious RPC $mode hex cannot execute code"
+    else
+        fail "malicious RPC $mode hex cannot execute code"
+    fi
+done
+
 echo "Summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

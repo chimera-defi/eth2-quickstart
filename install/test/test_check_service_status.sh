@@ -146,6 +146,34 @@ STUB
     }
 }
 
+# Primary path: `systemctl show` answers directly (no listing scan).
+write_show_stub() {
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+if [[ "${1:-}" == "show" ]]; then
+    printf 'LoadState=%s\nActiveState=%s\nUnitFileState=%s\n' "$STUB_LOAD" "$STUB_ACTIVE_STATE" "$STUB_FILE_STATE"
+    exit 0
+fi
+echo "unexpected systemctl $*" >&2
+exit 9
+STUB
+    chmod +x "$SANDBOX/systemctl"
+}
+
+test_show_path_states() {
+    local got
+    write_show_stub
+    got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=active STUB_FILE_STATE=enabled PATH="$SANDBOX:$PATH" check_service_status eth1)"
+    [[ "$got" == "running" ]] || { echo "  ERROR: active -> '$got'"; return 1; }
+    got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=failed STUB_FILE_STATE=enabled PATH="$SANDBOX:$PATH" check_service_status eth1)"
+    [[ "$got" == "stopped" ]] || { echo "  ERROR: failed+enabled -> '$got'"; return 1; }
+    got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=inactive STUB_FILE_STATE=disabled PATH="$SANDBOX:$PATH" check_service_status eth1)"
+    [[ "$got" == "disabled" ]] || { echo "  ERROR: inactive+disabled -> '$got'"; return 1; }
+    got="$(STUB_LOAD=not-found STUB_ACTIVE_STATE=inactive STUB_FILE_STATE='' PATH="$SANDBOX:$PATH" check_service_status eth1)"
+    [[ "$got" == "not_installed" ]] || { echo "  ERROR: not-found -> '$got'"; return 1; }
+    write_systemctl_stub
+}
+
 echo "Running check_service_status regression tests..."
 write_systemctl_stub
 
@@ -155,6 +183,7 @@ run_test "inactive but enabled unit reports stopped" test_stopped_but_enabled_un
 run_test "inactive and disabled unit reports disabled" test_disabled_unit
 run_test "absent unit reports not_installed" test_absent_unit_reports_not_installed
 run_test "unit-name dot is matched literally" test_unit_name_dot_is_literal
+run_test "systemctl show path maps states" test_show_path_states
 
 echo ""
 echo "=== Test Summary ==="
