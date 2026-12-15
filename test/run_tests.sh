@@ -155,19 +155,44 @@ run_lint_tests() {
         local scripts_failed=0
         
         # Find all shell scripts
-        while IFS= read -r script; do
+        local scripts=() script
+        mapfile -t scripts < <(tracked_shell_scripts)
+
+        # Checks resolve sourced files per script, so run independent
+        # invocations concurrently and report in the original order.
+        local result_dir max_jobs i
+        result_dir=$(mktemp -d)
+        max_jobs="${SHELLCHECK_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+        if ! [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]]; then
+            max_jobs=$(nproc 2>/dev/null || echo 4)
+        fi
+        for i in "${!scripts[@]}"; do
+            while [[ $(jobs -rp | wc -l) -ge "$max_jobs" ]]; do
+                wait -n
+            done
+            (
+                if shellcheck -x --exclude=SC2317,SC2329,SC1091,SC1090,SC2034,SC2031,SC2181 "${scripts[$i]}" 2>/dev/null; then
+                    echo 0 > "$result_dir/$i"
+                else
+                    echo 1 > "$result_dir/$i"
+                fi
+            ) &
+        done
+        wait
+
+        for i in "${!scripts[@]}"; do
+            script="${scripts[$i]}"
             scripts_checked=$((scripts_checked + 1))
             local script_name="${script#"$PROJECT_ROOT"/}"
-            
-            # Run shellcheck with common exclusions
-            if shellcheck -x --exclude=SC2317,SC2329,SC1091,SC1090,SC2034,SC2031,SC2181 "$script" 2>/dev/null; then
+            if [[ "$(cat "$result_dir/$i" 2>/dev/null || echo 1)" == "0" ]]; then
                 log_test "PASS" "shellcheck: $script_name"
                 scripts_passed=$((scripts_passed + 1))
             else
                 log_test "FAIL" "shellcheck: $script_name" "Has shellcheck warnings"
                 scripts_failed=$((scripts_failed + 1))
             fi
-        done < <(tracked_shell_scripts)
+        done
+        rm -rf "$result_dir"
     
         log_info "Shellcheck: $scripts_passed/$scripts_checked scripts passed"
     fi
