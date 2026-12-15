@@ -210,6 +210,28 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
     return $ok
 }
 
+test_monad_install_protects_secrets_and_device() {
+    local file="$PROJECT_ROOT/monad_install.sh"
+    local ok=0
+    if grep -Fq 'MODE=\"0666\"' "$file"; then
+        echo "monad_install.sh exposes /dev/triedb world-writable (MODE 0666)"
+        ok=1
+    fi
+    if ! grep -Fq 'OWNER=\"monad\"' "$file" || ! grep -Fq 'GROUP=\"monad\"' "$file"; then
+        echo "monad_install.sh udev rule does not restrict device to monad user/group"
+        ok=1
+    fi
+    if ! grep -Fq 'chmod 600 /home/monad/.env' "$file"; then
+        echo "monad_install.sh does not chmod .env (keystore password) to 600"
+        ok=1
+    fi
+    if grep -Fq 'echo "Keystore password: ${KEYSTORE_PASS}" | sudo tee' "$file"; then
+        echo "monad_install.sh writes keystore password backup world-readable before chmod"
+        ok=1
+    fi
+    return $ok
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -223,6 +245,7 @@ run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rej
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
+run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
 
 echo ""
 echo "=========================================="
