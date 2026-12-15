@@ -55,7 +55,6 @@ export async function getNetworkStats() {
   if (!beaconLim) {
     await delay(1000)
     const [qRes, sRes] = await Promise.all([fetchJson<{ data?: Rec }>(`${BEACON}/validators/queue`, true), fetchJson<{ data?: Rec }>(`${BEACON}/config/spec`, true)])
-    if (qRes.limited || sRes.limited) beaconLim = true
     if (qRes.data?.data) {
       const q = qRes.data.data
       const n = Number(q.validatorscount ?? vc)
