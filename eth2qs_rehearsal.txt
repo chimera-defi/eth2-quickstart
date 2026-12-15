@@ -71,9 +71,9 @@ Index        Public Key                                                         
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
-[INFO] bls_to_execution_change-1797295059.json to_execution_address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-[INFO] Submitting bls_to_execution_change-1797295059.json
-[INFO] Accepted bls_to_execution_change-1797295059.json (HTTP 200)
+[INFO] bls_to_execution_change-1797332165.json to_execution_address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+[INFO] Submitting bls_to_execution_change-1797332165.json
+[INFO] Accepted bls_to_execution_change-1797332165.json (HTTP 200)
 [INFO] Submission summary: 1 accepted, 0 failed.
 
 ## Step 4: credentials audit (after the change)
@@ -99,8 +99,10 @@ $ ./scripts/eth2qs.sh credentials consolidate-prepare --el-rpc http://127.0.0.1:
   After consolidation the source validator exits automatically.
 
   Prerequisites:
-    • Both validators must have 0x01 withdrawal credentials pointing to an
-      Ethereum address YOU control (the withdrawal address sends the TX).
+    • Both validators must be active_ongoing. The source needs 0x01 or 0x02
+      credentials pointing to an Ethereum address YOU control (it sends the
+      TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
+      validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
@@ -145,8 +147,10 @@ $ ./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:1
   After consolidation the source validator exits automatically.
 
   Prerequisites:
-    • Both validators must have 0x01 withdrawal credentials pointing to an
-      Ethereum address YOU control (the withdrawal address sends the TX).
+    • Both validators must be active_ongoing. The source needs 0x01 or 0x02
+      credentials pointing to an Ethereum address YOU control (it sends the
+      TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
+      validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
@@ -194,8 +198,10 @@ $ ./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:1
   After consolidation the source validator exits automatically.
 
   Prerequisites:
-    • Both validators must have 0x01 withdrawal credentials pointing to an
-      Ethereum address YOU control (the withdrawal address sends the TX).
+    • Both validators must be active_ongoing. The source needs 0x01 or 0x02
+      credentials pointing to an Ethereum address YOU control (it sends the
+      TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
+      validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.

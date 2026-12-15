@@ -7,16 +7,22 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${1:-$ROOT/eth2qs_rehearsal.txt}"
 W="$(mktemp -d)"; MOCK_PID=""
-cleanup() { [[ -n "$MOCK_PID" ]] && kill "$MOCK_PID" 2>/dev/null; rm -rf "$W"; }
+cleanup() { if [[ -n "$MOCK_PID" ]]; then kill "$MOCK_PID" 2>/dev/null; wait "$MOCK_PID" 2>/dev/null; fi; rm -rf "$W"; }
 trap cleanup EXIT
 BEACON=http://127.0.0.1:19000; EL=http://127.0.0.1:19001
 ADDR=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266  # address of the public anvil test key used in step 5
 mkdir -p "$W/bin" "$W/repo"
 
 : > "$W/chain.log"; python3 "$ROOT/test/rehearsal/mock_chain.py" "$W/chain.log" & MOCK_PID=$!
-ok=""; for _ in $(seq 50); do curl -sf "$BEACON/eth/v1/node/health" >/dev/null && { ok=1; break; }; sleep 0.1; done
-[[ -n "$ok" ]] || { echo "mock beacon did not come up on :19000 (port busy?)" >&2; exit 1; }
-kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited (port busy?)" >&2; exit 1; }
+ok=""; for _ in $(seq 50); do
+  kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited (port 19000/19001 busy?)" >&2; exit 1; }
+  curl -sf --max-time 0.5 "$BEACON/eth/v1/node/health" >/dev/null &&
+    curl -sf --max-time 0.5 -X POST "$EL" -H 'Content-Type: application/json' \
+      -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' >/dev/null && { ok=1; break; }
+  sleep 0.1
+done
+[[ -n "$ok" ]] || { echo "mock chain did not come up on :19000/:19001 (port busy?)" >&2; exit 1; }
+kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited (port 19000/19001 busy?)" >&2; exit 1; }
 
 # --- fakes on PATH ---------------------------------------------------------
 cat > "$W/bin/deposit" <<'EOF'
@@ -99,11 +105,11 @@ run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
 step "Step 5a: consolidate-prepare (self-upgrade 0x01 -> 0x02, preview)"
 run "$Q" credentials consolidate-prepare --el-rpc "$EL" --source-pubkey "$PK1" --target-pubkey "$PK1"
 step "Step 5b: consolidate-submit (self-upgrade)"
-printf '%s\n' "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" | \
-  run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK1" --target-pubkey "$PK1" --yes
+run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK1" --target-pubkey "$PK1" --yes \
+  <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 5c: consolidate-submit (merge validator 101 into 100)"
-printf '%s\n' "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" | \
-  run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK2" --target-pubkey "$PK1" --yes
+run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK2" --target-pubkey "$PK1" --yes \
+  <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 6: ethdo passthrough"
 run "$Q" "do" version
 step "Mock chain record"
