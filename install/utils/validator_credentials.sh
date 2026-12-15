@@ -236,7 +236,11 @@ for i, addr in enumerate(addresses):
         out[addr] = "skip"
         continue
     item = by_id.get(i)
-    if not isinstance(item, dict) or "error" in item:
+    if not isinstance(item, dict):
+        # A batch-level rejection (e.g. error with id null) or truncated
+        # response leaves ids missing; fall back to per-address lookups.
+        sys.exit(1)
+    if "error" in item:
         out[addr] = "skip"
         continue
     code = item.get("result", "0x")
