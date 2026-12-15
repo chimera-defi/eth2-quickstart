@@ -49,5 +49,52 @@ class DebugJsonTest(unittest.TestCase):
         self.assertEqual(payload["services"][0]["listen_sockets"][0]["local_address"], "127.0.0.1:5052")
 
 
+    def test_parse_args_and_validate_services(self):
+        args = debug_json.parse_args(["--json", "--service", "cl", "--service", "cl", "--lines", "7"])
+        self.assertTrue(args.json)
+        self.assertEqual(args.lines, 7)
+        self.assertEqual(debug_json._validate_services(args.service), ["cl"])
+        with self.assertRaises(SystemExit) as ctx:
+            debug_json._validate_services(["cl", "unknown"])
+        self.assertIn("unknown", str(ctx.exception))
+
+    def test_selected_services_prefers_installed_and_falls_back(self):
+        states = {"eth1": "running", "cl": "not_installed", "validator": "stopped"}
+        self.assertEqual(debug_json._selected_services([], states), ["eth1", "validator"])
+        all_missing = {name: "not_installed" for name in debug_json.SERVICES}
+        self.assertEqual(debug_json._selected_services([], all_missing), debug_json.SERVICES[:3])
+        self.assertEqual(debug_json._selected_services(["cl"], all_missing), ["cl"])
+
+    def test_service_debug_handles_invalid_pid_and_trims_logs(self):
+        unit = {
+            "LoadState": "loaded",
+            "UnitFileState": "enabled",
+            "ActiveState": "active",
+            "SubState": "running",
+            "FragmentPath": "/etc/systemd/system/cl.service",
+            "ExecStart": "/usr/bin/cl",
+            "ExecMainPID": "not-a-pid",
+        }
+        with (
+            patch.object(debug_json, "systemctl_show", return_value=unit),
+            patch.object(debug_json, "journal_lines", return_value=["1", "2", "3"]),
+            patch.object(debug_json, "recent_errors", return_value=None),
+            patch.object(debug_json, "listening_ports", return_value=[]) as ports_mock,
+        ):
+            result = debug_json.service_debug("cl", service_state="running", log_lines=2)
+
+        self.assertIsNone(result["unit"]["main_pid"])
+        self.assertEqual(result["recent_log_tail"], ["2", "3"])
+        ports_mock.assert_called_once_with(pid=None)
+        with (
+            patch.object(debug_json, "systemctl_show", return_value={**unit, "ExecMainPID": "0"}),
+            patch.object(debug_json, "journal_lines", return_value=[]),
+            patch.object(debug_json, "recent_errors", return_value=None),
+            patch.object(debug_json, "listening_ports", return_value=[]) as ports_mock,
+        ):
+            result = debug_json.service_debug("cl", service_state="failed", log_lines=1)
+        self.assertIsNone(result["unit"]["main_pid"])
+        ports_mock.assert_called_once_with(pid=None)
+
 if __name__ == "__main__":
     unittest.main()

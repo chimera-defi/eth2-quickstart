@@ -117,7 +117,7 @@ def build_export_payload(
 
 
 def snapshot_filename(generated_at: str) -> str:
-    safe = generated_at.replace(":", "").replace("+00:00", "Z")
+    safe = generated_at.replace("+00:00", "Z").replace(":", "")
     return f"{safe}.json"
 
 
@@ -151,8 +151,10 @@ def _load_snapshot(path: Path) -> dict[str, Any] | None:
 
 
 def build_history_payload(limit: int = 5) -> dict[str, Any]:
-    paths = sorted(snapshots_dir().glob("*.json"), reverse=True)[:limit]
+    paths = sorted(snapshots_dir().glob("*.json"), reverse=True)
     entries: list[dict[str, Any]] = []
+    if limit <= 0:
+        paths = []
     for path in paths:
         payload = _load_snapshot(path)
         if not payload:
@@ -165,6 +167,8 @@ def build_history_payload(limit: int = 5) -> dict[str, Any]:
             "summary": summary,
         }
         entries.append(entry)
+        if len(entries) >= limit:
+            break
     for index, entry in enumerate(entries[:-1]):
         next_summary = entries[index + 1]["summary"]
         summary = entry["summary"]

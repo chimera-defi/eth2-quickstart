@@ -440,4 +440,7 @@ __all__ = [
     "stats_json",
     "stop",
     "update_check_json",
+    "validators_list",
+    "validator_op_preview",
+    "VALIDATOR_OPS",
 ]

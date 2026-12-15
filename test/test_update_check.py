@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
+import json
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -35,6 +37,47 @@ class UpdateCheckTest(unittest.TestCase):
         self.assertEqual(relations["geth"], "outdated")
         self.assertEqual(relations["mev_boost"], "current")
         self.assertEqual(relations["prysm"], "outdated")
+
+    def test_latest_release_tag_fixture_never_falls_back_to_network(self):
+        fixtures = json.dumps({"ethereum/go-ethereum": "v1.13.2", "bad": 42})
+        with patch.dict(os.environ, {update_check.RELEASE_FIXTURES_ENV: fixtures}, clear=False), patch.object(
+            update_check, "urlopen", side_effect=AssertionError("network access attempted")
+        ):
+            self.assertEqual(update_check.latest_release_tag("ethereum/go-ethereum"), "v1.13.2")
+            self.assertIsNone(update_check.latest_release_tag("prysmaticlabs/prysm"))
+            self.assertIsNone(update_check.latest_release_tag("bad"))
+
+    def test_latest_release_tag_invalid_fixture_returns_none_without_network(self):
+        for bad_fixture in ("{invalid", "[\"v1.0.0\"]"):
+            with patch.dict(os.environ, {update_check.RELEASE_FIXTURES_ENV: bad_fixture}, clear=False), patch.object(
+                update_check, "urlopen", side_effect=AssertionError("network access attempted")
+            ):
+                self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+
+    def test_component_checks_status_for_missing_current_ahead_and_unknown(self):
+        cases = {
+            "geth": (("not_installed", None), "v1.13.2", "info", "not installed"),
+            "mev_boost": (("mev-boost 1.8.0", "1.8.0"), "v1.8.0", "pass", "matches"),
+            "prysm": (("Prysm 5.1.0", "5.1.0"), "v5.0.1", "info", "newer"),
+        }
+        with (
+            patch.object(update_check, "current_geth_version", return_value=cases["geth"][0]),
+            patch.object(update_check, "current_mev_boost_version", return_value=cases["mev_boost"][0]),
+            patch.object(update_check, "current_prysm_version", return_value=cases["prysm"][0]),
+            patch.object(
+                update_check,
+                "latest_release_tag",
+                side_effect=lambda repo: {
+                    "ethereum/go-ethereum": "v1.13.2",
+                    "flashbots/mev-boost": "v1.8.0",
+                    "prysmaticlabs/prysm": "v5.0.1",
+                }.get(repo),
+            ),
+        ):
+            checks = {item["component"]: item for item in update_check.component_checks()}
+        self.assertEqual((checks["geth"]["status"], checks["geth"]["relation"]), ("info", "unknown"))
+        self.assertEqual((checks["mev_boost"]["status"], checks["mev_boost"]["relation"]), ("pass", "current"))
+        self.assertEqual((checks["prysm"]["status"], checks["prysm"]["relation"]), ("info", "ahead"))
 
     def test_build_payload_includes_repo_behind_warning(self):
         fake_checks = [
