@@ -909,19 +909,38 @@ run_install_script() {
     fi
 }
 
-# Ensure JWT secret exists
+# Ensure JWT secret exists and is not group/world accessible
 ensure_jwt_secret() {
     local jwt_path="$1"
-    
+    local jwt_dir
+
+    jwt_dir="$(dirname "$jwt_path")"
+
+    if [[ -L "$jwt_path" ]]; then
+        log_error "Refusing to use a symlink as JWT secret: $jwt_path"
+        return 1
+    fi
+
+    mkdir -p "$jwt_dir"
+    if ! chmod 700 "$jwt_dir"; then
+        log_error "Failed to set permissions on JWT secret directory: $jwt_dir"
+        return 1
+    fi
+
     if [[ ! -f "$jwt_path" ]]; then
         log_info "Generating JWT secret at $jwt_path"
-        mkdir -p "$(dirname "$jwt_path")"
-        chmod 700 "$(dirname "$jwt_path")"
-        openssl rand -hex 32 > "$jwt_path"
-        chmod 600 "$jwt_path"
+        if ! (umask 077 && openssl rand -hex 32 > "$jwt_path"); then
+            log_error "Failed to generate JWT secret at $jwt_path"
+            return 1
+        fi
         log_info "JWT secret generated and secured"
     else
         log_info "JWT secret already exists at $jwt_path"
+    fi
+
+    if ! chmod 600 "$jwt_path"; then
+        log_error "Failed to set permissions on JWT secret: $jwt_path"
+        return 1
     fi
 }
 

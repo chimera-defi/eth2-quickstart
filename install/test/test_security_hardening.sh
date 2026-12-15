@@ -95,6 +95,52 @@ PY
     [[ -f "$tmp/dest/pkg/file.txt" ]]
 }
 
+test_ensure_jwt_secret_hardens_existing_permissions() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    mkdir -p "$jwt_dir"
+    chmod 755 "$jwt_dir"
+    printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n' > "$jwt_file"
+    chmod 644 "$jwt_file"
+    ensure_jwt_secret "$jwt_file" >/dev/null
+    [[ "$(stat -c %a "$jwt_dir")" == "700" ]]
+    [[ "$(stat -c %a "$jwt_file")" == "600" ]]
+    grep -q '^0123456789abcdef' "$jwt_file"
+}
+
+test_ensure_jwt_secret_creates_private_secret() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/newsecrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    ensure_jwt_secret "$jwt_file" >/dev/null
+    [[ -f "$jwt_file" ]]
+    [[ "$(stat -c %a "$jwt_dir")" == "700" ]]
+    [[ "$(stat -c %a "$jwt_file")" == "600" ]]
+    [[ "$(wc -c < "$jwt_file")" -eq 65 ]]
+}
+
+test_ensure_jwt_secret_rejects_symlink() {
+    local tmp jwt_dir jwt_file target
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    target="$tmp/outside.txt"
+    mkdir -p "$jwt_dir"
+    printf 'do-not-touch\n' > "$target"
+    ln -s "$target" "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted a symlink"
+        return 1
+    fi
+    [[ "$(cat "$target")" == "do-not-touch" ]]
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -102,6 +148,9 @@ echo "=========================================="
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
 run_test "extract_archive still extracts safe zip archives" test_extract_archive_still_extracts_safe_archives
+run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
+run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
+run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
 
 echo ""
 echo "=========================================="
