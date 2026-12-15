@@ -141,6 +141,27 @@ test_ensure_jwt_secret_rejects_symlink() {
     [[ "$(cat "$target")" == "do-not-touch" ]]
 }
 
+test_github_latest_release_keeps_token_out_of_argv() {
+    local tmp args_log output token="ghp_supersecrettoken123"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/bin"
+    args_log="$tmp/curl.args"
+    cat > "$tmp/bin/curl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" > "$MOCK_CURL_ARGS_LOG"
+printf '{"tag_name":"v9.8.7"}\n'
+SH
+    chmod +x "$tmp/bin/curl"
+    output="$(MOCK_CURL_ARGS_LOG="$args_log" PATH="$tmp/bin:$PATH" GITHUB_TOKEN="$token" github_latest_release_json "owner/repo")"
+    printf '%s' "$output" | grep -q '"tag_name":"v9.8.7"'
+    if grep -Fq "$token" "$args_log"; then
+        echo "auth token leaked into curl argv: $(cat "$args_log")"
+        return 1
+    fi
+    grep -Fq -- "--config" "$args_log"
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -151,6 +172,7 @@ run_test "extract_archive still extracts safe zip archives" test_extract_archive
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
+run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 
 echo ""
 echo "=========================================="
