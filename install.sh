@@ -27,10 +27,6 @@ bootstrap_log_info() {
     echo -e "${GREEN}[INFO]${NC} $1"
 }
 
-bootstrap_log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
 bootstrap_log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
