@@ -218,6 +218,23 @@ JSONEOF
 }
 
 # shellcheck disable=SC2317
+test_submit_aborts_without_manifest_address() {
+    local temp_root curl_log out_dir rc=0
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"},{"message":{"to_execution_address":"0x2222222222222222222222222222222222222222","validator_index":"102"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    printf '{"chain":"mainnet","selector":"0x00","validator_indices":"101,102","expected_files":["bls_to_execution_change-101.json"]}\n' > "$out_dir/.eth2qs-withdrawal-manifest"
+    MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" --credential-type 0x00 --submit --yes \
+        --out-dir "$out_dir" --deposit-tool deposit-sh --beacon-url http://127.0.0.1:5052 >/dev/null 2>&1 || rc=$?
+    [[ $rc -ne 0 ]]
+    [[ ! -s "$curl_log" ]]
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_generate_and_submit_0x00_changes() {
     local temp_root output deposit_log curl_log out_dir mnemonic_log
     temp_root="$(setup_fake_env)"
@@ -564,6 +581,7 @@ run_test "dry run reports without invoking tools" test_dry_run_reports_without_i
 run_test "inventory shows withdrawal types" test_inventory_shows_withdrawal_types
 run_test "submit requires generation manifest" test_submit_requires_generation_manifest
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
+run_test "submit aborts without manifest address" test_submit_aborts_without_manifest_address
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum

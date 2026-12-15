@@ -624,6 +624,10 @@ PYEOF
     if [[ -z "$manifest_address" && -n "$WITHDRAWAL_ADDRESS" ]]; then
         manifest_address="$WITHDRAWAL_ADDRESS"
     fi
+    if [[ -z "$manifest_address" ]]; then
+        log_error "No withdrawal address in the manifest or --withdrawal-address. Aborting."
+        return 1
+    fi
 
     # Verify to_execution_address in EVERY record of every generated file before
     # any POST (3rd checksum point), and require it to match the manifest.
@@ -641,7 +645,7 @@ PYEOF
                 log_error "Address check failed in generated file. Aborting submission."
                 return 1
             }
-            if [[ -n "$manifest_address" && "${file_addr,,}" != "${manifest_address,,}" ]]; then
+            if [[ "${file_addr,,}" != "${manifest_address,,}" ]]; then
                 log_error "$(basename "$file") to_execution_address $file_addr does not match manifest withdrawal address $manifest_address. Aborting."
                 return 1
             fi
