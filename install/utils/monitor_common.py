@@ -62,7 +62,7 @@ def parse_json_command(command: list[str], *, cwd: Path | None = None) -> dict[s
     return payload if isinstance(payload, dict) else None
 
 
-def service_status(service: str) -> str:
+def _service_status_single(service: str) -> str:
     units = run(
         ["systemctl", "list-unit-files", f"{service}.service", "--no-legend", "--plain"]
     )
@@ -75,6 +75,65 @@ def service_status(service: str) -> str:
     if run(["systemctl", "is-enabled", "--quiet", service]).returncode == 0:
         return "stopped"
     return "disabled"
+
+
+def _map_unit_state(load_state: str, active_state: str, unit_file_state: str) -> str:
+    if load_state == "not-found":
+        return "not_installed"
+    if active_state == "failed":
+        return "failed"
+    if active_state in {"active", "reloading", "refreshing"}:
+        return "running"
+    if unit_file_state in {"enabled", "enabled-runtime", "linked", "alias"}:
+        return "stopped"
+    return "disabled"
+
+
+def service_statuses(services: list[str]) -> dict[str, str]:
+    if not services:
+        return {}
+    completed = run(
+        [
+            "systemctl",
+            "show",
+            *services,
+            "--property=Id,LoadState,ActiveState,UnitFileState",
+        ]
+    )
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return {service: _service_status_single(service) for service in services}
+    blocks: dict[str, dict[str, str]] = {}
+    current: dict[str, str] = {}
+    for line in completed.stdout.splitlines():
+        if not line.strip():
+            if current.get("Id"):
+                blocks[current["Id"].removesuffix(".service")] = current
+            current = {}
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        current[key] = value
+    if current.get("Id"):
+        blocks[current["Id"].removesuffix(".service")] = current
+    if not blocks:
+        return {service: _service_status_single(service) for service in services}
+    results: dict[str, str] = {}
+    for service in services:
+        block = blocks.get(service)
+        if block is None:
+            results[service] = "not_installed"
+        else:
+            results[service] = _map_unit_state(
+                block.get("LoadState", ""),
+                block.get("ActiveState", ""),
+                block.get("UnitFileState", ""),
+            )
+    return results
+
+
+def service_status(service: str) -> str:
+    return service_statuses([service])[service]
 
 
 def systemctl_show(service: str, *properties: str) -> dict[str, str]:

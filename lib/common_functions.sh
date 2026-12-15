@@ -155,6 +155,44 @@ check_port() {
 check_service_status() {
     local service="$1"
     local unit_files
+    local show_output key value
+    local load_state="" active_state="" unit_file_state=""
+
+    # Fast path: one `systemctl show` call instead of a full list-unit-files scan
+    # plus is-active/is-enabled (list-unit-files took 1-2s per call, so doctor and
+    # plan spent 5-10s probing a handful of units). Fall back to the listing path
+    # below when show returns no data (stubs, non-systemd hosts).
+    show_output="$(systemctl show "$service" -p LoadState -p ActiveState -p UnitFileState 2>/dev/null || true)"
+    if [[ -n "$show_output" ]]; then
+        while IFS='=' read -r key value; do
+            case "$key" in
+                LoadState) load_state="$value" ;;
+                ActiveState) active_state="$value" ;;
+                UnitFileState) unit_file_state="$value" ;;
+            esac
+        done <<< "$show_output"
+    fi
+    if [[ -n "$load_state" ]]; then
+        if [[ "$load_state" == "not-found" ]]; then
+            echo "not_installed"
+            return
+        fi
+        case "$active_state" in
+            active|reloading|refreshing)
+                echo "running"
+                return
+                ;;
+        esac
+        case "$unit_file_state" in
+            enabled|enabled-runtime|linked|alias)
+                echo "stopped"
+                ;;
+            *)
+                echo "disabled"
+                ;;
+        esac
+        return
+    fi
 
     # Capture the listing first, then match it — do NOT pipe into `grep -q`.
     # `systemctl list-unit-files | grep -q ...` is a race under `set -o pipefail`

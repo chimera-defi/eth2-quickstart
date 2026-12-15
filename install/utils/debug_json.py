@@ -21,7 +21,6 @@ from monitor_common import (  # noqa: E402
     listening_ports,
     now_iso,
     recent_errors,
-    service_status,
     systemctl_show,
 )
 import stats_json  # noqa: E402
