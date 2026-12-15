@@ -517,6 +517,37 @@ preview_generation() {
     fi
 }
 
+# Print every unique to_execution_address found in a generated change file.
+# Fails if any record is malformed or lacks an address, so callers never
+# validate only the first message of a multi-validator batch.
+_file_change_addresses() {
+    local file="$1"
+    python3 - "$file" <<'PYEOF'
+import json, sys
+
+with open(sys.argv[1]) as fh:
+    d = json.load(fh)
+items = d if isinstance(d, list) else [d]
+if not isinstance(items, list) or not items:
+    sys.exit(1)
+addresses = []
+seen = set()
+for item in items:
+    msg = item.get("message", item) if isinstance(item, dict) else None
+    if not isinstance(msg, dict):
+        sys.exit(1)
+    addr = msg.get("to_execution_address", "")
+    if not isinstance(addr, str) or not addr:
+        sys.exit(1)
+    key = addr.lower()
+    if key not in seen:
+        seen.add(key)
+        addresses.append(addr)
+for addr in addresses:
+    print(addr)
+PYEOF
+}
+
 preview_submission() {
     local input_dir="$1"
     local beacon_url="$2"
@@ -545,18 +576,14 @@ preview_submission() {
     log_info "Dry run: submission would POST these files to ${beacon_url}/eth/v1/beacon/pool/bls_to_execution_changes:"
     local file
     for file in "${files[@]}"; do
-        local preview_addr
-        # shellcheck disable=SC2016
-        preview_addr=$(python3 -c 'import json,sys
-with open(sys.argv[1]) as fh:
-    d = json.load(fh)
-items = d if isinstance(d, list) else [d]
-for item in items:
-    addr = item.get("message", item).get("to_execution_address", "")
-    if addr:
-        print(addr)
-        break' "$file" 2>/dev/null || echo "")
-        printf '  %s%s\n' "$(basename "$file")" "${preview_addr:+  → to_execution_address: $preview_addr}"
+        local preview_addrs=""
+        local -a file_addrs=()
+        mapfile -t file_addrs < <(_file_change_addresses "$file" 2>/dev/null || true)
+        if [[ ${#file_addrs[@]} -gt 0 ]]; then
+            preview_addrs=$(printf '%s, ' "${file_addrs[@]}")
+            preview_addrs="${preview_addrs%, }"
+        fi
+        printf '  %s%s\n' "$(basename "$file")" "${preview_addrs:+  → to_execution_address: $preview_addrs}"
     done
 }
 
@@ -573,7 +600,8 @@ submit_changes() {
 
     if [[ "$YES" != true ]]; then
         printf '\n'
-        read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer
+        local answer=""
+        read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer || true
         case "$answer" in
             y|Y|yes|YES) ;;
             *) log_warn "Submission aborted."; return 0 ;;
@@ -586,28 +614,38 @@ submit_changes() {
         return 1
     fi
 
-    # Verify to_execution_address in every generated file before any POST (3rd checksum point)
+    local manifest_address
+    manifest_address=$(python3 - "$input_dir/$MANIFEST_FILENAME" 2>/dev/null <<'PYEOF' || true
+import json, sys
+with open(sys.argv[1]) as fh:
+    print(json.load(fh).get('withdrawal_address', '') or '')
+PYEOF
+)
+    if [[ -z "$manifest_address" && -n "$WITHDRAWAL_ADDRESS" ]]; then
+        manifest_address="$WITHDRAWAL_ADDRESS"
+    fi
+
+    # Verify to_execution_address in EVERY record of every generated file before
+    # any POST (3rd checksum point), and require it to match the manifest.
     local file
     for file in "${files[@]}"; do
-        local file_addr
-        # shellcheck disable=SC2016
-        file_addr=$(python3 -c 'import json,sys
-with open(sys.argv[1]) as fh:
-    d = json.load(fh)
-items = d if isinstance(d, list) else [d]
-for item in items:
-    addr = item.get("message", item).get("to_execution_address", "")
-    if addr:
-        print(addr)
-        break' "$file" 2>/dev/null || true)
-        if [[ -z "$file_addr" ]]; then
+        local -a file_addrs=()
+        mapfile -t file_addrs < <(_file_change_addresses "$file" 2>/dev/null || true)
+        if [[ ${#file_addrs[@]} -eq 0 ]]; then
             log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
             return 1
         fi
-        _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
-            log_error "Address check failed in generated file. Aborting submission."
-            return 1
-        }
+        local file_addr
+        for file_addr in "${file_addrs[@]}"; do
+            _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
+                log_error "Address check failed in generated file. Aborting submission."
+                return 1
+            }
+            if [[ -n "$manifest_address" && "${file_addr,,}" != "${manifest_address,,}" ]]; then
+                log_error "$(basename "$file") to_execution_address $file_addr does not match manifest withdrawal address $manifest_address. Aborting."
+                return 1
+            fi
+        done
     done
 
     local submitted=0
