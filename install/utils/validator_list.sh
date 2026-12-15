@@ -224,8 +224,10 @@ for raw_path in sys.stdin.buffer.read().split(b'\0'):
     except Exception:
         pass
 " 2>/dev/null | while IFS= read -r pubkey; do
-            [[ -n "$pubkey" ]] && normalize_pubkey "$pubkey"
-        done
+            if [[ -n "$pubkey" ]]; then
+                normalize_pubkey "$pubkey"
+            fi
+        done || true
 
         if [[ "$client" == "prysm" ]]; then
             find_prysm_pubkeys_via_cli

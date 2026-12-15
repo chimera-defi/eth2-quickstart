@@ -229,6 +229,39 @@ test_find_pubkeys_scans_multiple_keystores() {
     [[ "$output" == "$pubkey_a"$'\n'"$pubkey_b"$'\n'"$pubkey_c" ]]
 }
 
+# shellcheck disable=SC2317
+test_find_pubkeys_tolerates_empty_pubkey_and_keeps_cli_fallback() {
+    local temp_root pubkey_a pubkey_b output rc
+    temp_root="$(mktemp -d)"
+    pubkey_a="$(printf 'a%.0s' {1..96})"
+    pubkey_b="$(printf 'b%.0s' {1..96})"
+
+    mkdir -p "$temp_root/prysm" "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts" \
+        "$temp_root/secrets"
+    printf '{"pubkey":""}\n' > "$temp_root/prysm/empty.json"
+    printf '{"pubkey":"0x%s"}\n' "$pubkey_a" > "$temp_root/prysm/a.json"
+
+    cat > "$temp_root/prysm/prysm.sh" <<EOF
+#!/bin/bash
+set -euo pipefail
+echo "Account 1: 0x${pubkey_b}"
+EOF
+    chmod +x "$temp_root/prysm/prysm.sh"
+    printf '{}\n' > "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts/all-accounts.keystore.json"
+    printf 'test-passphrase\n' > "$temp_root/secrets/pass.txt"
+
+    output="$(bash -c '
+        source "$1"
+        HOME="$2" find_pubkeys prysm
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$temp_root")"
+    rc=$?
+
+    rm -rf "$temp_root"
+
+    [[ $rc -eq 0 ]]
+    [[ "$output" == "$pubkey_a"$'\n'"$pubkey_b" ]]
+}
+
 echo "=========================================="
 echo "Validator List Test Suite"
 echo "=========================================="
@@ -238,6 +271,7 @@ run_test "batch beacon validator queries" test_batches_validator_queries
 run_test "filter validator rows" test_filters_validator_rows
 run_test "prysm pubkey discovery uses cli fallback" test_prysm_pubkey_discovery_uses_cli_fallback
 run_test "find_pubkeys scans multiple keystores" test_find_pubkeys_scans_multiple_keystores
+run_test "find_pubkeys tolerates empty pubkey and keeps cli fallback" test_find_pubkeys_tolerates_empty_pubkey_and_keeps_cli_fallback
 
 echo ""
 echo "=========================================="
