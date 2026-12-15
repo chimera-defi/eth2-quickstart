@@ -181,6 +181,35 @@ test_tcp_port_probe_does_not_eval_host() {
     fi
 }
 
+test_privileged_scripts_avoid_predictable_tmp_paths() {
+    local ok=0 file pattern
+    local -a checks=(
+        "install/security/nginx_harden.sh|/tmp/nginx-proxy.conf"
+        "install/security/nginx_harden.sh|/tmp/jail.local"
+        "install/security/nginx_harden.sh|/tmp/nginx-limit-req.conf"
+        "install/security/nginx_harden.sh|/tmp/nginx-rpc-spam.conf"
+        "install/security/caddy_harden.sh|/tmp/caddy_hardened_"
+        "install/security/caddy_harden.sh|/tmp/caddy-rpc-spam.conf"
+        "install/security/caddy_harden.sh|/tmp/caddy-rate-limit.conf"
+        "install/security/consolidated_security.sh|/tmp/snort-selftest.log"
+    )
+    for item in "${checks[@]}"; do
+        file="$PROJECT_ROOT/${item%%|*}"
+        pattern="${item#*|}"
+        if grep -Fq -- "$pattern" "$file"; then
+            echo "predictable temp path $pattern still present in $file"
+            ok=1
+        fi
+    done
+    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"; do
+        if ! grep -Fq -- "mktemp" "$file"; then
+            echo "$file does not use mktemp"
+            ok=1
+        fi
+    done
+    return $ok
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -193,6 +222,7 @@ run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_c
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
+run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
 
 echo ""
 echo "=========================================="
