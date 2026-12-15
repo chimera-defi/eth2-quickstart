@@ -586,6 +586,14 @@ submit_changes() {
 
     validate_submission_manifest "$input_dir" || return 1
 
+    local manifest_address
+    manifest_address=$(python3 -c 'import json,sys
+print(json.load(open(sys.argv[1])).get("withdrawal_address", "") or "")' "$input_dir/$MANIFEST_FILENAME" 2>/dev/null || true)
+    if [[ -z "$manifest_address" ]]; then
+        log_error "Generation manifest is missing withdrawal_address. Aborting."
+        return 1
+    fi
+
     if [[ "$YES" != true ]]; then
         printf '\n'
         read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer
@@ -617,6 +625,10 @@ submit_changes() {
                 log_error "Address check failed in generated file. Aborting submission."
                 return 1
             }
+            if [[ "${addr,,}" != "${manifest_address,,}" ]]; then
+                log_error "$(basename "$file") to_execution_address does not match manifest withdrawal_address ($manifest_address). Aborting."
+                return 1
+            fi
         done <<< "$file_addrs"
     done
 
