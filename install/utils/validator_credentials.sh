@@ -19,6 +19,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../../" && pwd)"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$ROOT_DIR/lib/common_functions.sh"
+# shellcheck source=./validator_common.sh
+source "$SCRIPT_DIR/validator_common.sh"
 
 # Always route diagnostic output to stderr so stdout stays clean for --json consumers.
 # shellcheck disable=SC2034
@@ -64,20 +66,6 @@ Options (check-address):
   --address <addr>     Execution address to classify (required)
   --el-rpc <url>       Execution layer RPC (default: http://127.0.0.1:8545)
 EOF
-}
-
-# ---------------------------------------------------------------------------
-# Beacon client auto-detection (mirrors validator_list.sh logic)
-# ---------------------------------------------------------------------------
-
-_detect_beacon_url() {
-    local exec_start
-    exec_start=$(systemctl show cl --property=ExecStart --value 2>/dev/null || true)
-    local port="5052"
-    if echo "$exec_start" | grep -qi "teku"; then port="5051"
-    elif echo "$exec_start" | grep -qi "lodestar"; then port="9596"
-    fi
-    printf 'http://127.0.0.1:%s' "$port"
 }
 
 # ---------------------------------------------------------------------------
@@ -183,7 +171,7 @@ except Exception:
 cmd_audit() {
     local beacon_url="$BEACON_URL"
     if [[ -z "$beacon_url" ]]; then
-        beacon_url=$(_detect_beacon_url)
+        beacon_url=$(detect_beacon_url)
     fi
 
     # Build pubkeys list from args, file, or local keystores

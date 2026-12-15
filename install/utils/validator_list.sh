@@ -13,6 +13,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../../" && pwd)"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$ROOT_DIR/lib/common_functions.sh"
+# shellcheck source=./validator_common.sh
+source "$SCRIPT_DIR/validator_common.sh"
 # shellcheck source=../../exports.sh
 if [[ -f "$ROOT_DIR/exports.sh" ]]; then
     source "$ROOT_DIR/exports.sh" 2>/dev/null || true
@@ -73,40 +75,6 @@ EOF
         shift
     done
 fi
-
-# =============================================================================
-# CLIENT DETECTION
-# =============================================================================
-
-detect_client() {
-    local exec_start
-    exec_start=$(systemctl show validator --property=ExecStart --value 2>/dev/null || true)
-    if [[ -z "$exec_start" ]]; then
-        echo "unknown"
-        return
-    fi
-    if echo "$exec_start"   | grep -qi "lighthouse"; then echo "lighthouse"
-    elif echo "$exec_start" | grep -qi "prysm";      then echo "prysm"
-    elif echo "$exec_start" | grep -qi "teku";       then echo "teku"
-    elif echo "$exec_start" | grep -qi "lodestar";   then echo "lodestar"
-    elif echo "$exec_start" | grep -qi "nimbus";     then echo "nimbus"
-    elif echo "$exec_start" | grep -qi "grandine";   then echo "grandine"
-    else echo "unknown"
-    fi
-}
-
-# Returns the beacon REST API URL for the detected consensus client.
-detect_beacon_url() {
-    local exec_start
-    exec_start=$(systemctl show cl --property=ExecStart --value 2>/dev/null || true)
-    local port="5052"
-    if echo "$exec_start" | grep -qi "teku"; then
-        port="5051"
-    elif echo "$exec_start" | grep -qi "lodestar"; then
-        port="9596"
-    fi
-    echo "http://127.0.0.1:${port}"
-}
 
 # =============================================================================
 # KEYSTORE DISCOVERY
