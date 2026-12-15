@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
@@ -24,6 +25,7 @@ from monitor_common import (  # noqa: E402
     current_prysm_version,
     extract_version,
     now_iso,
+    parse_fixture_json,
     repo_status,
 )
 
@@ -48,13 +50,21 @@ def latest_release_tag(repo: str) -> str | None:
         f"https://api.github.com/repos/{repo}/releases/latest",
         headers={"Accept": "application/vnd.github+json"},
     )
-    try:
-        with urlopen(request, timeout=8) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, TimeoutError, json.JSONDecodeError):
-        return None
-    tag = payload.get("tag_name")
-    return tag if isinstance(tag, str) else None
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=8) as response:
+                raw = response.read().decode("utf-8")
+            payload = json.loads(raw)
+        except (OSError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError):
+            if attempt == 0:
+                time.sleep(0.25)
+                continue
+            return None
+        if not isinstance(payload, dict):
+            return None
+        tag = payload.get("tag_name")
+        return tag if isinstance(tag, str) else None
+    return None
 
 
 def component_checks() -> list[dict[str, Any]]:
@@ -104,7 +114,7 @@ def component_checks() -> list[dict[str, Any]]:
 def build_payload() -> dict[str, Any]:
     fixture = os.environ.get(FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, FIXTURE_ENV)
 
     repo = repo_status()
     checks = component_checks()

@@ -22,6 +22,7 @@ from monitor_common import (  # noqa: E402
     duty_lines,
     get_versions,
     now_iso,
+    parse_fixture_json,
     parse_json_command,
     recent_errors,
     repo_status,
@@ -99,9 +100,10 @@ def classify_error_sample(
     repair_preview: list[dict[str, object]],
     issues: list[dict[str, object]],
 ) -> bool:
-    sample = str(item["sample"]).lower()
-    service = str(item["service"])
-    evidence = str(item["sample"])
+    raw_sample = item.get("sample", "")
+    sample = str(raw_sample).lower()
+    service = str(item.get("service", ""))
+    evidence = str(raw_sample)
 
     if matches_any(sample, ("connect: connection refused",)) and "18550" in sample:
         builder_command = builder_restart_command(service_states)
@@ -236,7 +238,10 @@ def classify_error_sample(
         )
         return True
 
-    count = int(item.get("count", 0))
+    try:
+        count = int(item.get("count", 0))
+    except (TypeError, ValueError):
+        count = 0
     if count >= 3:
         add_issue(
             issues,
@@ -377,7 +382,7 @@ def overall_status(issues: list[dict[str, object]]) -> str:
 def build_payload(*, service_names: list[str] | None = None) -> dict[str, Any]:
     fixture = os.environ.get(FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, FIXTURE_ENV)
 
     selected_services = service_names or SERVICES
     service_states = service_statuses(selected_services)

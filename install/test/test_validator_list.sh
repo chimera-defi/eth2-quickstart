@@ -166,6 +166,61 @@ JSONEOF
 }
 
 # shellcheck disable=SC2317
+test_filters_validator_rows_rejects_malformed_input() {
+    local temp_root input output rc err
+    temp_root="$(mktemp -d)"
+    input="$temp_root/input.json"
+    output="$temp_root/output.json"
+    printf 'not json' > "$input"
+
+    rc=0
+    err=$(bash -c '
+        source "$1"
+        MIN_BALANCE=""
+        MAX_BALANCE=""
+        WITHDRAWAL_TYPE=""
+        STATUS_FILTER=""
+        filter_validator_rows "$2" "$3"
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$input" "$output" 2>&1 >/dev/null) || rc=$?
+    if [[ "$rc" != "2" || "$err" == *Traceback* || -z "$err" ]]; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    printf '{"data":[{"balance":"abc"},null,{"balance":"32000000000","validator":null}]}' > "$input"
+    bash -c '
+        source "$1"
+        MIN_BALANCE=""
+        MAX_BALANCE=""
+        WITHDRAWAL_TYPE=""
+        STATUS_FILTER=""
+        filter_validator_rows "$2" "$3"
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$input" "$output"
+    if [[ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["data"]))' "$output")" != "1" ]]; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    for bad in nan inf; do
+        rc=0
+        err=$(bash -c '
+            source "$1"
+            MIN_BALANCE="$4"
+            MAX_BALANCE=""
+            WITHDRAWAL_TYPE=""
+            STATUS_FILTER=""
+            filter_validator_rows "$2" "$3"
+        ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$input" "$output" "$bad" 2>&1 >/dev/null) || rc=$?
+        if [[ "$rc" != "2" || "$err" == *Traceback* ]]; then
+            rm -rf "$temp_root"
+            return 1
+        fi
+    done
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_prysm_pubkey_discovery_uses_cli_fallback() {
     local temp_root pubkey_a pubkey_b output
     temp_root="$(mktemp -d)"
@@ -212,6 +267,7 @@ echo "=========================================="
 run_test "normalize prefixed validator pubkeys" test_query_beacon_validators_normalizes_prefixed_pubkeys
 run_test "batch beacon validator queries" test_batches_validator_queries
 run_test "filter validator rows" test_filters_validator_rows
+run_test "filter validator rows rejects malformed input" test_filters_validator_rows_rejects_malformed_input
 run_test "prysm pubkey discovery uses cli fallback" test_prysm_pubkey_discovery_uses_cli_fallback
 
 echo ""

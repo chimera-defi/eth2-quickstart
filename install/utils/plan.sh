@@ -34,7 +34,11 @@ while [[ $# -gt 0 ]]; do
             JSON_OUTPUT=true
             ;;
         --chain)
-            CHAIN_OVERRIDE="${2:-}"
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "Error: --chain requires a value (ethereum|monad)" >&2
+                exit 2
+            fi
+            CHAIN_OVERRIDE="$2"
             shift
             ;;
         --help|-h)

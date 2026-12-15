@@ -79,6 +79,11 @@ for arg in "$@"; do
             print_help
             exit 0
             ;;
+        *)
+            bootstrap_log_error "Unknown option: $arg"
+            echo "Run 'bash install.sh --help' for supported options." >&2
+            exit 2
+            ;;
     esac
 done
 
