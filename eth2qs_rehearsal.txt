@@ -17,8 +17,8 @@ Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)  
 
 
 ## Step 2: check-address
-$ ./scripts/eth2qs.sh credentials check-address --address 0x71C7656EC7ab88b098defB751B7401B5f6d8976F --el-rpc http://127.0.0.1:19001
-[INFO] Address: 0x71C7656EC7ab88b098defB751B7401B5f6d8976F
+$ ./scripts/eth2qs.sh credentials check-address --address 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --el-rpc http://127.0.0.1:19001
+[INFO] Address: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 [INFO] Type: EOA (externally owned account)
 
   Security note:
@@ -37,7 +37,7 @@ $ ./scripts/eth2qs.sh credentials check-address --address 0x71C7656EC7ab88b098de
 
 
 ## Step 3a: change-prepare (generate signed BLS-to-execution changes)
-$ ./scripts/eth2qs.sh credentials change-prepare --beacon-url http://127.0.0.1:19000 --withdrawal-address 0x71C7656EC7ab88b098defB751B7401B5f6d8976F --mnemonic-file /tmp/tmp.4ydISdLaNG/mnemonic.txt --out-dir /tmp/tmp.4ydISdLaNG/changes --force-online
+$ ./scripts/eth2qs.sh credentials change-prepare --beacon-url http://127.0.0.1:19000 --withdrawal-address 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --mnemonic-file <tmp>/mnemonic.txt --out-dir <tmp>/changes --force-online
 [INFO] Detected consensus client: prysm
 [INFO] Beacon API: http://127.0.0.1:19000
 [INFO] Credential filter: 0x00
@@ -51,13 +51,13 @@ Index        Public Key                                                         
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
-[INFO] --withdrawal-address (EIP-55 verified): 0x71C7656EC7ab88b098defB751B7401B5f6d8976F
+[INFO] --withdrawal-address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 [INFO] Generating BLS-to-execution changes with deposit
 Generated BLS-to-execution change for validator indices: 100,101,102 (fake deposit CLI)
 [INFO] Generated 1 JSON file(s) in <tmp>/changes
 
 ## Step 3b: change-submit
-$ ./scripts/eth2qs.sh credentials change-submit --beacon-url http://127.0.0.1:19000 --withdrawal-address 0x71C7656EC7ab88b098defB751B7401B5f6d8976F --out-dir /tmp/tmp.4ydISdLaNG/changes --yes
+$ ./scripts/eth2qs.sh credentials change-submit --beacon-url http://127.0.0.1:19000 --withdrawal-address 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --out-dir <tmp>/changes --yes
 [INFO] Detected consensus client: prysm
 [INFO] Beacon API: http://127.0.0.1:19000
 [INFO] Credential filter: 0x00
@@ -71,9 +71,9 @@ Index        Public Key                                                         
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
-[INFO] bls_to_execution_change-1797294790.json to_execution_address (EIP-55 verified): 0x71C7656EC7ab88b098defB751B7401B5f6d8976F
-[INFO] Submitting bls_to_execution_change-1797294790.json
-[INFO] Accepted bls_to_execution_change-1797294790.json (HTTP 200)
+[INFO] bls_to_execution_change-1797295059.json to_execution_address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+[INFO] Submitting bls_to_execution_change-1797295059.json
+[INFO] Accepted bls_to_execution_change-1797295059.json (HTTP 200)
 [INFO] Submission summary: 1 accepted, 0 failed.
 
 ## Step 4: credentials audit (after the change)
@@ -83,9 +83,9 @@ $ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pu
 
 Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
 ------------------------------------------------------------------------------------------------------------------------------------
-100       0xabc1..000000000001  0x01     active_ongoing          32.000000       0x71c7656ec7ab88b098defb751b7401b5f6d8976f    
-101       0xabc2..000000000002  0x01     active_ongoing          32.000000       0x71c7656ec7ab88b098defb751b7401b5f6d8976f    
-102       0xabc3..000000000003  0x01     active_ongoing          32.000000       0x71c7656ec7ab88b098defb751b7401b5f6d8976f    
+100       0xabc1..000000000001  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
+101       0xabc2..000000000002  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
+102       0xabc3..000000000003  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
 ------------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
@@ -246,3 +246,21 @@ ethdo (fake) version
   fee_call "0x0000BBdDc7CE488642fb579F8B00f3a590007251"
   consolidation 0xabc20000 -> 0xabc10000
   cast calls:
+    cast wallet import --interactive (key via stdin, temp keystore)
+    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
+    cast wallet import --interactive (key via stdin, temp keystore)
+    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
+
+## Step 7: audit after consolidation
+$ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pubkeys 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001,0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002,0xabc300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003
+[INFO] Beacon: http://127.0.0.1:19000
+[INFO] Source: supplied pubkeys/indices
+
+Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
+------------------------------------------------------------------------------------------------------------------------------------
+100       0xabc1..000000000001  0x02     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
+101       0xabc2..000000000002  0x01     active_exiting          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
+102       0xabc3..000000000003  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
+------------------------------------------------------------------------------------------------------------------------------------
+  3 validator(s)
+

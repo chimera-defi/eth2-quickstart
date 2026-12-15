@@ -14,7 +14,7 @@ ADDR_CODE = {"0x" + ADDR: "0x"}  # EOA
 state_log = sys.argv[1]
 
 def vobj(i):
-    pk, c = VALS[i]
+    pk, c = VALS[i][:2]
     return {"index": str(i), "balance": "32000000000", "status": "active_exiting" if len(VALS[i]) > 2 else "active_ongoing",
             "validator": {"pubkey": pk, "withdrawal_credentials": c, "effective_balance": "32000000000",
                           "slashed": False, "activation_epoch": "0", "exit_epoch": "18446744073709551615"}}
