@@ -146,6 +146,21 @@ def snapshot_filename(generated_at: str) -> str:
     return f"{safe}.json"
 
 
+def _write_exclusive(path: Path, data: bytes) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def write_snapshot() -> dict[str, Any]:
     stats_payload = _current_stats_payload()
     update_payload = _current_update_payload()
@@ -167,14 +182,21 @@ def write_snapshot() -> dict[str, Any]:
             handle.flush()
             os.fsync(handle.fileno())
         stem = base_name[:-5] if base_name.endswith(".json") else base_name
-        path = target_dir / base_name
+        path: Path | None = None
         for attempt in range(1, 10000):
+            candidate = target_dir / (base_name if attempt == 1 else f"{stem}-{attempt}.json")
             try:
-                os.link(tmp_path, path)
+                try:
+                    os.link(tmp_path, candidate)
+                except FileExistsError:
+                    continue
+                except OSError:
+                    _write_exclusive(candidate, tmp_path.read_bytes())
+                path = candidate
                 break
             except FileExistsError:
-                path = target_dir / f"{stem}-{attempt + 1}.json"
-        else:
+                continue
+        if path is None:
             raise RuntimeError("could not allocate a unique snapshot filename")
     finally:
         try:
