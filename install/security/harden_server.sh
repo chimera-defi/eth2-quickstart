@@ -164,21 +164,6 @@ backup_config() {
     log_info "Backed up $config_file to $backup_file"
 }
 
-# Restore configuration from backup
-restore_config() {
-    local config_file="$1"
-    local backup_file="$2"
-
-    if [[ -f "$backup_file" ]]; then
-        cp "$backup_file" "$config_file"
-        log_info "Restored $config_file from $backup_file"
-        return 0
-    else
-        log_error "Backup file not found: $backup_file"
-        return 1
-    fi
-}
-
 # SSH Hardening Module
 harden_ssh() {
     if [[ "$HARDEN_SSH" != "true" ]]; then
