@@ -670,6 +670,12 @@ wait_for_engine_api() {
 _check_tcp_port_listening() {
     local host="$1"
     local port="$2"
+    if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+        return 1
+    fi
+    if [[ ! "$host" =~ ^[][A-Za-z0-9._:-]+$ ]]; then
+        return 1
+    fi
     if command -v ss >/dev/null 2>&1; then
         if ss -tln 2>/dev/null | grep -qE "[[:space:]]${host}:${port}[[:space:]]"; then
             return 0
@@ -681,7 +687,7 @@ _check_tcp_port_listening() {
         fi
     fi
 
-    timeout 1 bash -c "</dev/tcp/${host}/${port}" >/dev/null 2>&1
+    timeout 1 bash -c ':</dev/tcp/"$1"/"$2"' _ "$host" "$port" >/dev/null 2>&1
 }
 
 # =============================================================================

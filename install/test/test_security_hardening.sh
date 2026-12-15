@@ -162,6 +162,25 @@ SH
     grep -Fq -- "--config" "$args_log"
 }
 
+test_tcp_port_probe_does_not_eval_host() {
+    local tmp marker
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    marker="$tmp/pwned"
+    if _check_tcp_port_listening "127.0.0.1; touch $marker; #" 1 >/dev/null 2>&1; then
+        echo "malicious host unexpectedly reported as listening"
+        return 1
+    fi
+    if [[ -e "$marker" ]]; then
+        echo "host string executed shell command"
+        return 1
+    fi
+    if _check_tcp_port_listening "127.0.0.1" "not-a-port" >/dev/null 2>&1; then
+        echo "invalid port unexpectedly accepted"
+        return 1
+    fi
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -173,6 +192,7 @@ run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_se
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
+run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 
 echo ""
 echo "=========================================="
