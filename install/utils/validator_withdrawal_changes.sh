@@ -420,21 +420,21 @@ read_file_or_prompt() {
 
     if [[ -n "$path" ]]; then
         if [[ ! -f "$path" ]]; then
-            log_error "$label file not found: $path"
+            log_error "$label file not found: $path" >&2
             return 1
         fi
         value="$(tr -d '\n' < "$path")"
     else
         if [[ "$prompt_hidden" == "true" ]]; then
-            read -rsp "  $label: " value
+            read -rsp "  $label: " value || true
             printf '\n'
         else
-            read -rp "  $label: " value
+            read -rp "  $label: " value || true
         fi
     fi
 
     if [[ -z "$value" ]]; then
-        log_error "$label is required."
+        log_error "$label is required." >&2
         return 1
     fi
 
