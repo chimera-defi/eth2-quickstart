@@ -44,6 +44,19 @@ setup_fake_env() {
     printf '%s\n' "$temp_root"
 }
 
+# EIP-7251 consolidation requires 0x01 withdrawal credentials on both
+# validators; the shared fixture mixes 0x00/0x01/0x02. This writes a copy with
+# every validator patched to 0x01 for positive-path consolidation tests.
+write_all_0x01_fixture() {
+    python3 - "$1" "$2" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for v in d.get('validators', []):
+    v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
+json.dump(d, open(sys.argv[2], 'w'))
+PY
+}
+
 test_resolve_selection_to_pubkeys() {
     local temp_root output
     temp_root="$(setup_fake_env)"
@@ -71,7 +84,7 @@ test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys() {
     mkdir -p "$temp_bin"
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
-    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+    source_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
     target_pubkey="0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     runner="$temp_root/run.sh"
@@ -119,6 +132,8 @@ test_cmd_consolidate_uses_temp_keystore() {
     mkdir -p "$temp_bin"
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
+    ok_fixture="$temp_root/validators_ok.json"
+    write_all_0x01_fixture "$fixture" "$ok_fixture"
     source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
     target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
@@ -174,7 +189,7 @@ EOF
 #!/bin/bash
 set -euo pipefail
 source "$PROJECT_ROOT/install/utils/validator_manage.sh"
-load_local_validators() { cp "$fixture" "\$1"; }
+load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { return 0; }
 query_execution_chain_id_hex() { echo 0x1; }
@@ -203,6 +218,55 @@ EOF
 
     rm -rf "$temp_root"
     [[ -n "$output" ]]
+}
+
+# shellcheck disable=SC2317
+test_cmd_consolidate_rejects_non_0x01_credentials() {
+    local temp_root temp_bin cast_log fixture source_pubkey target_pubkey runner output
+    temp_root="$(mktemp -d)"
+    temp_bin="$temp_root/bin"
+    mkdir -p "$temp_bin"
+    cast_log="$temp_root/cast.log"
+    fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
+    # Index 101 carries 0x00 credentials; index 102 carries 0x01.
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+    runner="$temp_root/run.sh"
+
+    cat > "$temp_bin/cast" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+log_file="${CAST_LOG_FILE:?}"
+echo "$*" >> "$log_file"
+exit 1
+EOF
+    chmod +x "$temp_bin/cast"
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_manage.sh"
+load_local_validators() { cp "$fixture" "\$1"; }
+print_local_validators() { :; }
+query_execution_chain_id_hex() { echo 0x1; }
+curl() {
+    if [[ "\$*" == *eth_call* ]]; then
+        echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
+        return 0
+    fi
+    command curl "\$@"
+}
+CONSOLIDATE_DRY_RUN=true cmd_consolidate
+EOF
+    chmod +x "$runner"
+
+    if output="$(printf '%s\n%s\n' "$source_pubkey" "$target_pubkey" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner" 2>&1)"; then
+        return 1
+    fi
+    [[ "$output" == *"Source validator does not have 0x01 or 0x02 withdrawal credentials"* ]]
+    [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
+
+    rm -rf "$temp_root"
 }
 
 # shellcheck disable=SC2317
@@ -270,6 +334,8 @@ test_cmd_consolidate_dry_run_skips_signing_and_send() {
     mkdir -p "$temp_bin"
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
+    ok_fixture="$temp_root/validators_ok.json"
+    write_all_0x01_fixture "$fixture" "$ok_fixture"
     source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
     target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
@@ -288,7 +354,7 @@ EOF
 #!/bin/bash
 set -euo pipefail
 source "$PROJECT_ROOT/install/utils/validator_manage.sh"
-load_local_validators() { cp "$fixture" "\$1"; }
+load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { echo "confirm_destructive should not be called" >&2; return 1; }
 query_execution_chain_id_hex() { echo 0x1; }
@@ -322,6 +388,7 @@ echo "=========================================="
 run_test "resolve selection to pubkeys" test_resolve_selection_to_pubkeys
 run_test "guard consolidation contract by chain" test_resolve_consolidation_contract_guard
 run_test "reject invalid consolidation pubkeys" test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys
+run_test "reject consolidation without 0x01 credentials" test_cmd_consolidate_rejects_non_0x01_credentials
 run_test "resolve Prysm beacon RPC provider" test_resolve_prysm_beacon_rpc_provider
 run_test "use Prysm RPC provider in exit flow" test_do_exit_uses_prysm_rpc_provider
 run_test "dry-run skips signing and send" test_cmd_consolidate_dry_run_skips_signing_and_send

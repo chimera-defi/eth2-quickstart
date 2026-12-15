@@ -189,8 +189,9 @@ balances. The source validator exits; its stake moves to the target.
 
 **Prerequisites:**
 
-- Both validators must have `0x01` withdrawal credentials pointing to an
-  Ethereum address you control.
+- Both validators must be `active_ongoing`. The source needs `0x01` or `0x02`
+  credentials pointing to an Ethereum address you control; a merge target needs
+  `0x02`. To upgrade `0x01` to `0x02`, use the same validator as source and target.
 - You need the private key of that withdrawal address to sign the transaction.
 - A dynamic fee is required (queried live from the contract).
 
@@ -200,7 +201,8 @@ The consolidation flow:
 
 1. Shows all local validators.
 2. Prompts for source pubkey and target pubkey, then validates both against the
-   local inventory before any transaction is sent.
+   local inventory — including the withdrawal-credential rules (0x01 or 0x02 source, 0x02 merge target, 0x01 for self-consolidation) and active-status
+   requirements — before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
 4. Imports the withdrawal key into a temporary keystore, then displays the
    fully populated `cast send` command with the keystore-based signing flow.

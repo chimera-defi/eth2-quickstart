@@ -8,12 +8,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 VM="$ROOT_DIR/install/utils/validator_manage.sh"
 ETH2QS="$ROOT_DIR/scripts/eth2qs.sh"
-FIXTURE="$ROOT_DIR/install/test/fixtures/validator_withdrawal_changes_inventory.json"
 
 export USE_MOCKS=true
 TMP_DIR="$(mktemp -d)"
 # shellcheck disable=SC2064
 trap "rm -rf '$TMP_DIR'" EXIT
+
+# EIP-7251: source 0x01/0x02, merge target 0x02. The shared fixture mixes
+# 0x00/0x01/0x02 creds, so positive-path tests run against a copy patched to
+# 0x01 (index 102 = 0x02); negative tests use the raw fixture via VM_FIXTURE.
+FIXTURE_RAW="$ROOT_DIR/install/test/fixtures/validator_withdrawal_changes_inventory.json"
+FIXTURE="$TMP_DIR/fixture_all_0x01.json"
+python3 - "$FIXTURE_RAW" "$FIXTURE" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for v in d.get('validators', []):
+    v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
+json.dump(d, open(sys.argv[2], 'w'))
+PY
 
 mkdir -p "$TMP_DIR/bin"
 CAST_LOG="$TMP_DIR/cast.log"
@@ -29,8 +41,9 @@ fail() { FAIL=$((FAIL + 1)); echo "  FAIL: $1"; }
 
 run_vm() {
     local chain_hex="$1"; shift
+    local fixture="${VM_FIXTURE:-$FIXTURE}"
     local out_rc=0
-    PATH="$TMP_DIR/bin:$PATH" CAST_LOG_FILE="$CAST_LOG" FIXTURE="$FIXTURE" CHAIN_HEX="$chain_hex" bash -c '
+    PATH="$TMP_DIR/bin:$PATH" CAST_LOG_FILE="$CAST_LOG" FIXTURE="$fixture" CHAIN_HEX="$chain_hex" bash -c '
         source "$1"
         load_local_validators() { cp "$FIXTURE" "$1"; }
         print_local_validators() { :; }
@@ -50,6 +63,7 @@ run_vm() {
 
 PK1="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
 PK2="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+PK3="0xccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbb"
 
 # 1. eth2qs.sh consolidate-prepare --help & bad pubkey format rejected
 if "$ETH2QS" credentials consolidate-prepare --help 2>&1 | grep -q -- "--source-pubkey"; then
@@ -95,10 +109,103 @@ fi
 # 5. --yes skips confirm_destructive and submits via cast
 rm -f "$CAST_LOG"
 OUT=$(run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; confirm_destructive() { echo "UNEXPECTED_PROMPT"; return 1; }; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1)
-if ! echo "$OUT" | grep -q "UNEXPECTED_PROMPT" && [[ -s "$CAST_LOG" ]] && grep -q "^send 0x0000BBdDc7CE488642fb579F8B00f3a590007251" "$CAST_LOG"; then
+EXPECTED_CALLDATA="0x${PK1#0x}${PK2#0x}"
+if ! echo "$OUT" | grep -q "UNEXPECTED_PROMPT" && [[ -s "$CAST_LOG" ]] \
+    && grep -q "^send 0x0000BBdDc7CE488642fb579F8B00f3a590007251" "$CAST_LOG" \
+    && grep -qF -- "--data $EXPECTED_CALLDATA" "$CAST_LOG" \
+    && grep -qF -- "--value 1000000000000000000wei" "$CAST_LOG"; then
     pass "--yes skips confirmation prompt and submits"
 else
     fail "--yes skips confirmation prompt and submits"
+fi
+
+# 6. Source validator without 0x01 credentials is rejected before any TX
+rm -f "$CAST_LOG"
+if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "source with 0x00 credentials rejected"
+else
+    if echo "$OUT" | grep -q "Source validator does not have 0x01 or 0x02 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+        pass "source with 0x00 credentials rejected"
+    else
+        fail "source with 0x00 credentials rejected (unexpected output)"
+    fi
+fi
+
+# 7. Merge target without 0x02 credentials is rejected before any TX
+rm -f "$CAST_LOG"
+if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK3"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "target without 0x02 credentials rejected"
+else
+    if echo "$OUT" | grep -q "Target validator does not have 0x02 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+        pass "target without 0x02 credentials rejected"
+    else
+        fail "target without 0x02 credentials rejected (unexpected output)"
+    fi
+fi
+
+# 8. Self-consolidation still requires 0x01 credentials
+rm -f "$CAST_LOG"
+if OUT=$(VM_FIXTURE="$FIXTURE_RAW" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK1"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "self-consolidation with 0x00 credentials rejected"
+else
+    if echo "$OUT" | grep -q "Self-consolidation requires 0x01 withdrawal credentials" && [[ ! -s "$CAST_LOG" ]]; then
+        pass "self-consolidation with 0x00 credentials rejected"
+    else
+        fail "self-consolidation with 0x00 credentials rejected (unexpected output)"
+    fi
+fi
+
+# 9. Non-active validator (active_exiting) is rejected even with 0x01 creds
+FIXTURE_EXITING="$TMP_DIR/fixture_exiting.json"
+python3 - "$FIXTURE" "$FIXTURE_EXITING" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for v in d.get('validators', []):
+    if v.get('index') == '101':
+        v['status'] = 'active_exiting'
+json.dump(d, open(sys.argv[2], 'w'))
+PY
+rm -f "$CAST_LOG"
+if OUT=$(VM_FIXTURE="$FIXTURE_EXITING" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "exiting validator rejected"
+else
+    if echo "$OUT" | grep -q "Source validator is not active (status: active_exiting)" && [[ ! -s "$CAST_LOG" ]]; then
+        pass "exiting validator rejected"
+    else
+        fail "exiting validator rejected (unexpected output)"
+    fi
+fi
+
+# 10. Extra rule branches (mutation guards)
+python3 - "$FIXTURE" "$TMP_DIR" <<'PY'
+import json, sys, copy
+d = json.load(open(sys.argv[1])); t = sys.argv[2]
+def out(name, fn):
+    c = copy.deepcopy(d)
+    for v in c['validators']: fn(v)
+    json.dump(c, open(f'{t}/{name}.json', 'w'))
+def setcred(idx, cred):
+    return lambda v: v['validator'].__setitem__('withdrawal_credentials', cred + '00' * 31) if v['index'] in idx else None
+out('self02', setcred(('101',), '0x02'))
+out('merge02', setcred(('101', '102'), '0x02'))
+out('tgtexit', lambda v: v.__setitem__('status', 'active_exiting') if v['index'] == '102' else None)
+out('pending', lambda v: v.__setitem__('status', 'pending_queued') if v['index'] == '101' else None)
+out('nostatus', lambda v: v.pop('status', None) if v['index'] == '101' else None)
+PY
+expect_rej() { # name fixture src tgt pattern
+    rm -f "$CAST_LOG"
+    if OUT=$(VM_FIXTURE="$2" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$3"'"; TGT_PUBKEY="'"$4"'"; cmd_consolidate' </dev/null 2>&1); then
+        fail "$1"
+    elif echo "$OUT" | grep -q "$5" && [[ ! -s "$CAST_LOG" ]]; then pass "$1"; else fail "$1 (unexpected output)"; fi
+}
+expect_rej "self-consolidation with 0x02 rejected" "$TMP_DIR/self02.json" "$PK1" "$PK1" "Self-consolidation requires 0x01"
+expect_rej "non-active target rejected" "$TMP_DIR/tgtexit.json" "$PK1" "$PK2" "Target validator is not active"
+expect_rej "pending source rejected" "$TMP_DIR/pending.json" "$PK1" "$PK2" "Source validator is not active"
+expect_rej "missing status rejected" "$TMP_DIR/nostatus.json" "$PK1" "$PK2" "Source validator is not active"
+if VM_FIXTURE="$TMP_DIR/merge02.json" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null >/dev/null 2>&1; then
+    pass "0x02 source merges into 0x02 target"
+else
+    fail "0x02 source merges into 0x02 target"
 fi
 
 echo "Summary: $PASS passed, $FAIL failed"
