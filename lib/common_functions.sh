@@ -351,6 +351,65 @@ get_github_release_asset_url() {
     return 1
 }
 
+# Reject archives with absolute paths, path traversal (..), unsafe links, or special files.
+_validate_archive_members() {
+    local archive_file="$1"
+    python3 - "$archive_file" <<'PYEOF'
+import os
+import stat
+import sys
+import tarfile
+import zipfile
+
+path = sys.argv[1]
+
+
+def bad_name(name: str) -> bool:
+    if not name or name.startswith(("/", "\\")):
+        return True
+    parts = name.replace("\\", "/").split("/")
+    return ".." in parts
+
+
+def bad_target(name: str, target: str, relative_to_member: bool) -> bool:
+    if not target or target.startswith(("/", "\\")):
+        return True
+    t = target.replace("\\", "/")
+    if relative_to_member:
+        base = os.path.dirname(name.replace("\\", "/"))
+        norm = os.path.normpath(os.path.join(base, t))
+    else:
+        norm = os.path.normpath(t)
+    return norm == ".." or norm.startswith("../") or os.path.isabs(norm)
+
+
+def fail(message: str) -> None:
+    sys.stderr.write(message + "\n")
+    raise SystemExit(1)
+
+
+if path.endswith((".tar.gz", ".tgz")):
+    with tarfile.open(path, "r:*") as tf:
+        for member in tf.getmembers():
+            if bad_name(member.name):
+                fail(f"unsafe archive member name: {member.name!r}")
+            if member.issym() and bad_target(member.name, member.linkname, True):
+                fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
+            if member.islnk() and bad_target(member.name, member.linkname, False):
+                fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
+            if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
+                fail(f"unsupported special file in archive: {member.name!r}")
+elif path.endswith(".zip"):
+    with zipfile.ZipFile(path) as zf:
+        for info in zf.infolist():
+            if bad_name(info.filename):
+                fail(f"unsafe archive member name: {info.filename!r}")
+            mode = (info.external_attr >> 16) & 0o170000
+            if stat.S_ISLNK(mode):
+                fail(f"symlink entries are not allowed in zip archive: {info.filename!r}")
+PYEOF
+}
+
 # Extract archive (tar.gz, tgz, zip)
 extract_archive() {
     local archive_file="$1"
@@ -362,6 +421,15 @@ extract_archive() {
         return 1
     fi
     
+    case "$archive_file" in
+        *.tar.gz|*.tgz|*.zip)
+            if ! _validate_archive_members "$archive_file"; then
+                log_error "Refusing to extract unsafe archive: $archive_file"
+                return 1
+            fi
+            ;;
+    esac
+
     log_info "Extracting archive: $archive_file"
     
     local extract_result=0
