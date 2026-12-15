@@ -175,5 +175,39 @@ class SystemctlShowTest(unittest.TestCase):
             self.assertEqual(monitor_common.systemctl_show("cl", "LoadState"), {})
 
 
+class BatchedServiceStatusTest(unittest.TestCase):
+    def test_map_unit_state(self):
+        m = monitor_common._map_unit_state
+        self.assertEqual(m("not-found", "inactive", ""), "not_installed")
+        self.assertEqual(m("loaded", "failed", "enabled"), "failed")
+        self.assertEqual(m("loaded", "active", "disabled"), "running")
+        self.assertEqual(m("loaded", "inactive", "enabled"), "stopped")
+        self.assertEqual(m("loaded", "inactive", "static"), "stopped")
+        self.assertEqual(m("loaded", "inactive", "disabled"), "disabled")
+
+    def test_batched_show_parses_blocks_and_missing_units(self):
+        out = (
+            "Id=eth1.service\nLoadState=loaded\nActiveState=active\nUnitFileState=enabled\n\n"
+            "Id=cl.service\nLoadState=loaded\nActiveState=failed\nUnitFileState=enabled\n\n"
+            "Id=validator.service\nLoadState=loaded\nActiveState=inactive\nUnitFileState=disabled\n"
+        )
+        calls = []
+
+        def fake_run(command, *, cwd=None):
+            calls.append(command)
+            return completed(out)
+
+        with patch.object(monitor_common, "run", side_effect=fake_run):
+            result = monitor_common.service_statuses(["eth1", "cl", "validator"])
+        self.assertEqual(result, {"eth1": "running", "cl": "failed", "validator": "disabled"})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:2], ["systemctl", "show"])
+
+    def test_empty_list_makes_no_calls(self):
+        with patch.object(monitor_common, "run") as run:
+            self.assertEqual(monitor_common.service_statuses([]), {})
+        run.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
