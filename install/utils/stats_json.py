@@ -22,6 +22,7 @@ from monitor_common import (  # noqa: E402
     duty_lines,
     get_versions,
     now_iso,
+    parse_fixture_json,
     parse_json_command,
     recent_errors,
     repo_status,
@@ -65,7 +66,7 @@ def add_issue(
 
 
 def planner_follow_up(plan: dict[str, Any] | None) -> tuple[str | None, str | None]:
-    if not plan:
+    if not isinstance(plan, dict) or not plan:
         return None, None
 
     next_action = str(plan.get("next_action", ""))
@@ -99,9 +100,12 @@ def classify_error_sample(
     repair_preview: list[dict[str, object]],
     issues: list[dict[str, object]],
 ) -> bool:
-    sample = str(item["sample"]).lower()
-    service = str(item["service"])
-    evidence = str(item["sample"])
+    if not isinstance(item, dict):
+        return False
+    raw_sample = item.get("sample", "")
+    sample = str(raw_sample).lower()
+    service = str(item.get("service", "") or "")
+    evidence = str(raw_sample)
 
     if matches_any(sample, ("connect: connection refused",)) and "18550" in sample:
         builder_command = builder_restart_command(service_states)
@@ -236,7 +240,10 @@ def classify_error_sample(
         )
         return True
 
-    count = int(item.get("count", 0))
+    try:
+        count = int(item.get("count", 0))
+    except (TypeError, ValueError, OverflowError):
+        count = 0
     if count >= 3:
         add_issue(
             issues,
@@ -264,7 +271,7 @@ def classify_issues(
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     issues: list[dict[str, object]] = []
     repair_preview: list[dict[str, object]] = []
-    plan_state = str(plan.get("state", "")) if plan else ""
+    plan_state = str(plan.get("state", "")) if isinstance(plan, dict) else ""
     planner_command, planner_hint = planner_follow_up(plan)
 
     for service, status in service_states.items():
@@ -305,7 +312,7 @@ def classify_issues(
                 command=planner_command or "./scripts/eth2qs.sh ensure",
             )
 
-    if plan and plan_state not in {"", "installed"}:
+    if isinstance(plan, dict) and plan and plan_state not in {"", "installed"}:
         add_issue(
             issues,
             repair_preview,
@@ -318,10 +325,14 @@ def classify_issues(
         )
 
     for item in error_summary:
+        if not isinstance(item, dict):
+            continue
         classify_error_sample(item, service_states, repair_preview, issues)
 
-    if doctor:
+    if isinstance(doctor, dict):
         summary = doctor.get("summary", {})
+        if not isinstance(summary, dict):
+            summary = {}
         status = str(summary.get("status", ""))
         if status in {"warn", "fail"}:
             add_issue(
@@ -334,7 +345,12 @@ def classify_issues(
                 safe=True,
                 command=READ_ONLY_COMMAND,
             )
-        for check in doctor.get("checks", []):
+        checks = doctor.get("checks", [])
+        if not isinstance(checks, list):
+            checks = []
+        for check in checks:
+            if not isinstance(check, dict):
+                continue
             name = str(check.get("name", ""))
             details = str(check.get("details", ""))
             if name.startswith("JWT secret:") and ("missing" in name.lower() or "not found" in details.lower()):
@@ -350,7 +366,7 @@ def classify_issues(
                 )
                 break
 
-    if repo and isinstance(repo.get("behind"), int) and repo["behind"] > 0:
+    if isinstance(repo, dict) and isinstance(repo.get("behind"), int) and repo["behind"] > 0:
         add_issue(
             issues,
             repair_preview,
@@ -377,7 +393,7 @@ def overall_status(issues: list[dict[str, object]]) -> str:
 def build_payload(*, service_names: list[str] | None = None) -> dict[str, Any]:
     fixture = os.environ.get(FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, FIXTURE_ENV)
 
     selected_services = service_names or SERVICES
     service_states = service_statuses(selected_services)

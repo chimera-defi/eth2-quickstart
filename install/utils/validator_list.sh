@@ -351,50 +351,105 @@ filter_validator_rows() {
     python3 - "$input_file" "$output_file" "$MIN_BALANCE" "$MAX_BALANCE" "$WITHDRAWAL_TYPE" "$STATUS_FILTER" <<'PYEOF'
 from decimal import Decimal, InvalidOperation
 import json
+import os
 import sys
+import tempfile
 
 input_file, output_file, min_balance, max_balance, withdrawal_type, status_filter = sys.argv[1:7]
+
+def fail(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
 
 def parse_decimal(value, name):
     if not value:
         return None
     try:
-        return Decimal(value)
-    except InvalidOperation:
-        raise SystemExit(f"Invalid {name}: {value!r}")
+        parsed = Decimal(value)
+    except (InvalidOperation, ValueError):
+        fail(f"Invalid {name}: {value!r}")
+    if not parsed.is_finite():
+        fail(f"Invalid {name}: {value!r}")
+    return parsed
 
 min_eth = parse_decimal(min_balance, "--min-balance")
 max_eth = parse_decimal(max_balance, "--max-balance")
 withdrawal_type = withdrawal_type.lower()
 status_filter = status_filter.lower()
 
-with open(input_file) as f:
-    raw = json.load(f)
+try:
+    with open(input_file, encoding="utf-8") as f:
+        raw = json.load(f)
+except OSError as exc:
+    fail(f"Cannot read validator payload {input_file}: {exc}")
+except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    fail(f"Invalid validator payload JSON: {exc}")
+
+if not isinstance(raw, dict):
+    fail("Validator payload must be a JSON object")
+rows = raw.get("data", [])
+if not isinstance(rows, list):
+    fail("Validator payload 'data' must be a list")
 
 def balance_eth(row):
+    if not isinstance(row, dict):
+        return None
+    raw = row.get("balance", "0")
+    if isinstance(raw, bool):
+        return None
     try:
-        return Decimal(str(row.get("balance", "0"))) / Decimal("1000000000")
-    except InvalidOperation:
-        return Decimal("0")
+        value = Decimal(str(raw))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if not value.is_finite():
+        return None
+    return value / Decimal("1000000000")
 
 def matches(row):
+    if not isinstance(row, dict):
+        return False
     bal = balance_eth(row)
+    if bal is None:
+        return False
     if min_eth is not None and bal < min_eth:
         return False
     if max_eth is not None and bal > max_eth:
         return False
+    validator = row.get("validator")
+    if not isinstance(validator, dict):
+        validator = {}
     if withdrawal_type:
-        cred = (row.get("validator", {}).get("withdrawal_credentials", "") or "").lower()
+        cred = str(validator.get("withdrawal_credentials", "") or "").lower()
         if not cred.startswith(withdrawal_type):
             return False
     if status_filter and status_filter not in str(row.get("status", "")).lower():
         return False
     return True
 
-raw["data"] = [row for row in raw.get("data", []) if matches(row)]
+raw["data"] = [row for row in rows if matches(row)]
 
-with open(output_file, "w") as f:
-    json.dump(raw, f)
+try:
+    fd, tmp_output = tempfile.mkstemp(
+        dir=os.path.dirname(os.path.abspath(output_file)),
+        prefix=".validator-list-",
+        suffix=".tmp",
+    )
+    os.close(fd)
+except OSError as exc:
+    fail(f"Cannot create temporary output for filtered validator payload: {exc}")
+
+try:
+    with open(tmp_output, "w", encoding="utf-8") as f:
+        json.dump(raw, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_output, output_file)
+except OSError as exc:
+    try:
+        os.unlink(tmp_output)
+    except OSError:
+        pass
+    fail(f"Cannot write filtered validator payload: {exc}")
 PYEOF
 }
 
@@ -413,21 +468,36 @@ if not rows:
     print("  The node may still be syncing or no keys are imported yet.")
     sys.exit(0)
 
+def eth_string(value):
+    if isinstance(value, bool):
+        return "?"
+    try:
+        return f"{int(value) / 1e9:.6f}"
+    except (TypeError, ValueError, OverflowError):
+        return "?"
+
+displayed = 0
 hdr = f"{'Index':<12} {'Public Key':<98} {'Status':<22} {'Balance (ETH)':<16} {'WCred'} Eff. Balance (ETH)"
 print()
 print(hdr)
 print("-" * len(hdr))
 for v in rows:
-    idx    = v.get("index", "?")
-    pubkey = v.get("validator", {}).get("pubkey", "?")
-    status = v.get("status", "?")
-    bal    = int(v.get("balance", 0)) / 1e9
-    cred   = v.get("validator", {}).get("withdrawal_credentials", "") or ""
+    if not isinstance(v, dict):
+        continue
+    validator = v.get("validator")
+    if not isinstance(validator, dict):
+        validator = {}
+    idx    = str(v.get("index", "?"))
+    pubkey = str(validator.get("pubkey", "?") or "?")
+    status = str(v.get("status", "?"))
+    bal    = eth_string(v.get("balance", 0))
+    cred   = str(validator.get("withdrawal_credentials", "") or "")
     wcred  = cred[:4].lower() if cred.startswith("0x") and len(cred) >= 4 else "?"
-    eff    = int(v.get("validator", {}).get("effective_balance", 0)) / 1e9
-    print(f"{idx:<12} {pubkey:<98} {status:<22} {bal:<16.6f} {wcred:<8} {eff:.6f}")
+    eff    = eth_string(validator.get("effective_balance", 0)).replace("?", "0.000000")
+    print(f"{idx:<12} {pubkey:<98} {status:<22} {bal:<16} {wcred:<8} {eff}")
+    displayed += 1
 print("-" * len(hdr))
-print(f"  {len(rows)} validator(s)")
+print(f"  {displayed} validator(s)")
 print()
 PYEOF
 }
