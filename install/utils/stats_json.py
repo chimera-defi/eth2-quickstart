@@ -21,7 +21,6 @@ from monitor_common import (  # noqa: E402
     SERVICES,
     duty_lines,
     get_versions,
-    journal_lines,
     now_iso,
     parse_json_command,
     recent_errors,
