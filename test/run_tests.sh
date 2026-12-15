@@ -163,6 +163,9 @@ run_lint_tests() {
         local result_dir max_jobs i
         result_dir=$(mktemp -d)
         max_jobs="${SHELLCHECK_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+        if ! [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]]; then
+            max_jobs=$(nproc 2>/dev/null || echo 4)
+        fi
         for i in "${!scripts[@]}"; do
             while [[ $(jobs -rp | wc -l) -ge "$max_jobs" ]]; do
                 wait -n
