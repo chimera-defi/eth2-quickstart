@@ -232,6 +232,79 @@ test_monad_install_protects_secrets_and_device() {
     return $ok
 }
 
+test_configure_quotes_user_values_in_env_file() {
+    local tmp marker payload graffiti fake_bin
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    marker="$tmp/injected"
+    payload="0xab'; touch $marker; echo '"
+    graffiti="Bob's node"
+    mkdir -p "$tmp/root/install/utils" "$tmp/root/lib" "$tmp/root/config" "$tmp/bin"
+    cp "$PROJECT_ROOT/install/utils/configure.sh" "$tmp/root/install/utils/configure.sh"
+    cp "$PROJECT_ROOT/lib/common_functions.sh" "$tmp/root/lib/common_functions.sh"
+    fake_bin="$tmp/bin"
+    cat > "$fake_bin/whiptail" <<'SH'
+#!/bin/bash
+mode="" title="" text=""
+args=("$@")
+for ((i=0; i<${#args[@]}; i++)); do
+    case "${args[$i]}" in
+        --title) title="${args[$((i+1))]}" ;;
+        --msgbox|--yesno|--inputbox|--menu)
+            mode="${args[$i]}"
+            text="${args[$((i+1))]:-}"
+            ;;
+    esac
+done
+case "$mode" in
+    --msgbox) exit 0 ;;
+    --yesno)
+        if [[ "$text" == *"Phase 1"* ]]; then exit 1; fi
+        exit 0
+        ;;
+    --menu)
+        case "$title" in
+            "Network Selection") printf 'mainnet\n' >&2 ;;
+            "Hardware Profile") printf 'high\n' >&2 ;;
+            "MEV Configuration") printf 'mev-boost\n' >&2 ;;
+            *) printf 'mainnet\n' >&2 ;;
+        esac
+        exit 0
+        ;;
+    --inputbox)
+        case "$title" in
+            "Fee Recipient") printf '%s\n' "${MOCK_FEE:-0x0}" >&2 ;;
+            "Graffiti") printf '%s\n' "${MOCK_GRAFFITI:-test}" >&2 ;;
+        esac
+        exit 0
+        ;;
+esac
+exit 0
+SH
+    chmod +x "$fake_bin/whiptail"
+    if ! TERM=xterm PATH="$fake_bin:$PATH" MOCK_FEE="$payload" MOCK_GRAFFITI="$graffiti" \
+        script -qec "bash '$tmp/root/install/utils/configure.sh' --interactive" /dev/null >"$tmp/run.log" 2>&1; then
+        echo "configure.sh interactive run failed:"
+        cat "$tmp/run.log"
+        return 1
+    fi
+    if [[ ! -f "$tmp/root/config/user_config.env" ]]; then
+        echo "configure.sh did not write user_config.env"
+        cat "$tmp/run.log"
+        return 1
+    fi
+    (
+        # shellcheck source=/dev/null
+        source "$tmp/root/config/user_config.env"
+        [[ "$FEE_RECIPIENT" == "$payload" ]]
+        [[ "$GRAFITTI" == "$graffiti" ]]
+    ) || { echo "config values did not round-trip; generated:"; cat "$tmp/root/config/user_config.env"; return 1; }
+    if [[ -e "$marker" ]]; then
+        echo "sourcing user_config.env executed injected shell command"
+        return 1
+    fi
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -246,6 +319,7 @@ run_test "github_latest_release_json keeps auth token out of curl argv" test_git
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
 run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
+run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
 
 echo ""
 echo "=========================================="
