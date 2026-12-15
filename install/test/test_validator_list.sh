@@ -260,6 +260,30 @@ EOF
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_find_pubkeys_scans_multiple_keystores() {
+    local temp_root pubkey_a pubkey_b pubkey_c output
+    temp_root="$(mktemp -d)"
+    pubkey_a="$(printf 'a%.0s' {1..96})"
+    pubkey_b="$(printf 'b%.0s' {1..96})"
+    pubkey_c="$(printf 'c%.0s' {1..96})"
+
+    mkdir -p "$temp_root/.lighthouse/mainnet/validators/nested"
+    printf '{"pubkey":"0x%s"}\n' "$pubkey_a" > "$temp_root/.lighthouse/mainnet/validators/a.json"
+    printf '{"crypto":{"pub_key":"%s"}}\n' "$pubkey_b" > "$temp_root/.lighthouse/mainnet/validators/nested/b.json"
+    printf '{"validator-pubkey":"0X%s"}\n' "$pubkey_c" > "$temp_root/.lighthouse/mainnet/validators/c.json"
+    printf 'not json\n' > "$temp_root/.lighthouse/mainnet/validators/bad.json"
+
+    output="$(bash -c '
+        source "$1"
+        HOME="$2" find_pubkeys lighthouse
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$temp_root")"
+
+    rm -rf "$temp_root"
+
+    [[ "$output" == "$pubkey_a"$'\n'"$pubkey_b"$'\n'"$pubkey_c" ]]
+}
+
 echo "=========================================="
 echo "Validator List Test Suite"
 echo "=========================================="
@@ -269,6 +293,7 @@ run_test "batch beacon validator queries" test_batches_validator_queries
 run_test "filter validator rows" test_filters_validator_rows
 run_test "filter validator rows rejects malformed input" test_filters_validator_rows_rejects_malformed_input
 run_test "prysm pubkey discovery uses cli fallback" test_prysm_pubkey_discovery_uses_cli_fallback
+run_test "find_pubkeys scans multiple keystores" test_find_pubkeys_scans_multiple_keystores
 
 echo ""
 echo "=========================================="
