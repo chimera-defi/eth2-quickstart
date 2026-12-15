@@ -164,6 +164,102 @@ except Exception:
 "
 }
 
+# Batched variant of _query_address_type: one JSON-RPC batch request and one
+# python pass for all unique addresses. Falls back to per-address lookups when
+# the endpoint rejects batches or returns a non-array response.
+_query_address_types() {
+    local el_rpc="$1"
+    shift
+    local addresses=("$@")
+    local addr_json payload resp result=""
+    local filtered=()
+    local addr
+
+    for addr in "${addresses[@]}"; do
+        if [[ -n "$addr" ]]; then
+            filtered+=("$addr")
+        fi
+    done
+    if [[ ${#filtered[@]} -eq 0 ]]; then
+        printf '{}'
+        return
+    fi
+
+    addr_json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${filtered[@]}" 2>/dev/null || echo "[]")
+    payload=$(python3 -c '
+import json, sys
+addresses = json.loads(sys.argv[1])
+print(json.dumps([
+    {"jsonrpc": "2.0", "method": "eth_getCode", "params": [addr, "latest"], "id": i}
+    for i, addr in enumerate(addresses)
+]))
+' "$addr_json" 2>/dev/null || true)
+    if [[ -n "$payload" ]]; then
+        resp=$(curl -sf --max-time 8 \
+            -X POST "$el_rpc" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            2>/dev/null || echo "")
+    else
+        resp=""
+    fi
+
+    if [[ -n "$resp" ]]; then
+        result=$(printf '%s' "$resp" | python3 -c '
+import json, sys
+addresses = json.loads(sys.argv[1])
+try:
+    response = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if not isinstance(response, list):
+    sys.exit(1)
+by_id = {}
+for item in response:
+    if isinstance(item, dict) and "id" in item:
+        by_id[item["id"]] = item
+out = {}
+for i, addr in enumerate(addresses):
+    if addr == "0x0000000000000000000000000000000000000000":
+        out[addr] = "skip"
+        continue
+    item = by_id.get(i)
+    if not isinstance(item, dict):
+        # A batch-level rejection (e.g. error with id null) or truncated
+        # response leaves ids missing; fall back to per-address lookups.
+        sys.exit(1)
+    if "error" in item:
+        out[addr] = "skip"
+        continue
+    code = item.get("result", "0x")
+    if not isinstance(code, str):
+        out[addr] = "skip"
+    elif len(code) <= 4:
+        out[addr] = "EOA"
+    elif code.lower().startswith("0xef0100"):
+        out[addr] = "EIP-7702"
+    else:
+        out[addr] = "contract"
+print(json.dumps(out))
+' "$addr_json" 2>/dev/null) || result=""
+    fi
+
+    if [[ -n "$result" ]]; then
+        printf '%s' "$result"
+        return
+    fi
+
+    result="{"
+    local sep="" type
+    for addr in "${filtered[@]}"; do
+        type=$(_query_address_type "$el_rpc" "$addr")
+        result+="${sep}\"${addr}\":\"${type}\""
+        sep=","
+    done
+    result+="}"
+    printf '%s' "$result"
+}
+
 # ---------------------------------------------------------------------------
 # Main audit command
 # ---------------------------------------------------------------------------
@@ -253,8 +349,8 @@ print(','.join(k for k in keys if k))
     # Build address→type cache: collect unique addresses first, then query EL
     local addr_type_json="{}"
     if [[ -n "$EL_RPC" ]]; then
-        local addresses
-        addresses=$(python3 -c "
+        local unique_addrs=() addr
+        mapfile -t unique_addrs < <(python3 -c "
 import json, sys
 vals = json.loads(sys.argv[1])
 addrs = set()
@@ -264,25 +360,12 @@ for v in vals:
     if prefix in ('01', '02'):
         addr = '0x' + cred[-40:]
         addrs.add(addr.lower())
-print(','.join(addrs))
+for addr in sorted(addrs):
+    print(addr)
 " "$validators_json" 2>/dev/null || true)
 
-        if [[ -n "$addresses" ]]; then
-            declare -A addr_map
-            for addr in $(echo "$addresses" | tr ',' '\n'); do
-                [[ -n "$addr" ]] || continue
-                addr_map["$addr"]=$(_query_address_type "$EL_RPC" "$addr")
-            done
-            addr_type_json=$(python3 -c "
-import json, sys
-items = sys.argv[1].split(',')
-d = {}
-for item in items:
-    if '=' in item:
-        k, v = item.split('=', 1)
-        d[k] = v
-print(json.dumps(d))
-" "$(for k in "${!addr_map[@]}"; do printf '%s=%s,' "$k" "${addr_map[$k]}"; done | sed 's/,$//')" 2>/dev/null || printf '{}')
+        if [[ ${#unique_addrs[@]} -gt 0 ]]; then
+            addr_type_json=$(_query_address_types "$EL_RPC" "${unique_addrs[@]}")
         fi
     fi
 

@@ -112,6 +112,9 @@ jobs:
           echo "::group::Plan JSON tests"
           docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/install/test/test_plan_json.sh
           echo "::endgroup::"
+          echo "::group::CLI edge case tests"
+          docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/test/ci_test_cli_edge_cases.sh
+          echo "::endgroup::"
           echo "::group::Install planner unit tests"
           docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/install/test/test_install_planner.sh
           echo "::endgroup::"

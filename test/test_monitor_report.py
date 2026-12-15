@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -142,6 +143,147 @@ class MonitorReportTest(unittest.TestCase):
         self.assertEqual(history["summary"]["entries"], 1)
         self.assertEqual(history["entries"][0]["summary"]["status"], "pass")
 
+
+    def test_history_skips_corrupt_and_malformed_snapshots(self):
+        good = {
+            "generated_at": "2026-12-15T12:00:00+00:00",
+            "export": {"summary": {"status": "pass", "issues_detected": 1, "services_failed": 0, "outdated_components": 0}},
+        }
+        bad_payloads = {
+            "binary.json": b"\xff\xfe",
+            "array.json": b"[]",
+            "export_list.json": json.dumps({"export": []}).encode(),
+            "summary_null.json": json.dumps({"export": {"summary": None}}).encode(),
+            "bad_count.json": json.dumps(
+                {"export": {"summary": {"issues_detected": "3", "services_failed": 0, "outdated_components": 0}}}
+            ).encode(),
+            "bool_count.json": json.dumps(
+                {"export": {"summary": {"issues_detected": True, "services_failed": 0, "outdated_components": 0}}}
+            ).encode(),
+            "no_summary.json": json.dumps({"export": {}}).encode(),
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            snap_dir = Path(tmpdir) / "snapshots"
+            snap_dir.mkdir()
+            (snap_dir / "good.json").write_text(json.dumps(good), encoding="utf-8")
+            for name, data in bad_payloads.items():
+                (snap_dir / name).write_bytes(data)
+            with patch.dict(os.environ, {monitor_report.MONITOR_DIR_ENV: tmpdir}, clear=False):
+                history = monitor_report.build_history_payload(limit=10)
+        self.assertEqual(history["summary"]["entries"], 1)
+        self.assertEqual(history["entries"][0]["summary"]["issues_detected"], 1)
+
+    def test_concurrent_snapshots_are_unique_while_writing(self):
+        fake_stats = json.dumps(
+            {
+                "summary": {"status": "pass", "services_failed": 0, "issues_detected": 0},
+                "issues": [],
+                "doctor_summary": {"status": "pass"},
+                "repair_preview": [],
+            }
+        )
+        fake_update = json.dumps(
+            {
+                "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                "checks": [],
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmpdir, patch.dict(
+            os.environ,
+            {
+                monitor_report.MONITOR_DIR_ENV: tmpdir,
+                monitor_report.MONITOR_STATS_FIXTURE_ENV: fake_stats,
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: fake_update,
+            },
+            clear=False,
+        ), patch.object(monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"):
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                results = list(pool.map(lambda _: monitor_report.write_snapshot(), range(6)))
+            paths = [Path(item["path"]) for item in results]
+            unique_count = len({str(path) for path in paths})
+            all_exist = all(path.exists() for path in paths)
+            leftovers = list((Path(tmpdir) / "snapshots").glob(".snapshot-*"))
+            history = monitor_report.build_history_payload(limit=10)
+
+        self.assertEqual(unique_count, 6)
+        self.assertTrue(all_exist)
+        self.assertEqual(leftovers, [])
+        self.assertEqual(history["summary"]["entries"], 6)
+
+    def test_malformed_fixtures_and_payloads_exit_cleanly(self):
+        valid_stats = json.dumps(
+            {
+                "summary": {"status": "pass", "services_failed": 0, "issues_detected": 0},
+                "issues": [],
+            }
+        )
+        valid_update = json.dumps(
+            {
+                "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                "checks": [],
+            }
+        )
+        for env_name, bad_value, other_env, other_value in (
+            (monitor_report.MONITOR_STATS_FIXTURE_ENV, "{bad", monitor_report.MONITOR_UPDATE_FIXTURE_ENV, valid_update),
+            (monitor_report.MONITOR_UPDATE_FIXTURE_ENV, "{bad", monitor_report.MONITOR_STATS_FIXTURE_ENV, valid_stats),
+        ):
+            with patch.dict(os.environ, {env_name: bad_value, other_env: other_value}, clear=False):
+                with self.assertRaises(SystemExit) as ctx:
+                    monitor_report.build_export_payload()
+            self.assertEqual(ctx.exception.code, 2)
+        with patch.dict(
+            os.environ,
+            {
+                monitor_report.MONITOR_STATS_FIXTURE_ENV: "[]",
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: "{}",
+            },
+            clear=False,
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                monitor_report.build_export_payload()
+        self.assertEqual(ctx.exception.code, 2)
+        with patch.dict(
+            os.environ,
+            {
+                monitor_report.MONITOR_STATS_FIXTURE_ENV: valid_stats,
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: valid_update,
+            },
+            clear=False,
+        ):
+            for kwargs in (
+                {"stats_payload": {}},
+                {"update_payload": {}},
+            ):
+                with self.assertRaises(SystemExit) as ctx:
+                    monitor_report.build_export_payload(**kwargs)
+                self.assertEqual(ctx.exception.code, 2)
+        malformed_cases = (
+            (
+                {"summary": {"status": "pass", "services_failed": 0, "issues_detected": 0}, "issues": [None]},
+                json.loads(valid_update),
+            ),
+            (
+                json.loads(valid_stats),
+                {"summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0}, "checks": [None]},
+            ),
+            (
+                {"summary": {"status": "pass", "services_failed": "1", "issues_detected": 0}, "issues": []},
+                json.loads(valid_update),
+            ),
+        )
+        for stats_payload, update_payload in malformed_cases:
+            with self.assertRaises(SystemExit) as ctx:
+                monitor_report.build_export_payload(
+                    stats_payload=stats_payload,
+                    update_payload=update_payload,
+                )
+            self.assertEqual(ctx.exception.code, 2)
+        with self.assertRaises(SystemExit) as ctx:
+            monitor_report.build_export_payload(
+                stats_payload={"summary": {"status": "pass"}},
+                update_payload={"summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0}, "checks": []},
+            )
+        self.assertEqual(ctx.exception.code, 2)
 
 if __name__ == "__main__":
     unittest.main()

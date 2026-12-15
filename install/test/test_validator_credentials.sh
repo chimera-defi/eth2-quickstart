@@ -287,6 +287,155 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Test: withdrawal-address types are fetched in one batched EL RPC request
+# ---------------------------------------------------------------------------
+
+echo ""
+echo "=== Batched address-type lookup ==="
+BATCH_DIR="$FIXTURE_DIR/batch_path"
+mkdir -p "$BATCH_DIR"
+BATCH_VALIDATORS="$BATCH_DIR/validators.json"
+BATCH_PUBKEYS="$BATCH_DIR/pubkeys.txt"
+BATCH_CALLS="$BATCH_DIR/calls.log"
+python3 - "$BATCH_VALIDATORS" "$BATCH_PUBKEYS" <<'PYEOF'
+import json, sys
+addrs = ["0x" + "0"*38 + "03", "0x" + "0"*38 + "04", "0x" + "0"*38 + "05"]
+rows = []
+for i, addr in enumerate(addrs):
+    rows.append({"index": str(i+1), "balance": "32000000000", "status": "active_ongoing", "validator": {
+        "pubkey": "0x" + f"{i+1:096x}",
+        "withdrawal_credentials": "0x01" + "00"*11 + addr[2:],
+    }})
+open(sys.argv[1], "w").write(json.dumps({"data": rows}))
+open(sys.argv[2], "w").write("\n".join(r["validator"]["pubkey"] for r in rows) + "\n")
+PYEOF
+
+cat > "$BATCH_DIR/curl" <<EOF
+#!/bin/bash
+URL=""
+PAYLOAD=""
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    -d) PAYLOAD="\$2"; shift 2 ;;
+    --max-time|-X|-H) shift 2 ;;
+    -sf) shift ;;
+    *) URL="\$1"; shift ;;
+  esac
+done
+if [[ -n "\$PAYLOAD" ]]; then
+  printf '%s\n' "\$PAYLOAD" >> "$BATCH_CALLS"
+  if [[ "\$PAYLOAD" == \[* ]]; then
+    python3 - "\$PAYLOAD" <<'PY'
+import json, sys
+reqs = json.loads(sys.argv[1])
+out = []
+for req in reqs:
+    v = int(req["params"][0], 16)
+    code = "0x6000" if v % 3 == 0 else ("0xef0100123456" if v % 3 == 1 else "0x")
+    out.append({"jsonrpc": "2.0", "id": req["id"], "result": code})
+print(json.dumps(out))
+PY
+  else
+    python3 - "\$PAYLOAD" <<'PY'
+import json, sys
+req = json.loads(sys.argv[1])
+v = int(req["params"][0], 16)
+code = "0x6000" if v % 3 == 0 else ("0xef0100123456" if v % 3 == 1 else "0x")
+print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": code}))
+PY
+  fi
+elif [[ "\$URL" == *bls_to_execution* ]]; then
+  echo '{"data":[]}'
+elif [[ "\$URL" == *validators* ]]; then
+  cat "$BATCH_VALIDATORS"
+fi
+EOF
+chmod +x "$BATCH_DIR/curl"
+: > "$BATCH_CALLS"
+
+# shellcheck disable=SC2031
+BATCH_JSON=$(PATH="$BATCH_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$BATCH_PUBKEYS" \
+    --el-rpc "http://fake-el:8545" \
+    --json 2>/dev/null) || BATCH_JSON=""
+
+if python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+types = {v['withdrawal_address'][-2:]: v.get('withdrawal_address_type') for v in d.get('validators', [])}
+assert types == {'03': 'contract', '04': 'EIP-7702', '05': 'EOA'}, f'unexpected types: {types}'
+" "$BATCH_JSON" 2>/dev/null; then
+    pass "batched lookup classifies contract / EIP-7702 / EOA"
+else
+    fail "batched lookup classifies contract / EIP-7702 / EOA"
+fi
+
+if [[ "$(wc -l < "$BATCH_CALLS")" -eq 1 ]]; then
+    pass "batched lookup sends one EL RPC request for 3 addresses"
+else
+    fail "batched lookup sends one EL RPC request for 3 addresses (got $(wc -l < "$BATCH_CALLS"))"
+fi
+
+# ---------------------------------------------------------------------------
+# Test: batch-level rejection error array triggers per-address fallback
+# ---------------------------------------------------------------------------
+
+echo ""
+echo "=== Batched lookup fallback on batch error object ==="
+BATCH_ERR_DIR="$FIXTURE_DIR/batch_err_path"
+mkdir -p "$BATCH_ERR_DIR"
+cat > "$BATCH_ERR_DIR/curl" <<EOF
+#!/bin/bash
+URL=""
+PAYLOAD=""
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    -d) PAYLOAD="\$2"; shift 2 ;;
+    --max-time|-X|-H) shift 2 ;;
+    -sf) shift ;;
+    *) URL="\$1"; shift ;;
+  esac
+done
+if [[ -n "\$PAYLOAD" ]]; then
+  if [[ "\$PAYLOAD" == \[* ]]; then
+    echo '[{"jsonrpc":"2.0","error":{"code":-32600,"message":"batch disabled"},"id":null}]'
+  else
+    python3 - "\$PAYLOAD" <<'PYCODE'
+import json, sys
+req = json.loads(sys.argv[1])
+v = int(req["params"][0], 16)
+code = "0x6000" if v % 3 == 0 else ("0xef0100123456" if v % 3 == 1 else "0x")
+print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": code}))
+PYCODE
+  fi
+elif [[ "\$URL" == *bls_to_execution* ]]; then
+  echo '{"data":[]}'
+elif [[ "\$URL" == *validators* ]]; then
+  cat "$BATCH_VALIDATORS"
+fi
+EOF
+chmod +x "$BATCH_ERR_DIR/curl"
+
+# shellcheck disable=SC2031
+BATCH_ERR_JSON=$(PATH="$BATCH_ERR_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$BATCH_PUBKEYS" \
+    --el-rpc "http://fake-el:8545" \
+    --json 2>/dev/null) || BATCH_ERR_JSON=""
+
+if python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+types = {v['withdrawal_address'][-2:]: v.get('withdrawal_address_type') for v in d.get('validators', [])}
+assert types == {'03': 'contract', '04': 'EIP-7702', '05': 'EOA'}, f'unexpected types: {types}'
+" "$BATCH_ERR_JSON" 2>/dev/null; then
+    pass "batch rejection falls back to per-address classification"
+else
+    fail "batch rejection falls back to per-address classification"
+fi
+
+# ---------------------------------------------------------------------------
 # Test: empty pubkey file exits cleanly
 # ---------------------------------------------------------------------------
 

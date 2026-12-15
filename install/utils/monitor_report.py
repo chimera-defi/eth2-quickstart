@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from monitor_common import now_iso  # noqa: E402
+from monitor_common import now_iso, parse_fixture_json  # noqa: E402
 import stats_json  # noqa: E402
 import update_check  # noqa: E402
 
@@ -48,14 +49,14 @@ def snapshots_dir() -> Path:
 def _current_stats_payload() -> dict[str, Any]:
     fixture = os.environ.get(MONITOR_STATS_FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, MONITOR_STATS_FIXTURE_ENV)
     return stats_json.build_payload()
 
 
 def _current_update_payload() -> dict[str, Any]:
     fixture = os.environ.get(MONITOR_UPDATE_FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, MONITOR_UPDATE_FIXTURE_ENV)
     return update_check.build_payload()
 
 
@@ -75,8 +76,32 @@ def build_export_payload(
     stats_payload: dict[str, Any] | None = None,
     update_payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    stats_data = stats_payload or _current_stats_payload()
-    update_data = update_payload or _current_update_payload()
+    stats_data = _current_stats_payload() if stats_payload is None else stats_payload
+    update_data = _current_update_payload() if update_payload is None else update_payload
+    for label, data, keys, list_key in (
+        ("stats payload", stats_data, ("status", "services_failed", "issues_detected"), "issues"),
+        ("update payload", update_data, ("status", "outdated_components", "repo_behind_commits"), "checks"),
+    ):
+        if not isinstance(data, dict):
+            print(f"Invalid {label}: must be a JSON object", file=sys.stderr)
+            raise SystemExit(2)
+        summary = data.get("summary")
+        if not isinstance(summary, dict) or any(key not in summary for key in keys):
+            print(f"Invalid {label}: missing required summary fields", file=sys.stderr)
+            raise SystemExit(2)
+        for key in keys:
+            value = summary[key]
+            if key == "status":
+                if not isinstance(value, str):
+                    print(f"Invalid {label}: summary.status must be a string", file=sys.stderr)
+                    raise SystemExit(2)
+            elif not isinstance(value, int) or isinstance(value, bool):
+                print(f"Invalid {label}: summary.{key} must be an integer", file=sys.stderr)
+                raise SystemExit(2)
+        entries = data.get(list_key, [])
+        if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+            print(f"Invalid {label}: {list_key} must be a list of objects", file=sys.stderr)
+            raise SystemExit(2)
     top_issues = [
         issue
         for issue in stats_data.get("issues", [])
@@ -127,14 +152,35 @@ def write_snapshot() -> dict[str, Any]:
     export_payload = build_export_payload(stats_payload=stats_payload, update_payload=update_payload)
     target_dir = snapshots_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
-    path = target_dir / snapshot_filename(export_payload["generated_at"])
+    base_name = snapshot_filename(export_payload["generated_at"])
     payload = {
         "generated_at": export_payload["generated_at"],
         "export": export_payload,
         "stats": stats_payload,
         "update_check": update_payload,
     }
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(dir=str(target_dir), prefix=".snapshot-", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        stem = base_name[:-5] if base_name.endswith(".json") else base_name
+        path = target_dir / base_name
+        for attempt in range(1, 10000):
+            try:
+                os.link(tmp_path, path)
+                break
+            except FileExistsError:
+                path = target_dir / f"{stem}-{attempt + 1}.json"
+        else:
+            raise RuntimeError("could not allocate a unique snapshot filename")
+    finally:
+        try:
+            tmp_path.unlink()
+        except FileNotFoundError:
+            pass
     return {
         "generated_at": export_payload["generated_at"],
         "summary": export_payload["summary"],
@@ -145,9 +191,23 @@ def write_snapshot() -> dict[str, Any]:
 def _load_snapshot(path: Path) -> dict[str, Any] | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return None
     return payload if isinstance(payload, dict) else None
+
+
+def _snapshot_summary(payload: dict[str, Any]) -> dict[str, Any] | None:
+    export = payload.get("export")
+    if not isinstance(export, dict):
+        return None
+    summary = export.get("summary")
+    if not isinstance(summary, dict):
+        return None
+    for key in ("issues_detected", "services_failed", "outdated_components"):
+        value = summary.get(key, 0)
+        if not isinstance(value, int) or isinstance(value, bool):
+            return None
+    return summary
 
 
 def build_history_payload(limit: int = 5) -> dict[str, Any]:
@@ -159,8 +219,9 @@ def build_history_payload(limit: int = 5) -> dict[str, Any]:
         payload = _load_snapshot(path)
         if not payload:
             continue
-        export = payload.get("export", {})
-        summary = export.get("summary", {})
+        summary = _snapshot_summary(payload)
+        if summary is None:
+            continue
         entry = {
             "generated_at": payload.get("generated_at"),
             "path": str(path),

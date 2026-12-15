@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
+import json
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -96,5 +99,24 @@ class DebugJsonTest(unittest.TestCase):
         self.assertIsNone(result["unit"]["main_pid"])
         ports_mock.assert_called_once_with(pid=None)
 
+
+    def test_parse_args_rejects_nonpositive_and_huge_lines(self):
+        for value in ("0", "-1", "-100", str(debug_json.MAX_LOG_LINES + 1), "999999999"):
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    debug_json.parse_args(["--lines", value])
+            self.assertEqual(ctx.exception.code, 2)
+
+    def test_invalid_fixture_exits_with_code_two(self):
+        with patch.dict("os.environ", {debug_json.FIXTURE_ENV: "{bad"}, clear=False):
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    debug_json.build_payload()
+        self.assertEqual(ctx.exception.code, 2)
+        with patch.dict("os.environ", {debug_json.FIXTURE_ENV: json.dumps([])}, clear=False):
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    debug_json.build_payload()
+        self.assertEqual(ctx.exception.code, 2)
 if __name__ == "__main__":
     unittest.main()
