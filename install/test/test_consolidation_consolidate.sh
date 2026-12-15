@@ -14,9 +14,9 @@ TMP_DIR="$(mktemp -d)"
 # shellcheck disable=SC2064
 trap "rm -rf '$TMP_DIR'" EXIT
 
-# EIP-7251 requires 0x01 withdrawal credentials on both validators. The shared
-# fixture mixes 0x00/0x01/0x02 creds, so positive-path tests run against a copy
-# patched to all-0x01; negative tests use the raw fixture via VM_FIXTURE.
+# EIP-7251: source 0x01/0x02, merge target 0x02. The shared fixture mixes
+# 0x00/0x01/0x02 creds, so positive-path tests run against a copy patched to
+# 0x01 (index 102 = 0x02); negative tests use the raw fixture via VM_FIXTURE.
 FIXTURE_RAW="$ROOT_DIR/install/test/fixtures/validator_withdrawal_changes_inventory.json"
 FIXTURE="$TMP_DIR/fixture_all_0x01.json"
 python3 - "$FIXTURE_RAW" "$FIXTURE" <<'PY'
@@ -174,6 +174,38 @@ else
     else
         fail "exiting validator rejected (unexpected output)"
     fi
+fi
+
+# 10. Extra rule branches (mutation guards)
+python3 - "$FIXTURE" "$TMP_DIR" <<'PY'
+import json, sys, copy
+d = json.load(open(sys.argv[1])); t = sys.argv[2]
+def out(name, fn):
+    c = copy.deepcopy(d)
+    for v in c['validators']: fn(v)
+    json.dump(c, open(f'{t}/{name}.json', 'w'))
+def setcred(idx, cred):
+    return lambda v: v['validator'].__setitem__('withdrawal_credentials', cred + '00' * 31) if v['index'] in idx else None
+out('self02', setcred(('101',), '0x02'))
+out('merge02', setcred(('101', '102'), '0x02'))
+out('tgtexit', lambda v: v.__setitem__('status', 'active_exiting') if v['index'] == '102' else None)
+out('pending', lambda v: v.__setitem__('status', 'pending_queued') if v['index'] == '101' else None)
+out('nostatus', lambda v: v.pop('status', None) if v['index'] == '101' else None)
+PY
+expect_rej() { # name fixture src tgt pattern
+    rm -f "$CAST_LOG"
+    if OUT=$(VM_FIXTURE="$2" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$3"'"; TGT_PUBKEY="'"$4"'"; cmd_consolidate' </dev/null 2>&1); then
+        fail "$1"
+    elif echo "$OUT" | grep -q "$5" && [[ ! -s "$CAST_LOG" ]]; then pass "$1"; else fail "$1 (unexpected output)"; fi
+}
+expect_rej "self-consolidation with 0x02 rejected" "$TMP_DIR/self02.json" "$PK1" "$PK1" "Self-consolidation requires 0x01"
+expect_rej "non-active target rejected" "$TMP_DIR/tgtexit.json" "$PK1" "$PK2" "Target validator is not active"
+expect_rej "pending source rejected" "$TMP_DIR/pending.json" "$PK1" "$PK2" "Source validator is not active"
+expect_rej "missing status rejected" "$TMP_DIR/nostatus.json" "$PK1" "$PK2" "Source validator is not active"
+if VM_FIXTURE="$TMP_DIR/merge02.json" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null >/dev/null 2>&1; then
+    pass "0x02 source merges into 0x02 target"
+else
+    fail "0x02 source merges into 0x02 target"
 fi
 
 echo "Summary: $PASS passed, $FAIL failed"

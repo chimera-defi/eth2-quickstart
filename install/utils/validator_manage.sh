@@ -242,7 +242,7 @@ if target_pubkey not in inventory:
 # EIP-7251: both validators must be active. Source needs 0x01 or 0x02
 # credentials. Self-consolidation (source == target) is the 0x01 -> 0x02
 # switch and needs 0x01. A merge needs a 0x02 (compounding) target. Anything
-# else reverts on-chain and burns the dynamic fee.
+# else is silently dropped by the consensus layer and the fee is lost.
 def cred_of(pk):
     return str(inventory[pk].get('validator', {}).get('withdrawal_credentials', '')).strip().lower()
 
@@ -258,7 +258,7 @@ if source_pubkey in inventory and target_pubkey in inventory:
             errors.append(f'Target validator does not have 0x02 withdrawal credentials (found {tcred or "none"}); upgrade it with a self-consolidation first.')
     for label, pk in (('Source', source_pubkey), ('Target', target_pubkey)):
         status = str(inventory[pk].get('status', '')).strip().lower()
-        if re.search(r'exit|slash|withdraw|pending', status):
+        if status != 'active_ongoing':
             errors.append(f'{label} validator is not active (status: {status or "unknown"}); consolidation requires both validators to be active.')
 
 if errors:
@@ -590,8 +590,10 @@ cmd_consolidate() {
   After consolidation the source validator exits automatically.
 
   Prerequisites:
-    • Both validators must have 0x01 withdrawal credentials pointing to an
-      Ethereum address YOU control (the withdrawal address sends the TX).
+    • Both validators must be active_ongoing. The source needs 0x01 or 0x02
+      credentials pointing to an Ethereum address YOU control (it sends the
+      TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
+      validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
