@@ -287,7 +287,6 @@ VALIDATOR_OPS = {
     "exit": "validator-exit",
     "withdrawal-change": "validator-withdrawal-changes",
     "consolidate": "validator-manage --consolidate",
-    "eip7002-exit": "validator-manage --eip7002-exit",
     "create-0x02": "validator-create-0x02",
     "deploy": "validator-deploy",
 }
