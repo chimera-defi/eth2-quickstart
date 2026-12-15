@@ -200,7 +200,8 @@ The consolidation flow:
 
 1. Shows all local validators.
 2. Prompts for source pubkey and target pubkey, then validates both against the
-   local inventory before any transaction is sent.
+   local inventory — including the `0x01` withdrawal-credential and active-status
+   requirements — before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
 4. Imports the withdrawal key into a temporary keystore, then displays the
    fully populated `cast send` command with the keystore-based signing flow.

@@ -222,11 +222,12 @@ pubkey_re = re.compile(r'^0x([0-9a-f]{64}|[0-9a-f]{96})$')
 with open(data_file) as fh:
     raw = json.load(fh)
 rows = raw.get('validators', [])
-inventory = set()
+inventory = {}
 for row in rows:
     pubkey = str(row.get('validator', {}).get('pubkey', '')).strip().lower()
     if pubkey:
-        inventory.add(pubkey if pubkey.startswith('0x') else '0x' + pubkey)
+        normalized = pubkey if pubkey.startswith('0x') else '0x' + pubkey
+        inventory[normalized] = row
 
 errors = []
 if not pubkey_re.match(source_pubkey):
@@ -237,6 +238,24 @@ if source_pubkey not in inventory:
     errors.append(f'Source pubkey not found in local inventory: {source_pubkey}')
 if target_pubkey not in inventory:
     errors.append(f'Target pubkey not found in local inventory: {target_pubkey}')
+
+# EIP-7251: both validators must be active and carry 0x01 withdrawal
+# credentials. Anything else makes the consolidation request revert on-chain,
+# burning the dynamic fee.
+checked = set()
+for label, pk in (('Source', source_pubkey), ('Target', target_pubkey)):
+    if pk in checked:
+        continue
+    checked.add(pk)
+    row = inventory.get(pk)
+    if row is None:
+        continue
+    cred = str(row.get('validator', {}).get('withdrawal_credentials', '')).strip().lower()
+    status = str(row.get('status', '')).strip().lower()
+    if not cred.startswith('0x01'):
+        errors.append(f'{label} validator does not have 0x01 withdrawal credentials (found {cred or "none"}); EIP-7251 consolidation requires 0x01 on both validators.')
+    if re.search(r'exit|slash|withdraw|pending', status):
+        errors.append(f'{label} validator is not active (status: {status or "unknown"}); consolidation requires both validators to be active.')
 
 if errors:
     for error in errors:
