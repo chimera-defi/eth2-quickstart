@@ -289,17 +289,13 @@ github_latest_release_json() {
     local release_url="https://api.github.com/repos/${repo}/releases/latest"
     local response=""
     local curl_opts=(-sfL --retry 3 --retry-delay 2 --retry-all-errors)
-    local attempt token=""
-    local -a auth_opts=()
+    local attempt token="" auth_config=""
     token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
     if [[ -n "$token" ]]; then
         if [[ "$token" == *$'\n'* || "$token" == *'"'* || "$token" == *\\* ]]; then
             log_error "Refusing to use an auth token containing quotes, backslashes, or newlines"
             return 1
         fi
-        # Pass the Authorization header via a curl config fd instead of argv so the
-        # token is not exposed in /proc/<pid>/cmdline or ps.
-        auth_opts=(--config <(printf 'header = "Authorization: Bearer %s"\n' "$token"))
     fi
 
     if ! command_exists curl; then
@@ -307,14 +303,36 @@ github_latest_release_json() {
         return 1
     fi
 
+    if [[ -n "$token" ]]; then
+        # Pass the Authorization header via a private curl config file instead of
+        # argv so the token is not exposed in /proc/<pid>/cmdline or ps and remains
+        # available across retries.
+        if ! auth_config="$(mktemp)"; then
+            log_error "Failed to create temporary curl config"
+            return 1
+        fi
+        if ! chmod 600 "$auth_config" || ! printf 'header = "Authorization: Bearer %s"\n' "$token" > "$auth_config"; then
+            rm -f "$auth_config" 2>/dev/null || true
+            log_error "Failed to prepare temporary curl config"
+            return 1
+        fi
+        curl_opts+=(--config "$auth_config")
+    fi
+
     for attempt in 1 2 3; do
-        if response=$(curl "${curl_opts[@]}" "${auth_opts[@]}" "$release_url" 2>/dev/null) && [[ -n "$response" ]]; then
+        if response=$(curl "${curl_opts[@]}" "$release_url" 2>/dev/null) && [[ -n "$response" ]]; then
+            if [[ -n "$auth_config" ]]; then
+                rm -f "$auth_config" 2>/dev/null || true
+            fi
             echo "$response"
             return 0
         fi
         sleep "$attempt"
     done
 
+    if [[ -n "$auth_config" ]]; then
+        rm -f "$auth_config" 2>/dev/null || true
+    fi
     return 1
 }
 

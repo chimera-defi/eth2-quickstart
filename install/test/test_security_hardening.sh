@@ -142,24 +142,56 @@ test_ensure_jwt_secret_rejects_symlink() {
 }
 
 test_github_latest_release_keeps_token_out_of_argv() {
-    local tmp args_log output token="ghp_supersecrettoken123"
+    local tmp args_log config_log count_file config_path output token="ghp_supersecrettoken123"
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' RETURN
     mkdir -p "$tmp/bin"
     args_log="$tmp/curl.args"
+    config_log="$tmp/curl.config"
+    count_file="$tmp/curl.count"
     cat > "$tmp/bin/curl" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" > "$MOCK_CURL_ARGS_LOG"
+printf '%s\n' "$*" >> "$MOCK_CURL_ARGS_LOG"
+prev=""
+for arg in "$@"; do
+    if [[ "$prev" == "--config" ]]; then
+        printf 'CONFIG_PATH=%s\n' "$arg" >> "$MOCK_CURL_CONFIG_LOG"
+        if [[ ! -f "$arg" ]]; then
+            echo "missing config file $arg" >> "$MOCK_CURL_CONFIG_LOG"
+            exit 26
+        fi
+        printf 'CONFIG_CONTENT=%s\n' "$(cat "$arg")" >> "$MOCK_CURL_CONFIG_LOG"
+    fi
+    prev="$arg"
+done
+n=$(cat "$MOCK_CURL_COUNT" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" > "$MOCK_CURL_COUNT"
+if [[ "$n" -eq 1 ]]; then
+    exit 22
+fi
 printf '{"tag_name":"v9.8.7"}\n'
 SH
-    chmod +x "$tmp/bin/curl"
-    output="$(MOCK_CURL_ARGS_LOG="$args_log" PATH="$tmp/bin:$PATH" GITHUB_TOKEN="$token" github_latest_release_json "owner/repo")"
-    printf '%s' "$output" | grep -q '"tag_name":"v9.8.7"'
+    printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/sleep"
+    chmod +x "$tmp/bin/curl" "$tmp/bin/sleep"
+    output="$(MOCK_CURL_ARGS_LOG="$args_log" MOCK_CURL_CONFIG_LOG="$config_log" MOCK_CURL_COUNT="$count_file" PATH="$tmp/bin:$PATH" GITHUB_TOKEN="$token" github_latest_release_json "owner/repo")"
+    printf '%s' "$output" | grep -q '"tag_name":"v9.8.7"' || return 1
     if grep -Fq "$token" "$args_log"; then
         echo "auth token leaked into curl argv: $(cat "$args_log")"
         return 1
     fi
-    grep -Fq -- "--config" "$args_log"
+    grep -Fq -- "--config" "$args_log" || return 1
+    if [[ "$(grep -Fc "Authorization: Bearer $token" "$config_log" 2>/dev/null || true)" -lt 2 ]]; then
+        echo "auth header missing on a curl attempt:"
+        cat "$config_log"
+        return 1
+    fi
+    config_path="$(sed -n 's/^CONFIG_PATH=//p' "$config_log" | head -1)"
+    if [[ -n "$config_path" && -e "$config_path" ]]; then
+        echo "temporary curl config was not removed: $config_path"
+        return 1
+    fi
+    return 0
 }
 
 test_tcp_port_probe_does_not_eval_host() {
