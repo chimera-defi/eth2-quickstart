@@ -16,7 +16,6 @@ export const SITE_CONFIG = {
 
 export const NAV_LINKS = [
   { label: 'Install', href: '/#install' },
-  { label: 'Tools', href: '/tools' },
   { label: 'Blog', href: '/blog' },
   { label: 'Get Started', href: '/quickstart' },
   { label: 'Agents', href: '/agents' },
@@ -62,11 +61,11 @@ export const VALIDATOR_TOOLS = [
       'Previews, generates, and submits signed BLS-to-execution changes for legacy 0x00 validators; supports a no-side-effect dry run.',
   },
   {
-    title: 'Consolidation and EIP-7002',
+    title: 'Consolidation and exits',
     script: 'validator_manage.sh',
     command: './scripts/eth2qs.sh validator-manage --consolidate',
     description:
-      'Interactive management menu for exits and EIP-7251 consolidations, including 0x01 to 0x02 upgrades and EIP-7002 exits.',
+      'Interactive management menu for exits and EIP-7251 consolidations, including 0x01 to 0x02 upgrades.',
   },
 ]
 
