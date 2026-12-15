@@ -36,6 +36,14 @@ class CliEntrypointTest(unittest.TestCase):
         self.assertEqual(unknown.returncode, 2)
         self.assertIn("Unknown option", unknown.stdout + unknown.stderr)
 
+    def test_debug_rejects_invalid_line_counts(self):
+        debug = str(ROOT_DIR / "install" / "utils" / "debug.sh")
+        for value in ("0", "-1", "10001"):
+            with self.subTest(value=value):
+                completed = self.run_cmd(debug, "--lines", value, "--json")
+                self.assertEqual(completed.returncode, 2, msg=completed.stderr)
+                self.assertIn("--lines must be between", completed.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -182,11 +182,11 @@ class MonitorReportTest(unittest.TestCase):
                 first_payload = json.loads(first_path.read_text(encoding="utf-8"))
                 second_payload = json.loads(second_path.read_text(encoding="utf-8"))
                 leftovers = list((Path(tmpdir) / "snapshots").glob(".snapshot-*"))
-            self.assertEqual(first_path.name, "2026-12-15T120000Z.json")
-            self.assertEqual(second_path.name, "2026-12-15T120000Z-2.json")
-            self.assertEqual(first_payload["export"]["summary"]["status"], "pass")
-            self.assertEqual(second_payload["export"]["summary"]["status"], "pass")
-            self.assertEqual(leftovers, [])
+                self.assertEqual(first_path.name, "2026-12-15T120000Z.json")
+                self.assertEqual(second_path.name, "2026-12-15T120000Z-2.json")
+                self.assertEqual(first_payload["export"]["summary"]["status"], "pass")
+                self.assertEqual(second_payload["export"]["summary"]["status"], "pass")
+                self.assertEqual(leftovers, [])
 
     def test_history_skips_corrupt_and_malformed_snapshots(self):
         good = {
