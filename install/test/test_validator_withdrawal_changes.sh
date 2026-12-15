@@ -442,6 +442,115 @@ JSONEOF
 }
 
 # shellcheck disable=SC2317
+_write_multi_record_fixture() {
+    local out_dir="$1" second_address="$2"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdead"},{"message":{"to_execution_address":"%s","validator_index":"102"},"signature":"0xdead"},{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"103"},"signature":"0xdead"}]\n' \
+        "$second_address" > "$out_dir/bls_to_execution_change-1700000000.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "all",
+  "validator_indices": "101,102,103",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,0x01bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,0x02cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-1700000000.json"]
+}
+JSONEOF
+}
+
+# shellcheck disable=SC2317
+test_change_submit_verifies_every_message_address() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    _write_multi_record_fixture "$out_dir" "0x2222222222222222222222222222222222222222"
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 \
+        --yes 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "does not match"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_change_submit_verifies_every_record_checksum() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    _write_multi_record_fixture "$out_dir" "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD"
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 \
+        --yes 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "incorrect EIP-55 checksum"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_change_submit_declines_cleanly_on_closed_stdin() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 < /dev/null 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -eq 0 ]]
+    printf '%s\n' "$output" | grep -q "Submission aborted"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
     command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
@@ -462,6 +571,9 @@ run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemoni
 run_test "change-prepare warns on 0x01 already" test_change_prepare_warns_on_0x01_already
 run_test "change-submit rejects unknown validator index" test_change_submit_rejects_unknown_index
 run_test "change-submit rejects bad file address checksum" test_change_submit_rejects_bad_file_address_checksum
+run_test "change-submit verifies every message address" test_change_submit_verifies_every_message_address
+run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
+run_test "change-submit declines cleanly on closed stdin" test_change_submit_declines_cleanly_on_closed_stdin
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 echo ""

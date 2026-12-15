@@ -645,7 +645,11 @@ EOF
     local chain_id_hex
     chain_id_hex=$(query_execution_chain_id_hex "$el_rpc") || chain_id_hex="0x0"
     local chain_id_dec
-    chain_id_dec=$(python3 -c "print(int('${chain_id_hex}', 16))" 2>/dev/null || echo 0)
+    chain_id_dec=$(python3 -c 'import re, sys; s = sys.argv[1]; print(int(s, 16) if re.fullmatch(r"0x[0-9a-fA-F]+", s) else "")' "$chain_id_hex" 2>/dev/null || true)
+    if [[ -z "$chain_id_dec" ]]; then
+        log_error "Execution layer returned an invalid chainId: ${chain_id_hex:-empty}"
+        return 1
+    fi
 
     if [[ "$consolidation_contract" == "$DEFAULT_CONSOLIDATION_CONTRACT_MAINNET" && "$chain_id_dec" -ne 1 ]]; then
         log_error "Mainnet consolidation contract requires chainId 1, but the connected execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN/CONSOLIDATION_CONTRACT explicitly before using a non-mainnet network."
@@ -669,10 +673,14 @@ print(d.get('result', '0x0'))
 
     local fee_dec=0
     if [[ -n "$fee_hex" && "$fee_hex" != "0x" && "$fee_hex" != "0x0" ]]; then
-        fee_dec=$(python3 -c "print(int('${fee_hex}', 16))" 2>/dev/null || echo 0)
+        fee_dec=$(python3 -c 'import re, sys; s = sys.argv[1]; print(int(s, 16) if re.fullmatch(r"0x[0-9a-fA-F]+", s) else "")' "$fee_hex" 2>/dev/null || true)
+        if [[ -z "$fee_dec" ]]; then
+            log_error "Execution layer returned an invalid consolidation fee: ${fee_hex:-empty}"
+            return 1
+        fi
     fi
     local fee_eth
-    fee_eth=$(python3 -c "print(f'{${fee_dec} / 1e18:.8f}')" 2>/dev/null || echo "unknown")
+    fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
 
     # Calldata: source_pubkey_bytes (48) + target_pubkey_bytes (48) = 96 bytes total
     local src_hex="${src_pubkey#0x}"
