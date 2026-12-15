@@ -254,6 +254,31 @@ export default async function QuickstartPage() {
           </div>
         </section>
         
+        {/* Tools */}
+        <section className="mt-10 sm:mt-16">
+          <h2 className="text-lg sm:text-xl font-semibold text-foreground">
+            Tools
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage validators on a running node with the eth2qs CLI helpers: inventory, exits, 0x01/0x02 creation, withdrawal credential changes, and consolidation.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button href="/tools" size="sm">
+              View the eth2qs CLI tools
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+            <a
+              href={`${SITE_CONFIG.github}/blob/master/docs/VALIDATOR_MANAGEMENT.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+            >
+              Validator management docs
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </section>
+
         {/* Clients - Execution */}
         <section className="mt-10 sm:mt-16">
           <h2 className="text-lg sm:text-xl font-semibold text-foreground">

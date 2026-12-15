@@ -6,6 +6,8 @@ import {
   CONSENSUS_CLIENTS,
   FEATURES,
   DOCUMENTATION_LINKS,
+  VALIDATOR_MANAGEMENT_DOC_PATH,
+  VALIDATOR_TOOLS,
   INSTALLATION_STEPS_ONELINER,
   INSTALLATION_STEPS_MANUAL,
   PREREQUISITES,
@@ -27,9 +29,22 @@ describe('constants', () => {
     expect(CONSENSUS_CLIENTS).toHaveLength(6)
     expect(FEATURES).toHaveLength(5)
     expect(DOCUMENTATION_LINKS.length).toBeGreaterThan(0)
+    expect(VALIDATOR_TOOLS.length).toBeGreaterThan(0)
     expect(INSTALLATION_STEPS_ONELINER).toHaveLength(5)
     expect(INSTALLATION_STEPS_MANUAL).toHaveLength(5)
     expect(PREREQUISITES.length).toBeGreaterThan(0)
+  })
+
+  it('links to the eth2qs CLI validator docs and exposes static validator tools', () => {
+    expect(
+      DOCUMENTATION_LINKS.some((doc) => doc.path === VALIDATOR_MANAGEMENT_DOC_PATH)
+    ).toBe(true)
+    VALIDATOR_TOOLS.forEach((tool) => {
+      expect(tool.title.length).toBeGreaterThan(0)
+      expect(tool.script).toMatch(/\.sh$/)
+      expect(tool.command).toContain('./scripts/eth2qs.sh')
+      expect(tool.description.length).toBeGreaterThan(20)
+    })
   })
 
   it('clients have required properties', () => {

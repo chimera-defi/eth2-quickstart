@@ -34,6 +34,11 @@ describe('sitemap', () => {
     expect(paths).toContain('https://eth2quickstart.com/blog/')
   })
 
+  it('includes the static tools route', () => {
+    const paths = entries.map((entry) => entry.url)
+    expect(paths).toContain('https://eth2quickstart.com/tools/')
+  })
+
   it('includes the agent-discoverability routes (/agents, /llms.txt, /llms-full.txt)', () => {
     const paths = entries.map((entry) => entry.url)
     expect(paths).toContain('https://eth2quickstart.com/agents/')

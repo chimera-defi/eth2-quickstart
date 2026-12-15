@@ -22,6 +22,53 @@ export const NAV_LINKS = [
   { label: 'GitHub', href: SITE_CONFIG.github, external: true },
 ]
 
+export const VALIDATOR_MANAGEMENT_DOC_PATH = 'docs/VALIDATOR_MANAGEMENT.md'
+
+export const VALIDATOR_TOOLS = [
+  {
+    title: 'Validator inventory',
+    script: 'validator_list.sh',
+    command: './scripts/eth2qs.sh validators --json',
+    description:
+      'Lists local keystore validators with status, balance, and withdrawal credential type; reads only keys present on this node.',
+  },
+  {
+    title: 'Voluntary exit',
+    script: 'validator_exit.sh',
+    command: './scripts/eth2qs.sh validator-exit',
+    description:
+      'Permanent, irreversible exit flow with the local validator checklist before handing off to the client-specific exit command.',
+  },
+  {
+    title: 'Create 0x01 validator',
+    script: 'validator_create_0x01.sh',
+    command: './scripts/eth2qs.sh validator-create-0x01',
+    description:
+      'Standard withdrawal-credential entry flow with the offline key-generation checklist and deposit CLI command template.',
+  },
+  {
+    title: 'Create 0x02 validator',
+    script: 'validator_create_0x02.sh',
+    command: './scripts/eth2qs.sh validator-create-0x02',
+    description:
+      'Compounding withdrawal-credential entry flow with key-generation checklist and local inventory comparison.',
+  },
+  {
+    title: 'Withdrawal credential change',
+    script: 'validator_withdrawal_changes.sh',
+    command: './scripts/eth2qs.sh validator-withdrawal-changes --dry-run',
+    description:
+      'Previews, generates, and submits signed BLS-to-execution changes for legacy 0x00 validators; supports a no-side-effect dry run.',
+  },
+  {
+    title: 'Consolidation and exits',
+    script: 'validator_manage.sh',
+    command: './scripts/eth2qs.sh validator-manage --consolidate',
+    description:
+      'Interactive management menu for exits and EIP-7251 consolidations, including 0x01 to 0x02 upgrades.',
+  },
+]
+
 export const EXECUTION_CLIENTS = [
   { name: 'Geth', language: 'Go', bestFor: 'Beginners, stability' },
   { name: 'Erigon', language: 'Go', bestFor: 'Performance, fast sync' },
@@ -134,6 +181,7 @@ export const FEATURES = [
 export const DOCUMENTATION_LINKS = [
   { title: 'README', description: 'Project overview and quickstart', path: 'README.md' },
   { title: 'Scripts', description: 'Script reference and usage', path: 'docs/SCRIPTS.md' },
+  { title: 'Validator Management', description: 'eth2qs CLI validator tooling and lifecycle guide', path: VALIDATOR_MANAGEMENT_DOC_PATH },
   { title: 'Configuration', description: 'Configuration guide', path: 'docs/CONFIGURATION_GUIDE.md' },
   { title: 'Security', description: 'Security documentation', path: 'docs/SECURITY_GUIDE.md' },
 ]
