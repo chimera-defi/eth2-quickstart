@@ -107,7 +107,7 @@ def service_statuses(services: list[str]) -> dict[str, str]:
     for line in completed.stdout.splitlines():
         if not line.strip():
             if current.get("Id"):
-                blocks[current["Id"].removesuffix(".service")] = current
+                blocks[re.sub(r"\.service$", "", current["Id"])] = current
             current = {}
             continue
         if "=" not in line:
@@ -115,7 +115,7 @@ def service_statuses(services: list[str]) -> dict[str, str]:
         key, value = line.split("=", 1)
         current[key] = value
     if current.get("Id"):
-        blocks[current["Id"].removesuffix(".service")] = current
+        blocks[re.sub(r"\.service$", "", current["Id"])] = current
     if not blocks:
         return {service: _service_status_single(service) for service in services}
     results: dict[str, str] = {}
