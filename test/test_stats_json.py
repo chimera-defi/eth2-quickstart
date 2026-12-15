@@ -201,13 +201,16 @@ class StatsJsonClassificationTest(unittest.TestCase):
         issues, _ = stats_json.classify_issues(
             {},
             [
+                None,
+                "not-a-dict",
                 {},
                 {"service": "cl", "count": "not-a-number", "sample": None},
+                {"service": "cl", "count": float("inf"), "sample": "x"},
                 {"service": "cl", "count": None, "sample": "dial peers"},
             ],
-            None,
-            None,
-            None,
+            {"summary": "oops", "checks": [None, "bad", {}]},
+            "not-a-plan",
+            "not-a-repo",
         )
         kinds = {issue["kind"] for issue in issues}
         self.assertIn("peer_connectivity_degraded", kinds)

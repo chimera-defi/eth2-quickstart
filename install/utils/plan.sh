@@ -34,7 +34,7 @@ while [[ $# -gt 0 ]]; do
             JSON_OUTPUT=true
             ;;
         --chain)
-            if [[ $# -lt 2 || -z "$2" ]]; then
+            if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
                 echo "Error: --chain requires a value (ethereum|monad)" >&2
                 exit 2
             fi

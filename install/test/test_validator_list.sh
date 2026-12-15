@@ -221,6 +221,64 @@ test_filters_validator_rows_rejects_malformed_input() {
 }
 
 # shellcheck disable=SC2317
+test_malformed_rows_display_and_concurrent_filter() {
+    local temp_root input output table_out rc i pid
+    local pids=()
+    temp_root="$(mktemp -d)"
+    input="$temp_root/input.json"
+    output="$temp_root/output.json"
+    printf '%s' '{"data":[{"balance":"NaN"},{"balance":true},{"balance":"32000000000","validator":null}]}' > "$input"
+
+    bash -c '
+        source "$1"
+        MIN_BALANCE=""
+        MAX_BALANCE=""
+        WITHDRAWAL_TYPE=""
+        STATUS_FILTER=""
+        filter_validator_rows "$2" "$3"
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$input" "$output"
+    if [[ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["data"]))' "$output")" != "1" ]]; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    rc=0
+    table_out=$(bash -c '
+        source "$1"
+        print_table "$2"
+    ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$output" 2>&1) || rc=$?
+    if [[ "$rc" != "0" || "$table_out" == *Traceback* || "$table_out" != *"1 validator(s)"* ]]; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    for i in 1 2 3 4 5 6; do
+        bash -c '
+            source "$1"
+            MIN_BALANCE=""
+            MAX_BALANCE=""
+            WITHDRAWAL_TYPE=""
+            STATUS_FILTER=""
+            filter_validator_rows "$2" "$3"
+        ' _ "$PROJECT_ROOT/install/utils/validator_list.sh" "$input" "$output" &
+        pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || { rm -rf "$temp_root"; return 1; }
+    done
+    if [[ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["data"]))' "$output")" != "1" ]]; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    if compgen -G "$temp_root/.validator-list-*" >/dev/null; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_prysm_pubkey_discovery_uses_cli_fallback() {
     local temp_root pubkey_a pubkey_b output
     temp_root="$(mktemp -d)"
@@ -268,6 +326,7 @@ run_test "normalize prefixed validator pubkeys" test_query_beacon_validators_nor
 run_test "batch beacon validator queries" test_batches_validator_queries
 run_test "filter validator rows" test_filters_validator_rows
 run_test "filter validator rows rejects malformed input" test_filters_validator_rows_rejects_malformed_input
+run_test "malformed rows display and concurrent filter" test_malformed_rows_display_and_concurrent_filter
 run_test "prysm pubkey discovery uses cli fallback" test_prysm_pubkey_discovery_uses_cli_fallback
 
 echo ""

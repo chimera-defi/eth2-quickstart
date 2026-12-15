@@ -350,6 +350,7 @@ from decimal import Decimal, InvalidOperation
 import json
 import os
 import sys
+import tempfile
 
 input_file, output_file, min_balance, max_balance, withdrawal_type, status_filter = sys.argv[1:7]
 
@@ -390,10 +391,16 @@ if not isinstance(rows, list):
 def balance_eth(row):
     if not isinstance(row, dict):
         return None
+    raw = row.get("balance", "0")
+    if isinstance(raw, bool):
+        return None
     try:
-        return Decimal(str(row.get("balance", "0"))) / Decimal("1000000000")
+        value = Decimal(str(raw))
     except (InvalidOperation, ValueError, TypeError):
         return None
+    if not value.is_finite():
+        return None
+    return value / Decimal("1000000000")
 
 def matches(row):
     if not isinstance(row, dict):
@@ -418,10 +425,21 @@ def matches(row):
 
 raw["data"] = [row for row in rows if matches(row)]
 
-tmp_output = output_file + ".tmp"
+try:
+    fd, tmp_output = tempfile.mkstemp(
+        dir=os.path.dirname(os.path.abspath(output_file)),
+        prefix=".validator-list-",
+        suffix=".tmp",
+    )
+    os.close(fd)
+except OSError as exc:
+    fail(f"Cannot create temporary output for filtered validator payload: {exc}")
+
 try:
     with open(tmp_output, "w", encoding="utf-8") as f:
         json.dump(raw, f)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp_output, output_file)
 except OSError as exc:
     try:
@@ -447,21 +465,36 @@ if not rows:
     print("  The node may still be syncing or no keys are imported yet.")
     sys.exit(0)
 
+def eth_string(value):
+    if isinstance(value, bool):
+        return "?"
+    try:
+        return f"{int(value) / 1e9:.6f}"
+    except (TypeError, ValueError, OverflowError):
+        return "?"
+
+displayed = 0
 hdr = f"{'Index':<12} {'Public Key':<98} {'Status':<22} {'Balance (ETH)':<16} {'WCred'} Eff. Balance (ETH)"
 print()
 print(hdr)
 print("-" * len(hdr))
 for v in rows:
-    idx    = v.get("index", "?")
-    pubkey = v.get("validator", {}).get("pubkey", "?")
-    status = v.get("status", "?")
-    bal    = int(v.get("balance", 0)) / 1e9
-    cred   = v.get("validator", {}).get("withdrawal_credentials", "") or ""
+    if not isinstance(v, dict):
+        continue
+    validator = v.get("validator")
+    if not isinstance(validator, dict):
+        validator = {}
+    idx    = str(v.get("index", "?"))
+    pubkey = str(validator.get("pubkey", "?") or "?")
+    status = str(v.get("status", "?"))
+    bal    = eth_string(v.get("balance", 0))
+    cred   = str(validator.get("withdrawal_credentials", "") or "")
     wcred  = cred[:4].lower() if cred.startswith("0x") and len(cred) >= 4 else "?"
-    eff    = int(v.get("validator", {}).get("effective_balance", 0)) / 1e9
-    print(f"{idx:<12} {pubkey:<98} {status:<22} {bal:<16.6f} {wcred:<8} {eff:.6f}")
+    eff    = eth_string(validator.get("effective_balance", 0)).replace("?", "0.000000")
+    print(f"{idx:<12} {pubkey:<98} {status:<22} {bal:<16} {wcred:<8} {eff}")
+    displayed += 1
 print("-" * len(hdr))
-print(f"  {len(rows)} validator(s)")
+print(f"  {displayed} validator(s)")
 print()
 PYEOF
 }

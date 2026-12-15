@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import http.client
 import importlib.util
 import io
 import json
@@ -154,6 +155,13 @@ class UpdateCheckTest(unittest.TestCase):
             update_check, "urlopen", side_effect=[TimeoutError("slow"), TimeoutError("still slow")]
         ):
             self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+        time_mock.sleep.assert_called_once_with(0.25)
+
+        with patch.object(update_check, "time") as time_mock, patch.object(
+            update_check, "urlopen", side_effect=[http.client.IncompleteRead(b""), Response()]
+        ) as mocked:
+            self.assertEqual(update_check.latest_release_tag("ethereum/go-ethereum"), "v1.13.2")
+        self.assertEqual(mocked.call_count, 2)
         time_mock.sleep.assert_called_once_with(0.25)
 
     def test_latest_release_tag_fixture_object_with_non_string_tag_returns_none(self):

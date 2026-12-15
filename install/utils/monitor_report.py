@@ -76,18 +76,31 @@ def build_export_payload(
     stats_payload: dict[str, Any] | None = None,
     update_payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    stats_data = stats_payload or _current_stats_payload()
-    update_data = update_payload or _current_update_payload()
-    for label, data, keys in (
-        ("stats payload", stats_data, ("status", "services_failed", "issues_detected")),
-        ("update payload", update_data, ("status", "outdated_components", "repo_behind_commits")),
+    stats_data = _current_stats_payload() if stats_payload is None else stats_payload
+    update_data = _current_update_payload() if update_payload is None else update_payload
+    for label, data, keys, list_key in (
+        ("stats payload", stats_data, ("status", "services_failed", "issues_detected"), "issues"),
+        ("update payload", update_data, ("status", "outdated_components", "repo_behind_commits"), "checks"),
     ):
-        summary = data.get("summary") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            print(f"Invalid {label}: must be a JSON object", file=sys.stderr)
+            raise SystemExit(2)
+        summary = data.get("summary")
         if not isinstance(summary, dict) or any(key not in summary for key in keys):
             print(f"Invalid {label}: missing required summary fields", file=sys.stderr)
             raise SystemExit(2)
-        if not isinstance(data.get("issues", data.get("checks", [])), list):
-            print(f"Invalid {label}: issues/checks must be a list", file=sys.stderr)
+        for key in keys:
+            value = summary[key]
+            if key == "status":
+                if not isinstance(value, str):
+                    print(f"Invalid {label}: summary.status must be a string", file=sys.stderr)
+                    raise SystemExit(2)
+            elif not isinstance(value, int) or isinstance(value, bool):
+                print(f"Invalid {label}: summary.{key} must be an integer", file=sys.stderr)
+                raise SystemExit(2)
+        entries = data.get(list_key, [])
+        if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+            print(f"Invalid {label}: {list_key} must be a list of objects", file=sys.stderr)
             raise SystemExit(2)
     top_issues = [
         issue

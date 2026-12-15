@@ -36,6 +36,10 @@ test_plan_and_ensure_require_chain_value() {
         output="$("$PROJECT_ROOT/$script" --chain "" 2>&1)" || rc=$?
         [[ "$rc" == "2" ]]
         [[ "$output" == *"--chain requires a value"* ]]
+        rc=0
+        output="$("$PROJECT_ROOT/$script" --chain --json 2>&1)" || rc=$?
+        [[ "$rc" == "2" ]]
+        [[ "$output" == *"--chain requires a value"* ]]
     done
 }
 

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import sys
@@ -55,7 +56,7 @@ def latest_release_tag(repo: str) -> str | None:
             with urlopen(request, timeout=8) as response:
                 raw = response.read().decode("utf-8")
             payload = json.loads(raw)
-        except (OSError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError):
+        except (OSError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError, http.client.HTTPException):
             if attempt == 0:
                 time.sleep(0.25)
                 continue

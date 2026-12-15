@@ -211,14 +211,25 @@ class MonitorReportTest(unittest.TestCase):
         self.assertEqual(history["summary"]["entries"], 6)
 
     def test_malformed_fixtures_and_payloads_exit_cleanly(self):
-        cases = (
-            (monitor_report.MONITOR_STATS_FIXTURE_ENV, "{bad", monitor_report.build_export_payload),
-            (monitor_report.MONITOR_UPDATE_FIXTURE_ENV, "{bad", monitor_report.build_export_payload),
+        valid_stats = json.dumps(
+            {
+                "summary": {"status": "pass", "services_failed": 0, "issues_detected": 0},
+                "issues": [],
+            }
         )
-        for env_name, value, func in cases:
-            with patch.dict(os.environ, {env_name: value, monitor_report.MONITOR_STATS_FIXTURE_ENV if env_name.endswith("UPDATE_FIXTURE") else "X": ""}, clear=False):
+        valid_update = json.dumps(
+            {
+                "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                "checks": [],
+            }
+        )
+        for env_name, bad_value, other_env, other_value in (
+            (monitor_report.MONITOR_STATS_FIXTURE_ENV, "{bad", monitor_report.MONITOR_UPDATE_FIXTURE_ENV, valid_update),
+            (monitor_report.MONITOR_UPDATE_FIXTURE_ENV, "{bad", monitor_report.MONITOR_STATS_FIXTURE_ENV, valid_stats),
+        ):
+            with patch.dict(os.environ, {env_name: bad_value, other_env: other_value}, clear=False):
                 with self.assertRaises(SystemExit) as ctx:
-                    func()
+                    monitor_report.build_export_payload()
             self.assertEqual(ctx.exception.code, 2)
         with patch.dict(
             os.environ,
@@ -231,6 +242,42 @@ class MonitorReportTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 monitor_report.build_export_payload()
         self.assertEqual(ctx.exception.code, 2)
+        with patch.dict(
+            os.environ,
+            {
+                monitor_report.MONITOR_STATS_FIXTURE_ENV: valid_stats,
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: valid_update,
+            },
+            clear=False,
+        ):
+            for kwargs in (
+                {"stats_payload": {}},
+                {"update_payload": {}},
+            ):
+                with self.assertRaises(SystemExit) as ctx:
+                    monitor_report.build_export_payload(**kwargs)
+                self.assertEqual(ctx.exception.code, 2)
+        malformed_cases = (
+            (
+                {"summary": {"status": "pass", "services_failed": 0, "issues_detected": 0}, "issues": [None]},
+                json.loads(valid_update),
+            ),
+            (
+                json.loads(valid_stats),
+                {"summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0}, "checks": [None]},
+            ),
+            (
+                {"summary": {"status": "pass", "services_failed": "1", "issues_detected": 0}, "issues": []},
+                json.loads(valid_update),
+            ),
+        )
+        for stats_payload, update_payload in malformed_cases:
+            with self.assertRaises(SystemExit) as ctx:
+                monitor_report.build_export_payload(
+                    stats_payload=stats_payload,
+                    update_payload=update_payload,
+                )
+            self.assertEqual(ctx.exception.code, 2)
         with self.assertRaises(SystemExit) as ctx:
             monitor_report.build_export_payload(
                 stats_payload={"summary": {"status": "pass"}},

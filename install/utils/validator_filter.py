@@ -19,8 +19,11 @@ import sys
 def keep(v, min_b, max_b, wtype, status):
     if not isinstance(v, dict):
         return False
+    raw_balance = v.get("balance", 0)
+    if isinstance(raw_balance, bool):
+        return False
     try:
-        bal = int(v.get("balance", 0)) / 1e9
+        bal = int(raw_balance) / 1e9
     except (TypeError, ValueError, OverflowError):
         return False
     if min_b is not None and bal < min_b:

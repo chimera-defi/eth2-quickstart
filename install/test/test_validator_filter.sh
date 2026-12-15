@@ -72,7 +72,7 @@ printf 'not json' > "$BAD_JSON"
 printf '' > "$EMPTY_JSON"
 printf '[]' > "$ARRAY_JSON"
 printf '{"data":"oops"}' > "$NODATA_JSON"
-printf '%s' '{"data":[{"balance":"abc"},null,{"balance":"32000000000","status":"active_ongoing","validator":null},{"balance":"1","validator":{"withdrawal_credentials":123}}]}' > "$HOSTILE_JSON"
+printf '%s' '{"data":[{"balance":"abc"},null,{"balance":true,"validator":{}},{"balance":"32000000000","status":"active_ongoing","validator":null},{"balance":"1","validator":{"withdrawal_credentials":123}}]}' > "$HOSTILE_JSON"
 
 expect_error 2 "malformed JSON rejected" "$BAD_JSON"
 expect_error 2 "empty input rejected" "$EMPTY_JSON"
