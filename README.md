@@ -82,7 +82,7 @@ Use one stable entrypoint for common workflows:
 ./scripts/eth2qs.sh validator-deploy --num-validators 1 --withdrawal-type 0x02 --withdrawal-address 0xYourAddr
 ./scripts/eth2qs.sh validator-exit
 ./scripts/eth2qs.sh validator-withdrawal-changes          # 0x00 -> 0x01 (BLS-to-execution)
-./scripts/eth2qs.sh validator-manage --consolidate        # EIP-7251 (incl. 0x01 -> 0x02 compounding)
+./scripts/eth2qs.sh validator-manage --consolidate        # EIP-7251 merge (0x01/0x02 source -> 0x02 target) or self-upgrade (0x01 -> 0x02)
 ./scripts/eth2qs.sh validator-manage --eip7002-exit       # EIP-7002 EL-triggered exit/withdrawal
 ```
 

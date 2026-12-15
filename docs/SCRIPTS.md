@@ -62,6 +62,7 @@ Validator helpers:
 - `./scripts/eth2qs.sh credentials change-prepare --withdrawal-address <addr> --mnemonic-file <path> --force-online --yes` to generate signed BLS-to-execution messages (use `--force-online` only in test/CI; production signing should be air-gapped).
 - `./scripts/eth2qs.sh credentials change-submit --beacon-url <url> --yes` to POST previously generated messages to the beacon node.
 - `./scripts/eth2qs.sh validator-manage` for the combined exit / consolidation menu.
+- `./scripts/eth2qs.sh credentials consolidate-prepare --el-rpc <url> --source-pubkey <0xPUBKEY> --target-pubkey <0xPUBKEY>` to preview an EIP-7251 consolidation (fee, calldata, `cast send` command) without importing keys or sending a TX; `credentials consolidate-submit ... --yes` sends it. EIP-7251 rules: both validators must be `active_ongoing`; a merge source may be `0x01` or `0x02` and the merge target must be `0x02`; self-consolidation (same source and target) requires `0x01` and upgrades it to `0x02`. `0x00` sources are rejected; upgrade to `0x01` first. Full rules and a worked example: [`VALIDATOR_MANAGEMENT.md`](VALIDATOR_MANAGEMENT.md#2-consolidation-eip-7251).
 - `./scripts/eth2qs.sh credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]` — read-only: show credential prefix (0x00/0x01/0x02), balance, status, BLS-change queue state, and withdrawal-address type (EOA / EIP-7702 / contract) for each validator. Works without local keystores; source: `install/utils/validator_credentials.sh`.
 
 ### ethdo passthrough
