@@ -14,7 +14,6 @@ const REPOS: ReadonlyArray<readonly [string, string]> = [
   ['ChainSafe/lodestar', 'Lodestar'], ['grandinetech/grandine', 'Grandine'],
 ]
 
-type Cred = '0x00' | '0x01' | '0x02' | 'unknown'
 type Rec = Record<string, unknown>
 
 async function fetchJson<T>(url: string, cacheable: boolean): Promise<{ data: T | null; limited: boolean; error?: string }> {
@@ -35,23 +34,9 @@ async function fetchJson<T>(url: string, cacheable: boolean): Promise<{ data: T 
   }
 }
 
-const toCred = (raw: unknown): Cred => {
-  const p = typeof raw === 'string' ? raw.slice(0, 4).toLowerCase() : ''
-  return p === '0x00' || p === '0x01' || p === '0x02' ? p : 'unknown'
-}
-
-function parseQuery(params: URLSearchParams): { q: string | null; bad: boolean } {
-  const idx = params.get('index')?.trim()
-  const pk = params.get('pubkey')?.trim()
-  if (idx) return /^\d{1,10}$/.test(idx) ? { q: idx, bad: false } : { q: null, bad: true }
-  if (pk) return /^0x[0-9a-fA-F]{96}$/.test(pk) ? { q: pk, bad: false } : { q: null, bad: true }
-  return { q: null, bad: false }
-}
-
-export async function getNetworkStats(params = new URLSearchParams()) {
+export async function getNetworkStats() {
   const fetchedAt = new Date().toISOString()
   const source_errors: Record<string, string> = {}
-  const { q: valQuery, bad: valInvalid } = parseQuery(params)
 
   let epoch: { current: number; finalized: number; participation: number } | null = null
   let queue: { entering: number; exiting: number; churn: number } | null = null
@@ -94,27 +79,5 @@ export async function getNetworkStats(params = new URLSearchParams()) {
     else { source_errors[`client_${name}`] = r.error ?? 'unavailable'; clients.push({ name, version: 'unavailable', date: null }) }
   }
 
-  let validator: { credentialType: Cred; status: string; balance: string; pendingChanges: string[]; mismatch: boolean; sources: string[]; fetchedAt: string } | undefined
-  if (valInvalid) source_errors.validator = 'Invalid validator index or pubkey format'
-  else if (valQuery && !beaconLim) {
-    const enc = encodeURIComponent(valQuery)
-    const [s1, s2] = await Promise.all([fetchJson<{ data?: Rec | Rec[] }>(`${BEACON}/validator/${enc}`, false), fetchJson<{ data?: Rec[] }>(`${BEACON}/validator/${enc}/deposits`, false)])
-    const v = Array.isArray(s1.data?.data) ? s1.data.data[0] : s1.data?.data
-    const deps = Array.isArray(s2.data?.data) ? s2.data.data : null
-    if (v) {
-      const c1 = toCred(v.withdrawalcredentials)
-      const c2 = deps?.length ? toCred(deps[deps.length - 1]?.withdrawal_credentials) : null
-      const mismatch = c2 !== null && c1 !== 'unknown' && c2 !== 'unknown' && c1 !== c2
-      const status = String(v.status ?? 'unknown')
-      validator = {
-        credentialType: c1, status, mismatch, fetchedAt,
-        balance: typeof v.balance === 'number' ? `${(v.balance / 1e9).toFixed(4)} ETH` : 'unknown',
-        pendingChanges: status.includes('pending') || status.includes('exiting') ? [status] : [],
-        sources: c2 !== null ? [`beaconcha.in/validator:${c1}`, `beaconcha.in/deposits:${c2}${mismatch ? ' (mismatch)' : ' (agreed)'}`] : [`beaconcha.in/validator:${c1}`],
-      }
-      if (!deps && s2.error) source_errors.validator_deposits = s2.error
-    } else source_errors.validator = s1.limited ? 'rate_limited' : 'Validator lookup unavailable'
-  } else if (valQuery) source_errors.validator = 'rate_limited'
-
-  return { fetchedAt, epoch, queue, spec, clients, validator, source_errors }
+  return { fetchedAt, epoch, queue, spec, clients, source_errors }
 }
