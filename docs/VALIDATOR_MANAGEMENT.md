@@ -41,7 +41,7 @@ They are also available through the unified `eth2qs.sh` wrapper.
 ./scripts/eth2qs.sh validator-manage --consolidate
 ./install/utils/validator_manage.sh --consolidate
 
-# Submit a consolidation non-interactively (use consolidate-prepare first)
+# Submit a consolidation (use consolidate-prepare first; `--yes` skips only the confirmation, the key is still read from stdin)
 ./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:8545 \
   --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes
 ```
@@ -211,8 +211,8 @@ silently drops invalid requests and the fee would be lost:
   BLS-to-execution change (`validator-withdrawal-changes` / `credentials
   change-prepare`) to `0x01` and, for a merge target, self-consolidate to
   `0x02` first.
-- Both withdrawal credentials must point to an Ethereum address you control.
-  You need the private key of that withdrawal address to sign the transaction.
+- The source validator's withdrawal address must be one you control; its
+  private key signs the transaction.
 - Both validators must be `active_ongoing` (not `active_exiting`, `pending_*`,
   `exited_*`, etc.).
 - A dynamic fee is required (queried live from the contract).
@@ -233,7 +233,7 @@ The consolidation flow:
    fully populated `cast send` command with the keystore-based signing flow.
 5. Optionally executes it (requires [Foundry](https://getfoundry.sh) `cast`).
 
-`./scripts/eth2qs.sh credentials consolidate-prepare ...` runs steps 1–4 as a
+`./scripts/eth2qs.sh credentials consolidate-prepare ...` runs the checks and preparation steps (it does not import keys) as a
 dry-run preview; `credentials consolidate-submit ... --yes` runs the full flow.
 The same flags work with `install/utils/validator_manage.sh --consolidate
 [--dry-run]`.
