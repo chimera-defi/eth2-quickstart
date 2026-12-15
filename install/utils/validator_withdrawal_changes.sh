@@ -517,6 +517,30 @@ preview_generation() {
     fi
 }
 
+_extract_execution_addresses() {
+    local file="$1"
+    python3 - "$file" <<'PYEOF'
+import json, sys
+
+with open(sys.argv[1]) as fh:
+    d = json.load(fh)
+items = d if isinstance(d, list) else [d]
+if not items:
+    sys.exit(1)
+addrs = []
+for item in items:
+    if not isinstance(item, dict):
+        sys.exit(1)
+    msg = item.get('message', item)
+    addr = msg.get('to_execution_address', '') if isinstance(msg, dict) else ''
+    if not addr:
+        sys.exit(1)
+    addrs.append(addr)
+for addr in addrs:
+    print(addr)
+PYEOF
+}
+
 preview_submission() {
     local input_dir="$1"
     local beacon_url="$2"
@@ -546,16 +570,7 @@ preview_submission() {
     local file
     for file in "${files[@]}"; do
         local preview_addr
-        # shellcheck disable=SC2016
-        preview_addr=$(python3 -c 'import json,sys
-with open(sys.argv[1]) as fh:
-    d = json.load(fh)
-items = d if isinstance(d, list) else [d]
-for item in items:
-    addr = item.get("message", item).get("to_execution_address", "")
-    if addr:
-        print(addr)
-        break' "$file" 2>/dev/null || echo "")
+        preview_addr=$(_extract_execution_addresses "$file" 2>/dev/null | sort -u | tr '\n' ',' | sed 's/,$//' || true)
         printf '  %s%s\n' "$(basename "$file")" "${preview_addr:+  → to_execution_address: $preview_addr}"
     done
 }
@@ -586,28 +601,23 @@ submit_changes() {
         return 1
     fi
 
-    # Verify to_execution_address in every generated file before any POST (3rd checksum point)
+    # Verify to_execution_address in every record of every generated file before
+    # any POST (3rd checksum point). A missing address in any record must abort.
     local file
     for file in "${files[@]}"; do
-        local file_addr
-        # shellcheck disable=SC2016
-        file_addr=$(python3 -c 'import json,sys
-with open(sys.argv[1]) as fh:
-    d = json.load(fh)
-items = d if isinstance(d, list) else [d]
-for item in items:
-    addr = item.get("message", item).get("to_execution_address", "")
-    if addr:
-        print(addr)
-        break' "$file" 2>/dev/null || true)
-        if [[ -z "$file_addr" ]]; then
+        local file_addrs addr
+        file_addrs=$(_extract_execution_addresses "$file" 2>/dev/null || true)
+        if [[ -z "$file_addrs" ]]; then
             log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
             return 1
         fi
-        _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
-            log_error "Address check failed in generated file. Aborting submission."
-            return 1
-        }
+        while IFS= read -r addr; do
+            [[ -n "$addr" ]] || continue
+            _verify_withdrawal_address "$addr" "$(basename "$file") to_execution_address" || {
+                log_error "Address check failed in generated file. Aborting submission."
+                return 1
+            }
+        done <<< "$file_addrs"
     done
 
     local submitted=0
