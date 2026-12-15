@@ -84,7 +84,7 @@ def _map_unit_state(load_state: str, active_state: str, unit_file_state: str) ->
         return "failed"
     if active_state in {"active", "reloading", "refreshing"}:
         return "running"
-    if unit_file_state in {"enabled", "enabled-runtime", "linked", "alias"}:
+    if unit_file_state in {"enabled", "enabled-runtime", "alias", "static", "indirect", "generated", "transient"}:
         return "stopped"
     return "disabled"
 
@@ -122,7 +122,7 @@ def service_statuses(services: list[str]) -> dict[str, str]:
     for service in services:
         block = blocks.get(service)
         if block is None:
-            results[service] = "not_installed"
+            results[service] = _service_status_single(service)
         else:
             results[service] = _map_unit_state(
                 block.get("LoadState", ""),

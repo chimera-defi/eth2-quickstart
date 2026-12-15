@@ -184,7 +184,7 @@ check_service_status() {
                 ;;
         esac
         case "$unit_file_state" in
-            enabled|enabled-runtime|linked|alias)
+            enabled|enabled-runtime|alias|static|indirect|generated|transient)
                 echo "stopped"
                 ;;
             *)

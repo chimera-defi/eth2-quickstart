@@ -65,7 +65,7 @@ cd ~/.eth2-quickstart
 sudo ./install_phase1.sh
 sudo reboot
 # SSH back in as the new user (default: eth@<ip>)
-cd ~/.eth2-quickstart
+cd ~/eth2-quickstart
 ./install_phase2.sh
 ```
 
