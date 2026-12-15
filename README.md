@@ -58,6 +58,17 @@ curl -fsSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master
 curl -fsSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | sudo bash -s -- --interactive
 ```
 
+After the wizard finishes it prints the generated Phase 1 and Phase 2 scripts. Complete the two-phase flow it generates:
+
+```bash
+cd ~/.eth2-quickstart
+sudo ./install_phase1.sh
+sudo reboot
+# SSH back in as the new user (default: eth@<ip>)
+cd ~/eth2-quickstart
+./install_phase2.sh
+```
+
 ### Unified Command Wrapper (Human + Agent Friendly)
 
 Use one stable entrypoint for common workflows:
@@ -82,8 +93,8 @@ Use one stable entrypoint for common workflows:
 ./scripts/eth2qs.sh validator-deploy --num-validators 1 --withdrawal-type 0x02 --withdrawal-address 0xYourAddr
 ./scripts/eth2qs.sh validator-exit
 ./scripts/eth2qs.sh validator-withdrawal-changes          # 0x00 -> 0x01 (BLS-to-execution)
+./scripts/eth2qs.sh validator-manage --exit               # Voluntary exit for local validators
 ./scripts/eth2qs.sh validator-manage --consolidate        # EIP-7251 merge (0x01/0x02 source -> 0x02 target) or self-upgrade (0x01 -> 0x02)
-./scripts/eth2qs.sh validator-manage --eip7002-exit       # EIP-7002 EL-triggered exit/withdrawal
 ```
 
 For agent integrations, the published skill source lives at `skills/eth2-quickstart/` and is intended to be used inside an `eth2-quickstart` checkout.
@@ -122,7 +133,7 @@ The MCP server can expose the core lifecycle directly: Phase 1 hardening, Phase 
 - For software freshness and repo drift, use `./scripts/eth2qs.sh update-check --json`.
 - For a compact bot/dashboard summary, use `./scripts/eth2qs.sh monitor export --json`.
 - For a bounded auto-repair preview/apply path, use `./scripts/eth2qs.sh repair` and `./scripts/eth2qs.sh repair --apply --confirm`.
-- For validator inventory + filtering from an agent, use the read-only MCP tool `eth2qs_validators` (filters: `min_balance`/`max_balance` ETH, `withdrawal_type` 0x00/0x01/0x02, `status`). Funds-affecting operations (exit, withdrawal-credential change, consolidation, EIP-7002 exit, deploy) are exposed read-only via `eth2qs_validator_op_preview`, which returns the exact node CLI command to run — they are **never executed via MCP**. Run those on the node CLI (they prompt for confirmation). Full guide: [`docs/VALIDATOR_MANAGEMENT.md`](docs/VALIDATOR_MANAGEMENT.md).
+- For validator inventory + filtering from an agent, use the read-only MCP tool `eth2qs_validators` (filters: `min_balance`/`max_balance` ETH, `withdrawal_type` 0x00/0x01/0x02, `status`). Funds-affecting operations (exit, withdrawal-credential change, consolidation, validator creation, deploy) are exposed read-only via `eth2qs_validator_op_preview`, which returns the exact node CLI command to run — they are **never executed via MCP**. Run those on the node CLI (they prompt for confirmation). Full guide: [`docs/VALIDATOR_MANAGEMENT.md`](docs/VALIDATOR_MANAGEMENT.md).
 - For the command surface and safety rules, start with [`skills/eth2-quickstart/SKILL.md`](skills/eth2-quickstart/SKILL.md)
 
 This is a repo-backed operations skill, not a standalone blockchain package.
@@ -385,7 +396,7 @@ sudo ./install_caddy_ssl.sh
 - **Rate Limiting**: Batteries-included (installer bootstraps Caddy with `rate_limit` module by default)
 - **Fail2ban Jails**: Default spam/429 ban rules for Caddy access logs
 - **Easy Configuration**: Simple Caddyfile syntax
-- **Security Hardening**: `./caddy_harden.sh` for enhanced security
+- **Security Hardening**: `./install/security/caddy_harden.sh` for enhanced security
 - **Shared Edge Policy**: Nginx + Caddy route/hardening policy is generated from `install/web/proxy_config_renderer.sh`
 
 ### Shared Edge Tuning (Nginx + Caddy)
