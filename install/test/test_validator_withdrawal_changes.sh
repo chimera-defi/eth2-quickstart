@@ -443,6 +443,7 @@ JSONEOF
 
 # shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
+    command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
 }
 
