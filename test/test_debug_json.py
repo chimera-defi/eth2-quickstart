@@ -102,10 +102,12 @@ class DebugJsonTest(unittest.TestCase):
 
     def test_parse_args_rejects_nonpositive_and_huge_lines(self):
         for value in ("0", "-1", "-100", str(debug_json.MAX_LOG_LINES + 1), "999999999"):
-            with redirect_stderr(io.StringIO()):
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
                 with self.assertRaises(SystemExit) as ctx:
                     debug_json.parse_args(["--lines", value])
             self.assertEqual(ctx.exception.code, 2)
+            self.assertIn("--lines must be between", stderr.getvalue())
 
     def test_invalid_fixture_exits_with_code_two(self):
         with patch.dict("os.environ", {debug_json.FIXTURE_ENV: "{bad"}, clear=False):
