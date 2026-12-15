@@ -4,6 +4,7 @@ import { SITE_CONFIG } from '@/lib/constants'
 const footerLinks: { label: string; href: string; internal?: boolean; mailto?: boolean }[] = [
   { label: 'Blog', href: '/blog', internal: true },
   { label: 'Get Started', href: '/quickstart', internal: true },
+  { label: 'Tools', href: '/tools', internal: true },
   { label: 'Agents', href: '/agents', internal: true },
   { label: 'Contact', href: SITE_CONFIG.contactHref, mailto: true },
   { label: 'GitHub', href: SITE_CONFIG.github },
