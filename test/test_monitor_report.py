@@ -188,6 +188,42 @@ class MonitorReportTest(unittest.TestCase):
                 self.assertEqual(second_payload["export"]["summary"]["status"], "pass")
                 self.assertEqual(leftovers, [])
 
+    def test_snapshot_fallback_cleans_reservation_on_replace_failure(self):
+        fake_stats = json.dumps(
+            {
+                "summary": {"status": "pass", "services_failed": 0, "issues_detected": 0},
+                "issues": [],
+                "doctor_summary": {"status": "pass"},
+                "repair_preview": [],
+            }
+        )
+        fake_update = json.dumps(
+            {
+                "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                "checks": [],
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmpdir, patch.dict(
+            os.environ,
+            {
+                monitor_report.MONITOR_DIR_ENV: tmpdir,
+                monitor_report.MONITOR_STATS_FIXTURE_ENV: fake_stats,
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: fake_update,
+            },
+            clear=False,
+        ), patch.object(
+            monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"
+        ), patch.object(
+            monitor_report.os, "link", side_effect=OSError(95, "Operation not supported")
+        ), patch.object(
+            monitor_report.os, "replace", side_effect=OSError(5, "Input/output error")
+        ):
+            snap_dir = Path(tmpdir) / "snapshots"
+            with self.assertRaises(OSError):
+                monitor_report.write_snapshot()
+            leftovers = list(snap_dir.iterdir()) if snap_dir.exists() else []
+        self.assertEqual(leftovers, [])
+
     def test_history_skips_corrupt_and_malformed_snapshots(self):
         good = {
             "generated_at": "2026-12-15T12:00:00+00:00",

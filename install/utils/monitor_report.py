@@ -146,16 +146,14 @@ def snapshot_filename(generated_at: str) -> str:
     return f"{safe}.json"
 
 
-def _write_exclusive(path: Path, data: bytes) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+def _replace_exclusive(src: Path, dest: Path) -> None:
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(fd)
     try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
+        os.replace(src, dest)
     except BaseException:
         try:
-            path.unlink()
+            dest.unlink()
         except FileNotFoundError:
             pass
         raise
@@ -191,7 +189,7 @@ def write_snapshot() -> dict[str, Any]:
                 except FileExistsError:
                     continue
                 except OSError:
-                    _write_exclusive(candidate, tmp_path.read_bytes())
+                    _replace_exclusive(tmp_path, candidate)
                 path = candidate
                 break
             except FileExistsError:
