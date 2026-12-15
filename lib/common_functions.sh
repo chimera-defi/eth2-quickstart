@@ -293,7 +293,7 @@ github_latest_release_json() {
     local -a auth_opts=()
     token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
     if [[ -n "$token" ]]; then
-        if [[ "$token" == *$'\n'* || "$token" == *'"'* || "$token" == *'\\'* ]]; then
+        if [[ "$token" == *$'\n'* || "$token" == *'"'* || "$token" == *\\* ]]; then
             log_error "Refusing to use an auth token containing quotes, backslashes, or newlines"
             return 1
         fi
@@ -687,7 +687,7 @@ _check_tcp_port_listening() {
         fi
     fi
 
-    timeout 1 bash -c ':</dev/tcp/"$1"/"$2"' _ "$host" "$port" >/dev/null 2>&1
+    timeout 1 bash -c ":</dev/tcp/\$1/\$2" _ "$host" "$port" >/dev/null 2>&1
 }
 
 # =============================================================================

@@ -207,7 +207,7 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
             ok=1
         fi
     done
-    return $ok
+    return "$ok"
 }
 
 test_monad_install_protects_secrets_and_device() {
@@ -225,11 +225,11 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh does not chmod .env (keystore password) to 600"
         ok=1
     fi
-    if grep -Fq 'echo "Keystore password: ${KEYSTORE_PASS}" | sudo tee' "$file"; then
+    if grep -Fq "echo \"Keystore password: \${KEYSTORE_PASS}\" | sudo tee" "$file"; then
         echo "monad_install.sh writes keystore password backup world-readable before chmod"
         ok=1
     fi
-    return $ok
+    return "$ok"
 }
 
 test_configure_quotes_user_values_in_env_file() {
