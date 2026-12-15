@@ -66,6 +66,15 @@ class EL(H):
         if m == "eth_call": open(state_log, "a").write("fee_call " + json.dumps(p[0].get("to")) + "\n")
         self.send({"jsonrpc": "2.0", "id": r.get("id", 1), "result": res})
 
-for port, h in ((19000, Beacon), (19001, EL)):
-    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", port), h).serve_forever, daemon=True).start()
+servers = []
+try:
+    for port, h in ((19000, Beacon), (19001, EL)):
+        servers.append(ThreadingHTTPServer(("127.0.0.1", port), h))
+except OSError as e:
+    print(f"mock_chain: bind failed: {e}", file=sys.stderr)
+    for srv in servers:
+        srv.server_close()
+    sys.exit(1)
+for srv in servers:
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
 threading.Event().wait()
