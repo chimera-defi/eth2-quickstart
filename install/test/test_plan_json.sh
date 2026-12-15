@@ -13,7 +13,8 @@ setup_fake_repo() {
     mkdir -p "$temp_root/install/utils" "$temp_root/lib"
 
     cp "$PROJECT_ROOT/install/utils/plan.sh" "$temp_root/install/utils/plan.sh"
-    chmod +x "$temp_root/install/utils/plan.sh"
+    cp "$PROJECT_ROOT/install/utils/ensure.sh" "$temp_root/install/utils/ensure.sh"
+    chmod +x "$temp_root/install/utils/plan.sh" "$temp_root/install/utils/ensure.sh"
 
     cat > "$temp_root/lib/common_functions.sh" <<'EOF'
 #!/bin/bash
@@ -84,11 +85,41 @@ test_json_reason_is_escaped() {
     rm -rf "$temp_root"
 }
 
+test_plan_and_ensure_reject_missing_chain_values() {
+    local temp_root output rc
+    temp_root="$(setup_fake_repo)"
+    for script in "$temp_root/install/utils/plan.sh" "$temp_root/install/utils/ensure.sh"; do
+        rc=0
+        output="$("$script" --chain 2>&1)" || rc=$?
+        if [[ "$rc" != "2" || "$output" != *"--chain requires a value"* ]]; then
+            echo "  ERROR: $script --chain exited $rc: $output"
+            rm -rf "$temp_root"
+            return 1
+        fi
+        rc=0
+        output="$("$script" --chain "" 2>&1)" || rc=$?
+        if [[ "$rc" != "2" || "$output" != *"--chain requires a value"* ]]; then
+            echo "  ERROR: $script --chain '' exited $rc: $output"
+            rm -rf "$temp_root"
+            return 1
+        fi
+        rc=0
+        output="$("$script" --chain --json 2>&1)" || rc=$?
+        if [[ "$rc" != "2" || "$output" != *"--chain requires a value"* ]]; then
+            echo "  ERROR: $script --chain --json exited $rc: $output"
+            rm -rf "$temp_root"
+            return 1
+        fi
+    done
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Plan JSON Test Suite"
 echo "=========================================="
 
 run_test "plan json is valid and contains expected keys" test_json_shape_is_valid
 run_test "plan json escapes quoted multiline reason strings" test_json_reason_is_escaped
+run_test "plan and ensure reject missing --chain values" test_plan_and_ensure_reject_missing_chain_values
 
 print_summary
