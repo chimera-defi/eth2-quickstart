@@ -27,9 +27,10 @@ else
     exit 1
 fi
 
-temp_config="/tmp/caddy_hardened_$$.Caddyfile"
+temp_dir="$(mktemp -d)"
+temp_config="$temp_dir/caddy_hardened.Caddyfile"
 cleanup_temp() {
-    rm -f "$temp_config"
+    rm -rf "$temp_dir"
 }
 trap cleanup_temp EXIT
 
@@ -89,19 +90,19 @@ setup_caddy_fail2ban() {
     log_info "Configuring fail2ban jails for Caddy abuse patterns..."
     sudo mkdir -p /etc/fail2ban/filter.d
 
-    cat > /tmp/caddy-rpc-spam.conf << 'EOF'
+    cat > "$temp_dir/caddy-rpc-spam.conf" << 'EOF'
 [Definition]
 failregex = ^.*"remote_ip":"<HOST>".*"uri":"\/(?!rpc|ws)[^"]*".*"status":(403|404).*
 ignoreregex =
 EOF
-    sudo mv /tmp/caddy-rpc-spam.conf /etc/fail2ban/filter.d/caddy-rpc-spam.conf
+    sudo mv "$temp_dir/caddy-rpc-spam.conf" /etc/fail2ban/filter.d/caddy-rpc-spam.conf
 
-    cat > /tmp/caddy-rate-limit.conf << 'EOF'
+    cat > "$temp_dir/caddy-rate-limit.conf" << 'EOF'
 [Definition]
 failregex = ^.*"remote_ip":"<HOST>".*"status":429.*
 ignoreregex =
 EOF
-    sudo mv /tmp/caddy-rate-limit.conf /etc/fail2ban/filter.d/caddy-rate-limit.conf
+    sudo mv "$temp_dir/caddy-rate-limit.conf" /etc/fail2ban/filter.d/caddy-rate-limit.conf
 
     sudo touch /etc/fail2ban/jail.local
 

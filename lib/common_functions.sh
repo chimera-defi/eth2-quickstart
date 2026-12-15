@@ -289,22 +289,50 @@ github_latest_release_json() {
     local release_url="https://api.github.com/repos/${repo}/releases/latest"
     local response=""
     local curl_opts=(-sfL --retry 3 --retry-delay 2 --retry-all-errors)
-    local attempt
-    [[ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]] && curl_opts+=(-H "Authorization: Bearer ${GITHUB_TOKEN:-$GH_TOKEN}")
+    local attempt token="" auth_config=""
+    token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+    if [[ -n "$token" ]]; then
+        if [[ "$token" == *$'\n'* || "$token" == *'"'* || "$token" == *\\* ]]; then
+            log_error "Refusing to use an auth token containing quotes, backslashes, or newlines"
+            return 1
+        fi
+    fi
 
     if ! command_exists curl; then
         log_error "curl is not installed"
         return 1
     fi
 
+    if [[ -n "$token" ]]; then
+        # Pass the Authorization header via a private curl config file instead of
+        # argv so the token is not exposed in /proc/<pid>/cmdline or ps and remains
+        # available across retries.
+        if ! auth_config="$(mktemp)"; then
+            log_error "Failed to create temporary curl config"
+            return 1
+        fi
+        if ! chmod 600 "$auth_config" || ! printf 'header = "Authorization: Bearer %s"\n' "$token" > "$auth_config"; then
+            rm -f "$auth_config" 2>/dev/null || true
+            log_error "Failed to prepare temporary curl config"
+            return 1
+        fi
+        curl_opts+=(--config "$auth_config")
+    fi
+
     for attempt in 1 2 3; do
         if response=$(curl "${curl_opts[@]}" "$release_url" 2>/dev/null) && [[ -n "$response" ]]; then
+            if [[ -n "$auth_config" ]]; then
+                rm -f "$auth_config" 2>/dev/null || true
+            fi
             echo "$response"
             return 0
         fi
         sleep "$attempt"
     done
 
+    if [[ -n "$auth_config" ]]; then
+        rm -f "$auth_config" 2>/dev/null || true
+    fi
     return 1
 }
 
@@ -351,6 +379,65 @@ get_github_release_asset_url() {
     return 1
 }
 
+# Reject archives with absolute paths, path traversal (..), unsafe links, or special files.
+_validate_archive_members() {
+    local archive_file="$1"
+    python3 - "$archive_file" <<'PYEOF'
+import os
+import stat
+import sys
+import tarfile
+import zipfile
+
+path = sys.argv[1]
+
+
+def bad_name(name: str) -> bool:
+    if not name or name.startswith(("/", "\\")):
+        return True
+    parts = name.replace("\\", "/").split("/")
+    return ".." in parts
+
+
+def bad_target(name: str, target: str, relative_to_member: bool) -> bool:
+    if not target or target.startswith(("/", "\\")):
+        return True
+    t = target.replace("\\", "/")
+    if relative_to_member:
+        base = os.path.dirname(name.replace("\\", "/"))
+        norm = os.path.normpath(os.path.join(base, t))
+    else:
+        norm = os.path.normpath(t)
+    return norm == ".." or norm.startswith("../") or os.path.isabs(norm)
+
+
+def fail(message: str) -> None:
+    sys.stderr.write(message + "\n")
+    raise SystemExit(1)
+
+
+if path.endswith((".tar.gz", ".tgz")):
+    with tarfile.open(path, "r:*") as tf:
+        for member in tf.getmembers():
+            if bad_name(member.name):
+                fail(f"unsafe archive member name: {member.name!r}")
+            if member.issym() and bad_target(member.name, member.linkname, True):
+                fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
+            if member.islnk() and bad_target(member.name, member.linkname, False):
+                fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
+            if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
+                fail(f"unsupported special file in archive: {member.name!r}")
+elif path.endswith(".zip"):
+    with zipfile.ZipFile(path) as zf:
+        for info in zf.infolist():
+            if bad_name(info.filename):
+                fail(f"unsafe archive member name: {info.filename!r}")
+            mode = (info.external_attr >> 16) & 0o170000
+            if stat.S_ISLNK(mode):
+                fail(f"symlink entries are not allowed in zip archive: {info.filename!r}")
+PYEOF
+}
+
 # Extract archive (tar.gz, tgz, zip)
 extract_archive() {
     local archive_file="$1"
@@ -362,6 +449,15 @@ extract_archive() {
         return 1
     fi
     
+    case "$archive_file" in
+        *.tar.gz|*.tgz|*.zip)
+            if ! _validate_archive_members "$archive_file"; then
+                log_error "Refusing to extract unsafe archive: $archive_file"
+                return 1
+            fi
+            ;;
+    esac
+
     log_info "Extracting archive: $archive_file"
     
     local extract_result=0
@@ -592,6 +688,12 @@ wait_for_engine_api() {
 _check_tcp_port_listening() {
     local host="$1"
     local port="$2"
+    if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+        return 1
+    fi
+    if [[ ! "$host" =~ ^[][A-Za-z0-9._:-]+$ ]]; then
+        return 1
+    fi
     if command -v ss >/dev/null 2>&1; then
         if ss -tln 2>/dev/null | grep -qE "[[:space:]]${host}:${port}[[:space:]]"; then
             return 0
@@ -603,7 +705,7 @@ _check_tcp_port_listening() {
         fi
     fi
 
-    timeout 1 bash -c "</dev/tcp/${host}/${port}" >/dev/null 2>&1
+    timeout 1 bash -c ":</dev/tcp/\$1/\$2" _ "$host" "$port" >/dev/null 2>&1
 }
 
 # =============================================================================
@@ -841,19 +943,38 @@ run_install_script() {
     fi
 }
 
-# Ensure JWT secret exists
+# Ensure JWT secret exists and is not group/world accessible
 ensure_jwt_secret() {
     local jwt_path="$1"
-    
+    local jwt_dir
+
+    jwt_dir="$(dirname "$jwt_path")"
+
+    if [[ -L "$jwt_path" ]]; then
+        log_error "Refusing to use a symlink as JWT secret: $jwt_path"
+        return 1
+    fi
+
+    mkdir -p "$jwt_dir"
+    if ! chmod 700 "$jwt_dir"; then
+        log_error "Failed to set permissions on JWT secret directory: $jwt_dir"
+        return 1
+    fi
+
     if [[ ! -f "$jwt_path" ]]; then
         log_info "Generating JWT secret at $jwt_path"
-        mkdir -p "$(dirname "$jwt_path")"
-        chmod 700 "$(dirname "$jwt_path")"
-        openssl rand -hex 32 > "$jwt_path"
-        chmod 600 "$jwt_path"
+        if ! (umask 077 && openssl rand -hex 32 > "$jwt_path"); then
+            log_error "Failed to generate JWT secret at $jwt_path"
+            return 1
+        fi
         log_info "JWT secret generated and secured"
     else
         log_info "JWT secret already exists at $jwt_path"
+    fi
+
+    if ! chmod 600 "$jwt_path"; then
+        log_error "Failed to set permissions on JWT secret: $jwt_path"
+        return 1
     fi
 }
 

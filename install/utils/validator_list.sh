@@ -194,12 +194,13 @@ find_pubkeys() {
     esac
 
     {
-        for dir in "${search_dirs[@]}"; do
-            [[ -d "$dir" ]] || continue
-            while IFS= read -r -d '' f; do
-                local pubkeys
-                pubkeys=$(python3 -c "
-import json, sys
+        {
+            for dir in "${search_dirs[@]}"; do
+                [[ -d "$dir" ]] || continue
+                find "$dir" -maxdepth 4 -name "*.json" -print0 2>/dev/null
+            done
+        } | python3 -c "
+import json, os, sys
 
 
 def walk(node):
@@ -214,17 +215,19 @@ def walk(node):
         for item in node:
             walk(item)
 
-try:
-    d = json.load(open(sys.argv[1]))
-    walk(d)
-except Exception:
-    pass
-" "$f" 2>/dev/null || true)
-                while IFS= read -r pubkey; do
-                    [[ -n "$pubkey" ]] && normalize_pubkey "$pubkey"
-                done <<< "$pubkeys"
-            done < <(find "$dir" -maxdepth 4 -name "*.json" -print0 2>/dev/null)
-        done
+for raw_path in sys.stdin.buffer.read().split(b'\0'):
+    if not raw_path:
+        continue
+    try:
+        with open(os.fsdecode(raw_path)) as f:
+            walk(json.load(f))
+    except Exception:
+        pass
+" 2>/dev/null | while IFS= read -r pubkey; do
+            if [[ -n "$pubkey" ]]; then
+                normalize_pubkey "$pubkey"
+            fi
+        done || true
 
         if [[ "$client" == "prysm" ]]; then
             find_prysm_pubkeys_via_cli

@@ -44,10 +44,14 @@ if [[ -f /etc/nginx/nginx.conf ]]; then
     sudo cp /etc/nginx/nginx.conf "$nginx_conf_backup_path"
 fi
 
+# Private temp dir avoids predictable /tmp filenames being symlink targets
+temp_dir="$(mktemp -d)"
+trap 'rm -rf "$temp_dir"' EXIT
+
 # Create fail2ban filter for nginx proxy abuse
 log_info "Creating fail2ban filter for nginx proxy abuse..."
 sudo mkdir -p /etc/fail2ban/filter.d
-cat > /tmp/nginx-proxy.conf << EOF
+cat > "$temp_dir/nginx-proxy.conf" << EOF
 # Block IPs trying to use server as proxy.
 #
 # Matches e.g.
@@ -59,7 +63,7 @@ ignoreregex =
 EOF
 
 # Install the filter
-if ! sudo mv /tmp/nginx-proxy.conf /etc/fail2ban/filter.d/nginx-proxy.conf; then
+if ! sudo mv "$temp_dir/nginx-proxy.conf" /etc/fail2ban/filter.d/nginx-proxy.conf; then
     log_error "Failed to install nginx-proxy filter"
     exit 1
 fi
@@ -73,7 +77,7 @@ fi
 
 # Append nginx-proxy jail if not already present
 if ! grep -q "\[nginx-proxy\]" /etc/fail2ban/jail.local 2>/dev/null; then
-    cat >> /tmp/jail.local << EOF
+    cat >> "$temp_dir/jail.local" << EOF
 
 ## block hosts trying to abuse our server as a forward proxy
 [nginx-proxy]
@@ -85,9 +89,9 @@ maxretry = 2
 bantime  = 86400
 EOF
     if [[ -f /etc/fail2ban/jail.local ]]; then
-        cat /etc/fail2ban/jail.local >> /tmp/jail.local
+        cat /etc/fail2ban/jail.local >> "$temp_dir/jail.local"
     fi
-    sudo mv /tmp/jail.local /etc/fail2ban/jail.local
+    sudo mv "$temp_dir/jail.local" /etc/fail2ban/jail.local
 fi
 
 # Add nginx rate limit jail
@@ -106,13 +110,13 @@ EOF
 fi
 
 # Create nginx-limit-req filter
-cat > /tmp/nginx-limit-req.conf << EOF
+cat > "$temp_dir/nginx-limit-req.conf" << EOF
 [Definition]
 failregex = limiting requests, excess:.* by zone.*client: <HOST>
 ignoreregex =
 EOF
 
-sudo mv /tmp/nginx-limit-req.conf /etc/fail2ban/filter.d/nginx-limit-req.conf
+sudo mv "$temp_dir/nginx-limit-req.conf" /etc/fail2ban/filter.d/nginx-limit-req.conf
 
 # Add jail for repeated non-RPC spammy path probes (issue #2)
 if ! grep -q "\[nginx-rpc-spam\]" /etc/fail2ban/jail.local 2>/dev/null; then
@@ -129,13 +133,13 @@ bantime  = 86400
 EOF
 fi
 
-cat > /tmp/nginx-rpc-spam.conf << EOF
+cat > "$temp_dir/nginx-rpc-spam.conf" << EOF
 [Definition]
 failregex = ^<HOST> -.*"(GET|HEAD) /(?!rpc|ws)([^ ]*) HTTP/.*" (403|404|444)
 ignoreregex =
 EOF
 
-sudo mv /tmp/nginx-rpc-spam.conf /etc/fail2ban/filter.d/nginx-rpc-spam.conf
+sudo mv "$temp_dir/nginx-rpc-spam.conf" /etc/fail2ban/filter.d/nginx-rpc-spam.conf
 
 # Add additional security settings to nginx.conf (avoid duplicate server_tokens)
 log_info "Enhancing nginx.conf with security settings..."
