@@ -33,9 +33,17 @@ They are also available through the unified `eth2qs.sh` wrapper.
 ./scripts/eth2qs.sh validator-manage
 ./install/utils/validator_manage.sh
 
+# Preview an EIP-7251 consolidation without importing keys or sending a TX
+./scripts/eth2qs.sh credentials consolidate-prepare --el-rpc http://127.0.0.1:8545 \
+  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY>
+
 # Go straight to consolidation flow (EIP-7251)
 ./scripts/eth2qs.sh validator-manage --consolidate
 ./install/utils/validator_manage.sh --consolidate
+
+# Submit a consolidation (use consolidate-prepare first; `--yes` skips only the confirmation, the key is still read from stdin)
+./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:8545 \
+  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes
 ```
 
 ---
@@ -185,15 +193,31 @@ ethdo validator exit \
 ### 2. Consolidation (EIP-7251)
 
 Consolidation merges two of your validators into one, combining their
-balances. The source validator exits; its stake moves to the target.
+balances (or upgrades one validator's credentials). The source validator exits;
+its stake moves to the target.
 
-**Prerequisites:**
+#### Eligibility rules
 
-- Both validators must be `active_ongoing`. The source needs `0x01` or `0x02`
-  credentials pointing to an Ethereum address you control; a merge target needs
-  `0x02`. To upgrade `0x01` to `0x02`, use the same validator as source and target.
-- You need the private key of that withdrawal address to sign the transaction.
+The helper enforces these rules against the local validator inventory **before**
+querying the fee or sending any transaction, because the consensus layer
+silently drops invalid requests and the fee would be lost:
+
+| Case | Source (`--source-pubkey`) | Target (`--target-pubkey`) | Result |
+|------|----------------------------|----------------------------|--------|
+| **Self-consolidation** (`source == target`) | `active_ongoing`, `0x01` | same validator (`0x01`) | Upgrades `0x01` → `0x02` compounding credentials |
+| **Merge** (`source != target`) | `active_ongoing`, `0x01` or `0x02` | `active_ongoing`, must be `0x02` | Source exits; stake moves into the `0x02` target |
+
+- `0x00` validators are never eligible for consolidation; perform a
+  BLS-to-execution change (`validator-withdrawal-changes` / `credentials
+  change-prepare`) to `0x01` and, for a merge target, self-consolidate to
+  `0x02` first.
+- The source validator's withdrawal address must be one you control; its
+  private key signs the transaction.
+- Both validators must be `active_ongoing` (not `active_exiting`, `pending_*`,
+  `exited_*`, etc.).
 - A dynamic fee is required (queried live from the contract).
+- The mainnet contract only accepts `chainId` 1; non-mainnet use requires
+  setting `CONSOLIDATION_CHAIN`/`CONSOLIDATION_CONTRACT` explicitly.
 
 **Contract:** `0x0000BBdDc7CE488642fb579F8B00f3a590007251` (mainnet)
 
@@ -201,12 +225,18 @@ The consolidation flow:
 
 1. Shows all local validators.
 2. Prompts for source pubkey and target pubkey, then validates both against the
-   local inventory — including the withdrawal-credential rules (0x01 or 0x02 source, 0x02 merge target, 0x01 for self-consolidation) and active-status
-   requirements — before any transaction is sent.
+   local inventory — enforcing the table above (0x01 for self-consolidation,
+   0x01/0x02 source for a merge, 0x02 target, and `active_ongoing` status) —
+   before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
 4. Imports the withdrawal key into a temporary keystore, then displays the
    fully populated `cast send` command with the keystore-based signing flow.
 5. Optionally executes it (requires [Foundry](https://getfoundry.sh) `cast`).
+
+`./scripts/eth2qs.sh credentials consolidate-prepare ...` runs the checks and preparation steps (it does not import keys) as a
+dry-run preview; `credentials consolidate-submit ... --yes` runs the full flow.
+The same flags work with `install/utils/validator_manage.sh --consolidate
+[--dry-run]`.
 
 **Manual execution** (if you prefer to avoid the interactive prompt):
 
@@ -223,6 +253,49 @@ cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 \
 # Install Foundry if needed:
 curl -L https://foundry.paradigm.xyz | bash && foundryup
 ```
+
+#### Worked example (from `eth2qs_rehearsal.txt`)
+
+The devnet rehearsal (`test/rehearsal/run_rehearsal.sh`, mock beacon/EL)
+starts with three local validators — `100` (`0xabc1…0001`), `101`
+(`0xabc2…0002`), and `102` (`0xabc3…0003`) — all `active_ongoing` with `0x01`
+credentials after their BLS-to-execution changes:
+
+1. **Self-consolidation: upgrade validator `100` from `0x01` to `0x02`.**
+   Use the same pubkey as source and target:
+
+   ```bash
+   ./scripts/eth2qs.sh credentials consolidate-prepare \
+     --el-rpc http://127.0.0.1:19001 \
+     --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 \
+     --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+   ./scripts/eth2qs.sh credentials consolidate-submit \
+     --el-rpc http://127.0.0.1:19001 \
+     --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 \
+     --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 \
+     --yes
+   ```
+
+   The helper logs `Self-consolidation: upgrading <pubkey> (0x01 -> 0x02
+   credentials)`, builds calldata with the same pubkey twice, and after the
+   `cast send` succeeds the audit shows validator `100` with prefix `0x02`.
+
+2. **Merge: move validator `101` into the now-`0x02` target `100`.**
+
+   ```bash
+   ./scripts/eth2qs.sh credentials consolidate-submit \
+     --el-rpc http://127.0.0.1:19001 \
+     --source-pubkey 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 \
+     --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 \
+     --yes
+   ```
+
+   Calldata is `0x<source 101><target 100>`; the mock chain records
+   `consolidation 0xabc2… -> 0xabc1…`. The final `credentials audit` shows
+   `100` as `0x02 active_ongoing`, `101` as `0x01 active_exiting` (source
+   exits automatically), and `102` untouched as `0x01 active_ongoing`.
+   Attempting the merge before the self-upgrade would be rejected locally
+   because target `100` was still `0x01`.
 
 ---
 
