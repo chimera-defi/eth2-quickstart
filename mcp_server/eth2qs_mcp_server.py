@@ -232,7 +232,7 @@ def eth2qs_validators(
 @mcp.tool(name="eth2qs_validator_op_preview")
 def eth2qs_validator_op_preview(operation: str) -> dict:
     """Read-only: return the exact node CLI command for a funds-affecting validator
-    operation (exit, withdrawal-change, consolidate, eip7002-exit, create-0x02,
+    operation (exit, withdrawal-change, consolidate, create-0x02,
     deploy). These are NOT executed via MCP (irreversible, need secrets); run the
     returned command on the node CLI where it prompts for confirmation."""
     return validator_op_preview(operation=operation)
