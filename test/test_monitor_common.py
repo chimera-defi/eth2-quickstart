@@ -24,8 +24,10 @@ class ServiceStatusTest(unittest.TestCase):
         calls = []
 
         def fake_run(command, *, cwd=None):
-            calls.append(command)
             key = command[1]
+            if key == "show":
+                return completed("", returncode=1)  # force the per-unit fallback path
+            calls.append(command)
             return responses[key]
 
         with patch.object(monitor_common, "run", side_effect=fake_run):

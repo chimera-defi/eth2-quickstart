@@ -167,7 +167,7 @@ class StatsJsonClassificationTest(unittest.TestCase):
 
     def test_build_payload_aggregates_service_states_and_issues(self):
         with (
-            patch.object(stats_json, "service_status", side_effect=lambda name: {"eth1": "running", "cl": "failed", "validator": "stopped"}[name]),
+            patch.object(stats_json, "service_statuses", side_effect=lambda names: {n: {"eth1": "running", "cl": "failed", "validator": "stopped"}[n] for n in names}),
             patch.object(stats_json, "recent_errors", side_effect=lambda name: None if name == "eth1" else {"service": name, "count": 3, "sample": "error"}),
             patch.object(stats_json, "get_versions", return_value={"geth": "1.0"}),
             patch.object(stats_json, "parse_json_command", side_effect=[{"summary": {"status": "warn"}}, {"state": "installed", "next_action": ""}]),
