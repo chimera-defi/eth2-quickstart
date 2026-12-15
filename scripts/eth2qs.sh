@@ -45,7 +45,7 @@ Validator:
   validator-create-0x01            Create standard validators with 0x01 credentials
   validator-create-0x02            Create modern compounding validators with 0x02 credentials
   validator-deploy [opts]          Generate validator keys + deposit_data.json (0x01 or 0x02), import, print deposit cmd
-  validator-manage [--exit|--consolidate|--eip7002-exit|--withdraw-change]   Manage validators: exits, EIP-7251/7002, credential changes
+  validator-manage [--exit|--consolidate]   Manage validators: voluntary exits and EIP-7251 consolidation
   validator-withdrawal-changes      Generate or submit BLS-to-execution changes for 0x00 validators
 
 Credential migration (Swiss-army-knife flow for 0x00→0x01→0x02):
