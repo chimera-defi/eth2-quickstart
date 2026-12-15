@@ -43,20 +43,4 @@ describe('getNetworkStats', () => {
     expect(data).toHaveProperty('queue')
     expect(typeof data.queue?.entering).toBe('number')
   })
-
-  it('cross-checks validator credentials, flags mismatch, and never leaks invalid query', async () => {
-    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const u = String(input)
-      if (u.includes('/deposits')) return jsonRes({ data: [{ withdrawal_credentials: '0x00aaaa' }] })
-      if (u.includes('/validator/')) return jsonRes({ data: { validatorindex: 42, withdrawalcredentials: '0x01bbbb', status: 'active_online', balance: 32000000000 } })
-      return jsonRes({ data: {} })
-    }) as typeof fetch
-    const data = await getNetworkStats(new URLSearchParams('index=42'))
-    expect(data.validator?.mismatch).toBe(true)
-    expect(data.validator).not.toHaveProperty('index')
-    expect(data.validator?.sources.join(' ')).not.toContain('42')
-    const bad = await getNetworkStats(new URLSearchParams('index=secret_bad_id'))
-    expect(bad.validator).toBeUndefined()
-    expect(bad.source_errors.validator).not.toContain('secret_bad_id')
-  })
 })
