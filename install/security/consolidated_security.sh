@@ -267,10 +267,13 @@ EOF
     fi
 
     if command -v snort >/dev/null 2>&1; then
-        if snort -T -q -c /etc/snort/snort.conf >/tmp/snort-selftest.log 2>&1; then
+        local snort_log
+        snort_log="$(mktemp)"
+        if snort -T -q -c /etc/snort/snort.conf >"$snort_log" 2>&1; then
+            rm -f "$snort_log"
             log_info "✓ Snort configuration self-test passed"
         else
-            log_warn "Snort self-test reported issues; see /tmp/snort-selftest.log"
+            log_warn "Snort self-test reported issues; see $snort_log"
         fi
     else
         log_error "Snort command not found after installation"

@@ -114,7 +114,7 @@ sudo parted "${MONAD_TRIEDB_DRIVE}" mkpart triedb 0% 100%
 PARTUUID=$(sudo lsblk -o PARTUUID "${MONAD_TRIEDB_DRIVE}" | tail -n 1)
 log_info "TrieDB partition UUID: ${PARTUUID}"
 
-echo "ENV{ID_PART_ENTRY_UUID}==\"${PARTUUID}\", MODE=\"0666\", SYMLINK+=\"triedb\"" \
+echo "ENV{ID_PART_ENTRY_UUID}==\"${PARTUUID}\", MODE=\"0660\", OWNER=\"monad\", GROUP=\"monad\", SYMLINK+=\"triedb\"" \
     | sudo tee /etc/udev/rules.d/99-triedb.rules > /dev/null
 
 sudo udevadm trigger
@@ -139,6 +139,7 @@ sudo curl -fsSL -o /home/monad/.env \
 sudo curl -fsSL -o /home/monad/monad-bft/config/node.toml \
     "${MF_BUCKET}/config/testnet/latest/full-node-node.toml"
 sudo chown monad:monad /home/monad/.env /home/monad/monad-bft/config/node.toml
+sudo chmod 600 /home/monad/.env
 log_info "Config files downloaded to /home/monad/"
 
 # Step 8: Generate keystore password
@@ -147,8 +148,9 @@ log_info "Generating keystore password..."
 sudo sed -i "s|^KEYSTORE_PASSWORD=.*$|KEYSTORE_PASSWORD='$(openssl rand -base64 32)'|" \
     /home/monad/.env
 sudo mkdir -p /opt/monad/backup/
+sudo chmod 700 /opt/monad/backup/
 KEYSTORE_PASS=$(sudo grep KEYSTORE_PASSWORD /home/monad/.env | cut -d= -f2)
-echo "Keystore password: ${KEYSTORE_PASS}" | sudo tee /opt/monad/backup/keystore-password-backup
+printf 'Keystore password: %s\n' "${KEYSTORE_PASS}" | sudo sh -c 'umask 077; cat > /opt/monad/backup/keystore-password-backup && chmod 600 /opt/monad/backup/keystore-password-backup'
 sudo chmod 600 /opt/monad/backup/keystore-password-backup
 log_info "Keystore password generated and backed up to /opt/monad/backup/keystore-password-backup"
 
