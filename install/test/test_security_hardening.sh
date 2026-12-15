@@ -1,0 +1,369 @@
+#!/bin/bash
+# Security regression tests for file extraction, secrets handling, and safe temp files.
+
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# shellcheck source=../../lib/common_functions.sh
+source "$PROJECT_ROOT/lib/common_functions.sh"
+
+test_count=0
+pass_count=0
+fail_count=0
+
+run_test() {
+    local test_name="$1"
+    local test_func="$2"
+    test_count=$((test_count + 1))
+    echo ""
+    echo "=== Test $test_count: $test_name ==="
+    local _rc _e_was=0
+    [[ $- == *e* ]] && _e_was=1
+    set +e
+    ( set -euo pipefail; "$test_func" )
+    _rc=$?
+    [[ $_e_was -eq 1 ]] && set -e
+    if [[ $_rc -eq 0 ]]; then
+        echo "PASS: $test_name"
+        pass_count=$((pass_count + 1))
+    else
+        echo "FAIL: $test_name"
+        fail_count=$((fail_count + 1))
+    fi
+}
+
+test_extract_archive_rejects_tar_path_traversal() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp" <<'PY'
+import io, sys, tarfile
+root = sys.argv[1]
+with tarfile.open(root + "/evil.tar.gz", "w:gz") as tf:
+    data = b"escaped\n"
+    info = tarfile.TarInfo("../escaped_tar")
+    info.size = len(data)
+    tf.addfile(info, io.BytesIO(data))
+PY
+    if extract_archive "$tmp/evil.tar.gz" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted a tar with ../ member"
+        return 1
+    fi
+    if [[ -e "$tmp/escaped_tar" ]]; then
+        echo "tar path traversal wrote outside destination"
+        return 1
+    fi
+}
+
+test_extract_archive_rejects_zip_path_traversal() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp" <<'PY'
+import sys, zipfile
+root = sys.argv[1]
+with zipfile.ZipFile(root + "/evil.zip", "w") as zf:
+    zf.writestr("../escaped_zip", "escaped\n")
+PY
+    if extract_archive "$tmp/evil.zip" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted a zip with ../ member"
+        return 1
+    fi
+    if [[ -e "$tmp/escaped_zip" ]]; then
+        echo "zip path traversal wrote outside destination"
+        return 1
+    fi
+}
+
+test_extract_archive_still_extracts_safe_archives() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest" "$tmp/src/pkg"
+    printf 'ok\n' > "$tmp/src/pkg/file.txt"
+    python3 - "$tmp" <<'PY'
+import sys, zipfile
+root = sys.argv[1]
+with zipfile.ZipFile(root + "/safe.zip", "w") as zf:
+    zf.write(root + "/src/pkg/file.txt", "pkg/file.txt")
+PY
+    extract_archive "$tmp/safe.zip" "$tmp/dest" >/dev/null 2>&1
+    [[ -f "$tmp/dest/pkg/file.txt" ]]
+}
+
+test_ensure_jwt_secret_hardens_existing_permissions() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    mkdir -p "$jwt_dir"
+    chmod 755 "$jwt_dir"
+    printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n' > "$jwt_file"
+    chmod 644 "$jwt_file"
+    ensure_jwt_secret "$jwt_file" >/dev/null
+    [[ "$(stat -c %a "$jwt_dir")" == "700" ]]
+    [[ "$(stat -c %a "$jwt_file")" == "600" ]]
+    grep -q '^0123456789abcdef' "$jwt_file"
+}
+
+test_ensure_jwt_secret_creates_private_secret() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/newsecrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    ensure_jwt_secret "$jwt_file" >/dev/null
+    [[ -f "$jwt_file" ]]
+    [[ "$(stat -c %a "$jwt_dir")" == "700" ]]
+    [[ "$(stat -c %a "$jwt_file")" == "600" ]]
+    [[ "$(wc -c < "$jwt_file")" -eq 65 ]]
+}
+
+test_ensure_jwt_secret_rejects_symlink() {
+    local tmp jwt_dir jwt_file target
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    target="$tmp/outside.txt"
+    mkdir -p "$jwt_dir"
+    printf 'do-not-touch\n' > "$target"
+    ln -s "$target" "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted a symlink"
+        return 1
+    fi
+    [[ "$(cat "$target")" == "do-not-touch" ]]
+}
+
+test_github_latest_release_keeps_token_out_of_argv() {
+    local tmp args_log config_log count_file config_path output token="ghp_supersecrettoken123"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/bin"
+    args_log="$tmp/curl.args"
+    config_log="$tmp/curl.config"
+    count_file="$tmp/curl.count"
+    cat > "$tmp/bin/curl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$MOCK_CURL_ARGS_LOG"
+prev=""
+for arg in "$@"; do
+    if [[ "$prev" == "--config" ]]; then
+        printf 'CONFIG_PATH=%s\n' "$arg" >> "$MOCK_CURL_CONFIG_LOG"
+        if [[ ! -f "$arg" ]]; then
+            echo "missing config file $arg" >> "$MOCK_CURL_CONFIG_LOG"
+            exit 26
+        fi
+        printf 'CONFIG_CONTENT=%s\n' "$(cat "$arg")" >> "$MOCK_CURL_CONFIG_LOG"
+    fi
+    prev="$arg"
+done
+n=$(cat "$MOCK_CURL_COUNT" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" > "$MOCK_CURL_COUNT"
+if [[ "$n" -eq 1 ]]; then
+    exit 22
+fi
+printf '{"tag_name":"v9.8.7"}\n'
+SH
+    printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/sleep"
+    chmod +x "$tmp/bin/curl" "$tmp/bin/sleep"
+    output="$(MOCK_CURL_ARGS_LOG="$args_log" MOCK_CURL_CONFIG_LOG="$config_log" MOCK_CURL_COUNT="$count_file" PATH="$tmp/bin:$PATH" GITHUB_TOKEN="$token" github_latest_release_json "owner/repo")"
+    printf '%s' "$output" | grep -q '"tag_name":"v9.8.7"' || return 1
+    if grep -Fq "$token" "$args_log"; then
+        echo "auth token leaked into curl argv: $(cat "$args_log")"
+        return 1
+    fi
+    grep -Fq -- "--config" "$args_log" || return 1
+    if [[ "$(grep -Fc "Authorization: Bearer $token" "$config_log" 2>/dev/null || true)" -lt 2 ]]; then
+        echo "auth header missing on a curl attempt:"
+        cat "$config_log"
+        return 1
+    fi
+    config_path="$(sed -n 's/^CONFIG_PATH=//p' "$config_log" | head -1)"
+    if [[ -n "$config_path" && -e "$config_path" ]]; then
+        echo "temporary curl config was not removed: $config_path"
+        return 1
+    fi
+    return 0
+}
+
+test_tcp_port_probe_does_not_eval_host() {
+    local tmp marker
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    marker="$tmp/pwned"
+    if _check_tcp_port_listening "127.0.0.1; touch $marker; #" 1 >/dev/null 2>&1; then
+        echo "malicious host unexpectedly reported as listening"
+        return 1
+    fi
+    if [[ -e "$marker" ]]; then
+        echo "host string executed shell command"
+        return 1
+    fi
+    if _check_tcp_port_listening "127.0.0.1" "not-a-port" >/dev/null 2>&1; then
+        echo "invalid port unexpectedly accepted"
+        return 1
+    fi
+}
+
+test_privileged_scripts_avoid_predictable_tmp_paths() {
+    local ok=0 file pattern
+    local -a checks=(
+        "install/security/nginx_harden.sh|/tmp/nginx-proxy.conf"
+        "install/security/nginx_harden.sh|/tmp/jail.local"
+        "install/security/nginx_harden.sh|/tmp/nginx-limit-req.conf"
+        "install/security/nginx_harden.sh|/tmp/nginx-rpc-spam.conf"
+        "install/security/caddy_harden.sh|/tmp/caddy_hardened_"
+        "install/security/caddy_harden.sh|/tmp/caddy-rpc-spam.conf"
+        "install/security/caddy_harden.sh|/tmp/caddy-rate-limit.conf"
+        "install/security/consolidated_security.sh|/tmp/snort-selftest.log"
+    )
+    for item in "${checks[@]}"; do
+        file="$PROJECT_ROOT/${item%%|*}"
+        pattern="${item#*|}"
+        if grep -Fq -- "$pattern" "$file"; then
+            echo "predictable temp path $pattern still present in $file"
+            ok=1
+        fi
+    done
+    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"; do
+        if ! grep -Fq -- "mktemp" "$file"; then
+            echo "$file does not use mktemp"
+            ok=1
+        fi
+    done
+    return "$ok"
+}
+
+test_monad_install_protects_secrets_and_device() {
+    local file="$PROJECT_ROOT/monad_install.sh"
+    local ok=0
+    if grep -Fq 'MODE=\"0666\"' "$file"; then
+        echo "monad_install.sh exposes /dev/triedb world-writable (MODE 0666)"
+        ok=1
+    fi
+    if ! grep -Fq 'OWNER=\"monad\"' "$file" || ! grep -Fq 'GROUP=\"monad\"' "$file"; then
+        echo "monad_install.sh udev rule does not restrict device to monad user/group"
+        ok=1
+    fi
+    if ! grep -Fq 'chmod 600 /home/monad/.env' "$file"; then
+        echo "monad_install.sh does not chmod .env (keystore password) to 600"
+        ok=1
+    fi
+    if grep -Fq "echo \"Keystore password: \${KEYSTORE_PASS}\" | sudo tee" "$file"; then
+        echo "monad_install.sh writes keystore password backup world-readable before chmod"
+        ok=1
+    fi
+    return "$ok"
+}
+
+test_configure_quotes_user_values_in_env_file() {
+    local tmp marker payload graffiti fake_bin
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    marker="$tmp/injected"
+    payload="0xab'; touch $marker; echo '"
+    graffiti="Bob's node"
+    mkdir -p "$tmp/root/install/utils" "$tmp/root/lib" "$tmp/root/config" "$tmp/bin"
+    cp "$PROJECT_ROOT/install/utils/configure.sh" "$tmp/root/install/utils/configure.sh"
+    cp "$PROJECT_ROOT/lib/common_functions.sh" "$tmp/root/lib/common_functions.sh"
+    fake_bin="$tmp/bin"
+    cat > "$fake_bin/whiptail" <<'SH'
+#!/bin/bash
+mode="" title="" text=""
+args=("$@")
+for ((i=0; i<${#args[@]}; i++)); do
+    case "${args[$i]}" in
+        --title) title="${args[$((i+1))]}" ;;
+        --msgbox|--yesno|--inputbox|--menu)
+            mode="${args[$i]}"
+            text="${args[$((i+1))]:-}"
+            ;;
+    esac
+done
+case "$mode" in
+    --msgbox) exit 0 ;;
+    --yesno)
+        if [[ "$text" == *"Phase 1"* ]]; then exit 1; fi
+        exit 0
+        ;;
+    --menu)
+        case "$title" in
+            "Network Selection") printf 'mainnet\n' >&2 ;;
+            "Hardware Profile") printf 'high\n' >&2 ;;
+            "MEV Configuration") printf 'mev-boost\n' >&2 ;;
+            *) printf 'mainnet\n' >&2 ;;
+        esac
+        exit 0
+        ;;
+    --inputbox)
+        case "$title" in
+            "Fee Recipient") printf '%s\n' "${MOCK_FEE:-0x0}" >&2 ;;
+            "Graffiti") printf '%s\n' "${MOCK_GRAFFITI:-test}" >&2 ;;
+        esac
+        exit 0
+        ;;
+esac
+exit 0
+SH
+    chmod +x "$fake_bin/whiptail"
+    if ! TERM=xterm PATH="$fake_bin:$PATH" MOCK_FEE="$payload" MOCK_GRAFFITI="$graffiti" \
+        script -qec "bash '$tmp/root/install/utils/configure.sh' --interactive" /dev/null >"$tmp/run.log" 2>&1; then
+        echo "configure.sh interactive run failed:"
+        cat "$tmp/run.log"
+        return 1
+    fi
+    if [[ ! -f "$tmp/root/config/user_config.env" ]]; then
+        echo "configure.sh did not write user_config.env"
+        cat "$tmp/run.log"
+        return 1
+    fi
+    (
+        # shellcheck source=/dev/null
+        source "$tmp/root/config/user_config.env"
+        [[ "$FEE_RECIPIENT" == "$payload" ]]
+        [[ "$GRAFITTI" == "$graffiti" ]]
+    ) || { echo "config values did not round-trip; generated:"; cat "$tmp/root/config/user_config.env"; return 1; }
+    if [[ -e "$marker" ]]; then
+        echo "sourcing user_config.env executed injected shell command"
+        return 1
+    fi
+}
+
+echo "=========================================="
+echo "Security Hardening Test Suite"
+echo "=========================================="
+
+run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
+run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
+run_test "extract_archive still extracts safe zip archives" test_extract_archive_still_extracts_safe_archives
+run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
+run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
+run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
+run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
+run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
+run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
+run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
+run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
+
+echo ""
+echo "=========================================="
+echo "Test Summary"
+echo "=========================================="
+echo "Total tests: $test_count"
+echo "Passed: $pass_count"
+echo "Failed: $fail_count"
+
+if [[ $fail_count -eq 0 ]]; then
+    echo ""
+    echo "All tests passed!"
+    exit 0
+fi
+exit 1
