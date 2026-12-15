@@ -21,12 +21,11 @@ from monitor_common import (  # noqa: E402
     SERVICES,
     duty_lines,
     get_versions,
-    journal_lines,
     now_iso,
     parse_json_command,
     recent_errors,
     repo_status,
-    service_status,
+    service_statuses,
 )
 
 
@@ -381,7 +380,7 @@ def build_payload(*, service_names: list[str] | None = None) -> dict[str, Any]:
         return json.loads(fixture)
 
     selected_services = service_names or SERVICES
-    service_states = {service: service_status(service) for service in selected_services}
+    service_states = service_statuses(selected_services)
     errors = [item for item in (recent_errors(service) for service in selected_services) if item]
     versions = get_versions()
     doctor = parse_json_command(["bash", str(ROOT_DIR / "install/utils/doctor.sh"), "--json"])

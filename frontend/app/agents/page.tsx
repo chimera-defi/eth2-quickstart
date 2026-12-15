@@ -212,7 +212,7 @@ export default function AgentsPage() {
                 <span className="font-medium text-foreground">Funds-affecting validator operations are preview-only via MCP.</span>{' '}
                 The read-only tool <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">eth2qs_validator_op_preview</code>{' '}
                 returns the exact node CLI command to run (exit, withdrawal-credential change,
-                consolidation, EIP-7002 exit) — execution and confirmation always happen on the
+                consolidation, validator creation, deploy) — execution and confirmation always happen on the
                 node CLI, never through MCP.
               </li>
               <li>

@@ -177,28 +177,6 @@ except Exception:
 }
 
 # ---------------------------------------------------------------------------
-# Withdrawal address extraction from credentials
-# ---------------------------------------------------------------------------
-
-# Given a hex credential string, return the execution address if prefix is 0x01 or 0x02.
-_cred_to_address() {
-    local cred="$1"
-    python3 -c "
-import sys
-cred = sys.argv[1].lower()
-if not cred.startswith('0x') or len(cred) < 4:
-    print('')
-    sys.exit()
-prefix = cred[2:4]
-if prefix in ('01', '02'):
-    # Last 20 bytes = last 40 hex chars
-    print('0x' + cred[-40:])
-else:
-    print('')
-" "$cred" 2>/dev/null || printf ''
-}
-
-# ---------------------------------------------------------------------------
 # Main audit command
 # ---------------------------------------------------------------------------
 

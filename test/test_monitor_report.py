@@ -51,6 +51,61 @@ class MonitorReportTest(unittest.TestCase):
         self.assertEqual(len(payload["top_issues"]), 2)
         self.assertEqual(len(payload["update_findings"]), 2)
 
+    def test_snapshot_filename_normalizes_utc_suffix(self):
+        self.assertEqual(
+            monitor_report.snapshot_filename("2026-12-15T14:11:00.123456+00:00"),
+            "2026-12-15T141100.123456Z.json",
+        )
+        self.assertEqual(
+            monitor_report.snapshot_filename("2026-12-15T14:11:00+00:00"),
+            "2026-12-15T141100Z.json",
+        )
+
+    def test_history_payload_computes_deltas_and_skips_bad_files(self):
+        def snapshot(generated_at, issues, failed, outdated):
+            return {
+                "generated_at": generated_at,
+                "export": {
+                    "summary": {
+                        "status": "warn",
+                        "issues_detected": issues,
+                        "services_failed": failed,
+                        "outdated_components": outdated,
+                    }
+                },
+            }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            snap_dir = Path(tmpdir) / "snapshots"
+            snap_dir.mkdir()
+            (snap_dir / "2026-12-15T100000Z.json").write_text(
+                json.dumps(snapshot("2026-12-15T10:00:00+00:00", issues=1, failed=0, outdated=1)),
+                encoding="utf-8",
+            )
+            (snap_dir / "2026-12-15T110000Z.json").write_text(
+                json.dumps(snapshot("2026-12-15T11:00:00+00:00", issues=3, failed=1, outdated=2)),
+                encoding="utf-8",
+            )
+            (snap_dir / "2026-12-15T120000Z.json").write_text(
+                json.dumps(snapshot("2026-12-15T12:00:00+00:00", issues=4, failed=0, outdated=3)),
+                encoding="utf-8",
+            )
+            (snap_dir / "2026-12-15T130000Z.json").write_text("{bad json", encoding="utf-8")
+            with patch.dict(os.environ, {monitor_report.MONITOR_DIR_ENV: tmpdir}, clear=False):
+                history = monitor_report.build_history_payload(limit=2)
+                no_history = monitor_report.build_history_payload(limit=0)
+
+        self.assertEqual(no_history["summary"]["entries"], 0)
+        self.assertEqual(history["summary"]["entries"], 2)
+        self.assertEqual(history["summary"]["monitor_dir"], str(Path(tmpdir).resolve()))
+        newest, older = history["entries"]
+        self.assertEqual(newest["generated_at"], "2026-12-15T12:00:00+00:00")
+        self.assertNotIn("delta", older)
+        self.assertEqual(
+            newest["delta"],
+            {"issues_detected": 1, "services_failed": -1, "outdated_components": 1},
+        )
+
     def test_snapshot_and_history_round_trip(self):
         fake_stats = json.dumps(
             {
@@ -77,9 +132,13 @@ class MonitorReportTest(unittest.TestCase):
         ):
             snapshot = monitor_report.write_snapshot()
             history = monitor_report.build_history_payload(limit=5)
-            snapshot_exists = Path(snapshot["path"]).exists()
+            snapshot_path = Path(snapshot["path"])
+            snapshot_exists = snapshot_path.exists()
+            snapshot_name = snapshot_path.name
 
         self.assertTrue(snapshot_exists)
+        self.assertTrue(snapshot_name.endswith("Z.json"))
+        self.assertNotIn("+0000", snapshot_name)
         self.assertEqual(history["summary"]["entries"], 1)
         self.assertEqual(history["entries"][0]["summary"]["status"], "pass")
 

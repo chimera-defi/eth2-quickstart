@@ -230,6 +230,49 @@ class McpToolsTest(unittest.TestCase):
         self.assertIn("--consensus=prysm", called)
         self.assertIn("--mev=mev-boost", called)
 
+    def test_validators_list_maps_filters_and_rejects_bad_type(self):
+        fake = {
+            "command": [],
+            "cwd": "/repo",
+            "exit_code": 0,
+            "stdout": "{}",
+            "stderr": "",
+            "ok": True,
+        }
+        with patch("mcp_server.eth2qs_mcp_tools._run", return_value=fake) as run_mock:
+            tools.validators_list(min_balance=32, max_balance=2048, withdrawal_type="0X02", status="active")
+        called = run_mock.call_args[0][0]
+        self.assertEqual(
+            called[1:],
+            [
+                "validators",
+                "--json",
+                "--min-balance",
+                "32.0",
+                "--max-balance",
+                "2048.0",
+                "--withdrawal-type",
+                "0x02",
+                "--status",
+                "active",
+            ],
+        )
+        with self.assertRaises(ValueError):
+            tools.validators_list(withdrawal_type="0x99")
+
+    def test_validator_op_preview_lists_safe_cli_commands(self):
+        for operation, expected in tools.VALIDATOR_OPS.items():
+            preview = tools.validator_op_preview(operation=operation)
+            self.assertTrue(preview["preview"])
+            self.assertFalse(preview["executed"])
+            self.assertEqual(preview["cli_command"], f"./scripts/eth2qs.sh {expected}")
+        with self.assertRaises(ValueError):
+            tools.validator_op_preview(operation="bogus")
+
+    def test_public_exports_cover_validator_tools(self):
+        self.assertIn("validators_list", tools.__all__)
+        self.assertIn("validator_op_preview", tools.__all__)
+
     def test_repo_root_env_override_is_honored(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)

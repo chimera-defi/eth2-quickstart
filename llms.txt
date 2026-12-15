@@ -26,7 +26,7 @@ Agent-usable validator operations (mainnet, post-Pectra). Full guide: [Validator
 
 - List + filter: `./scripts/eth2qs.sh validators --json [--min-balance N] [--max-balance N] [--withdrawal-type 0x00|0x01|0x02] [--status S]`. Read-only MCP tool: `eth2qs_validators(min_balance, max_balance, withdrawal_type, status)`.
 - Deploy + keygen (0x01 or 0x02 compounding): `./scripts/eth2qs.sh validator-deploy` (wraps ethstaker-deposit-cli; generates keys + deposit_data.json, prints the deposit command, no auto-submit). Provide the keystore password via the `ETHQS_KEYSTORE_PASSWORD` env var, not the CLI flag.
-- Modify (CLI only — irreversible, funds-affecting): `validator-exit`, `validator-withdrawal-changes` (0x00→0x01), `validator-manage --consolidate` (EIP-7251, incl. 0x01→0x02), `validator-manage --eip7002-exit` (EIP-7002).
+- Modify (CLI only — irreversible, funds-affecting): `validator-exit`, `validator-withdrawal-changes` (0x00→0x01), `validator-manage --consolidate` (EIP-7251, incl. 0x01→0x02).
 - Agent safety: funds-affecting operations are NOT executed via MCP. The read-only MCP tool `eth2qs_validator_op_preview(operation)` returns the exact node CLI command to run; execution + confirmation happen on the node CLI.
 
 ## Optional
