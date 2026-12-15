@@ -235,6 +235,82 @@ test_submit_aborts_without_manifest_address() {
 }
 
 # shellcheck disable=SC2317
+test_submit_rejects_record_missing_address_in_multi_record_file() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"},{"message":{"validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --submit \
+        --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Cannot read to_execution_address"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_submit_rejects_file_address_mismatching_manifest() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x2222222222222222222222222222222222222222",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --submit \
+        --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -qi "does not match manifest withdrawal address"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_generate_and_submit_0x00_changes() {
     local temp_root output deposit_log curl_log out_dir mnemonic_log
     temp_root="$(setup_fake_env)"
@@ -582,6 +658,8 @@ run_test "inventory shows withdrawal types" test_inventory_shows_withdrawal_type
 run_test "submit requires generation manifest" test_submit_requires_generation_manifest
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "submit aborts without manifest address" test_submit_aborts_without_manifest_address
+run_test "submit rejects record missing address in multi-record file" test_submit_rejects_record_missing_address_in_multi_record_file
+run_test "submit rejects file address mismatching manifest" test_submit_rejects_file_address_mismatching_manifest
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum
