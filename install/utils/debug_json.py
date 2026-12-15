@@ -20,6 +20,7 @@ from monitor_common import (  # noqa: E402
     journal_lines,
     listening_ports,
     now_iso,
+    parse_fixture_json,
     recent_errors,
     systemctl_show,
 )
@@ -28,6 +29,7 @@ import stats_json  # noqa: E402
 
 FIXTURE_ENV = "ETH2QS_DEBUG_FIXTURE"
 DEFAULT_LOG_LINES = 40
+MAX_LOG_LINES = 10000
 UNIT_PROPERTIES = (
     "LoadState",
     "UnitFileState",
@@ -45,7 +47,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--service", action="append", default=[])
     parser.add_argument("--lines", type=int, default=DEFAULT_LOG_LINES)
     parser.add_argument("-h", "--help", action="store_true")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.lines < 1 or args.lines > MAX_LOG_LINES:
+        print(f"--lines must be between 1 and {MAX_LOG_LINES}", file=sys.stderr)
+        raise SystemExit(2)
+    return args
 
 
 def _validate_services(requested: list[str]) -> list[str]:
@@ -102,7 +108,7 @@ def service_debug(service: str, *, service_state: str, log_lines: int) -> dict[s
 def build_payload(*, requested_services: list[str] | None = None, log_lines: int = DEFAULT_LOG_LINES) -> dict[str, Any]:
     fixture = os.environ.get(FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, FIXTURE_ENV)
 
     requested = requested_services or []
     validated_requested = _validate_services(requested)

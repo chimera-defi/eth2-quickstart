@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,18 @@ READ_ONLY_COMMAND = "./scripts/eth2qs.sh doctor --json"
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def parse_fixture_json(raw: str, env_name: str) -> dict[str, Any]:
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        print(f"{env_name} must contain valid JSON: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    if not isinstance(payload, dict):
+        print(f"{env_name} must contain a JSON object", file=sys.stderr)
+        raise SystemExit(2)
+    return payload
 
 
 def run(command: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:

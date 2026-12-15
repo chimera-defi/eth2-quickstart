@@ -25,6 +25,7 @@ from monitor_common import (  # noqa: E402
     current_prysm_version,
     extract_version,
     now_iso,
+    parse_fixture_json,
     repo_status,
 )
 
@@ -113,7 +114,7 @@ def component_checks() -> list[dict[str, Any]]:
 def build_payload() -> dict[str, Any]:
     fixture = os.environ.get(FIXTURE_ENV)
     if fixture:
-        return json.loads(fixture)
+        return parse_fixture_json(fixture, FIXTURE_ENV)
 
     repo = repo_status()
     checks = component_checks()

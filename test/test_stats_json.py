@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
 import json
 import os
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from contextlib import redirect_stderr
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -194,6 +196,29 @@ class StatsJsonClassificationTest(unittest.TestCase):
         self.assertEqual(stats_json.overall_status([{"severity": "warn"}]), "warn")
         self.assertEqual(stats_json.overall_status([{"severity": "fail"}]), "fail")
 
+
+    def test_classify_issues_tolerates_malformed_error_items(self):
+        issues, _ = stats_json.classify_issues(
+            {},
+            [
+                {},
+                {"service": "cl", "count": "not-a-number", "sample": None},
+                {"service": "cl", "count": None, "sample": "dial peers"},
+            ],
+            None,
+            None,
+            None,
+        )
+        kinds = {issue["kind"] for issue in issues}
+        self.assertIn("peer_connectivity_degraded", kinds)
+
+    def test_malformed_fixture_exits_with_code_two(self):
+        for raw in ("{bad", "[]"):
+            with patch.dict(os.environ, {stats_json.FIXTURE_ENV: raw}, clear=False):
+                with redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as ctx:
+                        stats_json.build_payload()
+            self.assertEqual(ctx.exception.code, 2)
 
 if __name__ == "__main__":
     unittest.main()

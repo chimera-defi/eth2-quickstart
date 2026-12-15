@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
 import json
 import os
 import unittest
 from pathlib import Path
+from contextlib import redirect_stderr
 from unittest.mock import patch
 
 
@@ -158,6 +160,14 @@ class UpdateCheckTest(unittest.TestCase):
         fixtures = json.dumps({"ethereum/go-ethereum": ["v1.13.2"]})
         with patch.dict(os.environ, {update_check.RELEASE_FIXTURES_ENV: fixtures}, clear=False):
             self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+
+    def test_malformed_fixture_exits_with_code_two(self):
+        for raw in ("{bad", "[]"):
+            with patch.dict(os.environ, {update_check.FIXTURE_ENV: raw}, clear=False):
+                with redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as ctx:
+                        update_check.build_payload()
+            self.assertEqual(ctx.exception.code, 2)
 
 if __name__ == "__main__":
     unittest.main()
