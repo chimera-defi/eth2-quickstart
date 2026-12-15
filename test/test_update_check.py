@@ -105,5 +105,59 @@ class UpdateCheckTest(unittest.TestCase):
         self.assertEqual(payload["checks"][0]["component"], "repo")
 
 
+    def test_latest_release_tag_handles_non_object_and_invalid_utf8_responses(self):
+        class Response:
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return self.body
+
+        with patch.object(update_check, "urlopen", return_value=Response(b"[]")) as mocked:
+            self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+        self.assertEqual(mocked.call_count, 1)
+
+        with patch.object(update_check, "time") as time_mock, patch.object(
+            update_check, "urlopen", return_value=Response(b"\xff\xfe")
+        ) as mocked:
+            self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+        self.assertEqual(mocked.call_count, 2)
+        time_mock.sleep.assert_called_once_with(0.25)
+
+    def test_latest_release_tag_retries_transient_network_error(self):
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b'{"tag_name": "v1.13.2"}'
+
+        with patch.object(update_check, "time") as time_mock, patch.object(
+            update_check, "urlopen", side_effect=[TimeoutError("slow"), Response()]
+        ) as mocked:
+            self.assertEqual(update_check.latest_release_tag("ethereum/go-ethereum"), "v1.13.2")
+        self.assertEqual(mocked.call_count, 2)
+        time_mock.sleep.assert_called_once_with(0.25)
+
+        with patch.object(update_check, "time") as time_mock, patch.object(
+            update_check, "urlopen", side_effect=[TimeoutError("slow"), TimeoutError("still slow")]
+        ):
+            self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+        time_mock.sleep.assert_called_once_with(0.25)
+
+    def test_latest_release_tag_fixture_object_with_non_string_tag_returns_none(self):
+        fixtures = json.dumps({"ethereum/go-ethereum": ["v1.13.2"]})
+        with patch.dict(os.environ, {update_check.RELEASE_FIXTURES_ENV: fixtures}, clear=False):
+            self.assertIsNone(update_check.latest_release_tag("ethereum/go-ethereum"))
+
 if __name__ == "__main__":
     unittest.main()
