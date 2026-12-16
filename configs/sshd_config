@@ -8,7 +8,9 @@
 # possible, but leave them commented.  Uncommented options override the
 # default value.
 
-Include /etc/ssh/sshd_config.d/*.conf
+# Drop-in hardening note: /etc/ssh/sshd_config.d/*.conf is intentionally NOT
+# included. sshd uses first-match semantics and Match blocks in drop-ins can
+# re-enable password/root authentication despite the hardened values below.
 
 # =============================================================================
 # NETWORK CONFIGURATION

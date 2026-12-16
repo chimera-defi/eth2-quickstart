@@ -9,7 +9,7 @@
       "balance": "32000000000",
       "status": "active_ongoing",
       "validator": {
-        "pubkey": "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999",
+        "pubkey": "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111",
         "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "effective_balance": "32000000000"
       }
@@ -19,7 +19,7 @@
       "balance": "33000000000",
       "status": "active_ongoing",
       "validator": {
-        "pubkey": "0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa",
+        "pubkey": "0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222",
         "withdrawal_credentials": "0x01bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "effective_balance": "32000000000"
       }
@@ -29,7 +29,7 @@
       "balance": "34000000000",
       "status": "active_ongoing",
       "validator": {
-        "pubkey": "0xccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbb",
+        "pubkey": "0xccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000111122223333",
         "withdrawal_credentials": "0x02cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "effective_balance": "32000000000"
       }

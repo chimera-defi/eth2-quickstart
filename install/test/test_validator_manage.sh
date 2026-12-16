@@ -62,10 +62,10 @@ test_resolve_selection_to_pubkeys() {
     temp_root="$(setup_fake_env)"
 
     output="$(bash -c 'source "$1"; resolve_selection_to_pubkeys "$2" "101 102"' _ "$PROJECT_ROOT/install/utils/validator_manage.sh" "$temp_root/validators.json")"
-    [[ "$output" == "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999,0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa" ]]
+    [[ "$output" == "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111,0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222" ]]
 
     output="$(bash -c 'source "$1"; resolve_selection_to_pubkeys "$2" all' _ "$PROJECT_ROOT/install/utils/validator_manage.sh" "$temp_root/validators.json")"
-    [[ "$output" == "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999,0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa,0xccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbb" ]]
+    [[ "$output" == "0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111,0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222,0xccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000111122223333" ]]
 
     rm -rf "$temp_root"
 }
@@ -76,6 +76,19 @@ test_resolve_consolidation_contract_guard() {
     [[ "$output" == *"No consolidation contract is configured for chain 'holesky'"* ]]
 }
 
+test_consolidation_rejects_32_byte_pubkeys() {
+    local temp_root source_pubkey target_pubkey output
+    temp_root="$(setup_fake_env)"
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+
+    output="$(bash -c 'source "$1"; validate_consolidation_selection "$2" "$3" "$4"' _ "$PROJECT_ROOT/install/utils/validator_manage.sh" "$temp_root/validators.json" "$source_pubkey" "$target_pubkey" 2>&1)" && return 1
+    [[ "$output" == *"Invalid source pubkey format"* ]]
+    [[ "$output" == *"Invalid target pubkey format"* ]]
+
+    rm -rf "$temp_root"
+}
+
 # shellcheck disable=SC2317
 test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys() {
     local temp_root temp_bin cast_log fixture source_pubkey target_pubkey priv_key runner output
@@ -84,8 +97,8 @@ test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys() {
     mkdir -p "$temp_bin"
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
-    source_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
-    target_pubkey="0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    source_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222"
+    target_pubkey="0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     runner="$temp_root/run.sh"
 
@@ -134,8 +147,8 @@ test_cmd_consolidate_uses_temp_keystore() {
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
     ok_fixture="$temp_root/validators_ok.json"
     write_all_0x01_fixture "$fixture" "$ok_fixture"
-    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
-    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     runner="$temp_root/run.sh"
 
@@ -232,8 +245,8 @@ test_cmd_consolidate_rejects_non_0x01_credentials() {
     cast_log="$temp_root/cast.log"
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
     # Index 101 carries 0x00 credentials; index 102 carries 0x01.
-    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
-    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222"
     runner="$temp_root/run.sh"
 
     cat > "$temp_bin/cast" <<'EOF'
@@ -352,8 +365,8 @@ test_cmd_consolidate_dry_run_skips_signing_and_send() {
     fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
     ok_fixture="$temp_root/validators_ok.json"
     write_all_0x01_fixture "$fixture" "$ok_fixture"
-    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
-    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaa"
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222"
     priv_key="0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     runner="$temp_root/run.sh"
 
@@ -403,6 +416,7 @@ echo "=========================================="
 
 run_test "resolve selection to pubkeys" test_resolve_selection_to_pubkeys
 run_test "guard consolidation contract by chain" test_resolve_consolidation_contract_guard
+run_test "reject 32-byte consolidation pubkeys" test_consolidation_rejects_32_byte_pubkeys
 run_test "reject invalid consolidation pubkeys" test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys
 run_test "reject consolidation without 0x01 credentials" test_cmd_consolidate_rejects_non_0x01_credentials
 run_test "detect Prysm Beacon API port" test_detect_beacon_url_uses_prysm_http_port

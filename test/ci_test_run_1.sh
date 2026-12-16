@@ -152,6 +152,16 @@ fi
 pw_auth=$(grep "^PasswordAuthentication" "$PROJECT_ROOT/configs/sshd_config" | awk '{print $2}')
 log_info "  PasswordAuthentication is '$pw_auth'"
 
+# Verify drop-in configs cannot silently override the hardened template.
+# sshd uses first-match semantics, and Match blocks can override even later globals,
+# so the hardened template must not Include /etc/ssh/sshd_config.d at all.
+if grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$PROJECT_ROOT/configs/sshd_config"; then
+    log_error "  CRITICAL: sshd_config includes sshd_config.d; drop-ins can re-enable password/root auth"
+    exit 1
+else
+    log_info "  sshd_config.d drop-ins are not included (hardened auth cannot be overridden)"
+fi
+
 # Test 10: Verify configure_ssh uses template not inline config
 log_info "Test 10: Verify configure_ssh uses template file..."
 if declare -f configure_ssh | grep -q "configs/sshd_config"; then
