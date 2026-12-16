@@ -639,6 +639,35 @@ JSONEOF
 }
 
 # shellcheck disable=SC2317
+test_checksum_falls_back_when_cast_fails() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+
+    cat > "$temp_root/bin/cast" <<'EOF'
+#!/bin/bash
+exit 2
+EOF
+    chmod +x "$temp_root/bin/cast"
+
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --dry-run \
+        --generate \
+        --yes \
+        --withdrawal-address 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052)"
+
+    printf '%s\n' "$output" | grep -qF "EIP-55 verified): 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+    printf '%s\n' "$output" | grep -q "Would affect 1 validator(s): 101"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
     command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
@@ -665,6 +694,7 @@ run_test "change-submit verifies every message address" test_change_submit_verif
 run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
 run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_stdin
 run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
+run_test "checksum falls back when cast fails" test_checksum_falls_back_when_cast_fails
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 echo ""
