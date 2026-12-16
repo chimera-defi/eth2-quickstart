@@ -162,7 +162,9 @@ check_download_url_teku() {
     latest_version="$(get_latest_release "ConsenSys/teku")" || return 1
     [[ -n "$latest_version" ]] || return 1
     url="https://artifacts.consensys.net/public/teku/raw/names/teku.tar.gz/versions/${latest_version}/teku-${latest_version}.tar.gz"
-    check_http_code_200 "$url"
+    check_http_code_200 "$url" && return 0
+    # The mirror can lag a new release; the GitHub asset is the installer's fallback.
+    check_http_code_200 "https://github.com/ConsenSys/teku/releases/download/${latest_version}/teku-${latest_version}.tar.gz"
 }
 
 check_download_url_grandine() {
