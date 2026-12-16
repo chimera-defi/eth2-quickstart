@@ -211,7 +211,7 @@ Web units (optional):
    - This means initial beacon sync starts from a trusted checkpoint URL instead of syncing from genesis.
 
 2. **Set up validator** using Prysm documentation:
-   - Create a `pass.txt` file in `~/prysm` with your wallet password
+   - Create `~/secrets/pass.txt` with your wallet password (the generated Prysm validator config sets `wallet-password-file: $HOME/secrets/pass.txt`)
    - Follow: https://docs.prylabs.network/docs/install/install-with-script#step-5-run-a-validator-using-prysm
 
 3. **Geth sync timing**: Benchmark is 1-3 days running in the background
@@ -396,7 +396,7 @@ sudo ./install_caddy_ssl.sh
 - **Rate Limiting**: Batteries-included (installer bootstraps Caddy with `rate_limit` module by default)
 - **Fail2ban Jails**: Default spam/429 ban rules for Caddy access logs
 - **Easy Configuration**: Simple Caddyfile syntax
-- **Security Hardening**: `./install/security/caddy_harden.sh` for enhanced security
+- **Security Hardening**: `sudo ./install/security/caddy_harden.sh` for enhanced security
 - **Shared Edge Policy**: Nginx + Caddy route/hardening policy is generated from `install/web/proxy_config_renderer.sh`
 
 ### Shared Edge Tuning (Nginx + Caddy)
