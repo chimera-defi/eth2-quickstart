@@ -110,8 +110,14 @@ _is_networked() {
 _eip55_checksum() {
     local addr="$1"
     if command -v cast &>/dev/null; then
-        cast to-checksum-address "$addr" 2>/dev/null
-        return
+        local cast_checksum=""
+        # Newer Foundry releases spell this subcommand "to-check-sum-address"
+        # and do not accept the older "to-checksum-address" spelling. Treat a
+        # cast failure as a miss and fall back to the embedded implementation.
+        if cast_checksum=$(cast to-checksum "$addr" 2>/dev/null) && [[ -n "$cast_checksum" ]]; then
+            printf '%s\n' "$cast_checksum"
+            return 0
+        fi
     fi
     # Embedded pure-Python Keccak-256 for EIP-55 (pre-NIST Keccak, not SHA3)
     python3 - "$addr" <<'PYEOF'
