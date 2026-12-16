@@ -110,8 +110,12 @@ _is_networked() {
 _eip55_checksum() {
     local addr="$1"
     if command -v cast &>/dev/null; then
-        cast to-checksum-address "$addr" 2>/dev/null
-        return
+        local cast_checksum=""
+        cast_checksum=$(cast --to-checksum-address "$addr" 2>/dev/null) || cast_checksum=""
+        if [[ "$cast_checksum" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+            printf '%s\n' "$cast_checksum"
+            return 0
+        fi
     fi
     # Embedded pure-Python Keccak-256 for EIP-55 (pre-NIST Keccak, not SHA3)
     python3 - "$addr" <<'PYEOF'
