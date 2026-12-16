@@ -51,8 +51,11 @@ fi
 DOWNLOAD_URL="https://artifacts.consensys.net/public/teku/raw/names/teku.tar.gz/versions/${LATEST_VERSION}/teku-${LATEST_VERSION}.tar.gz"
 ARCHIVE_FILE="teku-${LATEST_VERSION}.tar.gz"
 
+# The Consensys mirror can lag a new release (404 for the newest tag); the GitHub asset is the fallback.
+GITHUB_DOWNLOAD_URL="https://github.com/Consensys/teku/releases/download/${LATEST_VERSION}/teku-${LATEST_VERSION}.tar.gz"
+
 log_info "Downloading Teku ${LATEST_VERSION}..."
-if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE" || download_file "$GITHUB_DOWNLOAD_URL" "$ARCHIVE_FILE"; then
     extract_archive "$ARCHIVE_FILE" "$TEKU_DIR" 1
     rm -f "$ARCHIVE_FILE"
 else
