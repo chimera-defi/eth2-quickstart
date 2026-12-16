@@ -107,7 +107,7 @@ Q="$W/repo/scripts/eth2qs.sh"
 
 step() { printf '\n## %s\n' "$1"; }
 FAILS=0
-run() { printf '$ %s\n' "$*" | sed "s#$W/repo/#./#;s#$ROOT/#./#;s#$W#<tmp>#g"; "$@" 2>&1 | sed -E "s#$W#<tmp>#g;s#/tmp/tmp\.[A-Za-z0-9]+#<tmp>#g;s#$ROOT#.#g;s/\x1b\[[0-9;]*m//g"; [[ ${PIPESTATUS[0]} -eq 0 ]] || { FAILS=$((FAILS+1)); echo "FAILED: ${*:1:4}" >&2; }; }
+run() { printf '$ %s\n' "$*" | sed "s#$W/repo/#./#;s#$ROOT/#./#;s#$W#<tmp>#g"; "$@" 2>&1 | sed -E "s#$W#<tmp>#g;s#/tmp/tmp\.[A-Za-z0-9]+#<tmp>#g;s#$ROOT#.#g;s/bls_to_execution_change-[0-9]+\.json/bls_to_execution_change-<timestamp>.json/g;s/\x1b\[[0-9;]*m//g"; [[ ${PIPESTATUS[0]} -eq 0 ]] || { FAILS=$((FAILS+1)); echo "FAILED: ${*:1:4}" >&2; }; }
 
 {
 echo "# eth2qs Devnet Rehearsal Transcript (full)"
