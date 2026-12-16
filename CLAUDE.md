@@ -86,7 +86,7 @@ eth2-quickstart/
 ├── install.sh                     # Bootstrap one-liner (curl | bash entry point)
 │
 ├── lib/
-│   ├── common_functions.sh        # 70 shared functions (logging, services, security)
+│   ├── common_functions.sh        # 71 shared functions (logging, services, security)
 │   ├── install_planner.sh
 │   └── utils.sh
 │
@@ -180,6 +180,7 @@ eth2-quickstart/
     │   ├── ci.yml           # Docker integration tests (shell changes)
     │   ├── shellcheck.yml   # Shellcheck + shebang + dependency validation
     │   ├── frontend.yml     # Bun-based frontend CI
+    │   ├── pages.yml        # GitHub Pages static-export deploy
     │   ├── security.yml     # Security validation
     │   ├── attribution.yml  # PR attribution contract
     │   ├── campaign-constants.yml # Bake-off corpus consistency
@@ -215,7 +216,7 @@ Each client has base YAML/TOML/JSON templates in `configs/<client>/`. Install sc
 
 ## Common Functions Library (`lib/common_functions.sh`)
 
-All install scripts MUST source this file. It provides 70 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
+All install scripts MUST source this file. It provides 71 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
 
 | Category | Functions |
 |----------|-----------|
@@ -223,7 +224,7 @@ All install scripts MUST source this file. It provides 70 functions (count via `
 | **Install lifecycle** | `log_installation_start()`, `log_installation_complete()` |
 | **Directories** | `get_script_directories()`, `ensure_directory()`, `create_temp_config_dir()` |
 | **Config merging** | `merge_client_config()` (JSON, YAML, TOML) |
-| **Security** | `setup_secure_user()`, `configure_ssh()`, `setup_fail2ban()`, `secure_config_files()` |
+| **Security** | `setup_secure_user()`, `configure_ssh()`, `apply_network_security()`, `setup_security_monitoring()` |
 | **Services** | `create_systemd_service()`, `enable_and_start_systemd_service()` |
 | **File ops** | `download_file()`, `secure_download()`, `extract_archive()`, `ensure_jwt_secret()` |
 | **Checks** | `check_system_requirements()`, `check_system_compatibility()`, `require_root()` |
@@ -289,9 +290,9 @@ log_installation_complete "ComponentName" "service_name"
 | Commit-Boost | `install_commit_boost.sh` | 18550 (PBS, same port), 20000 (Signer) | Drop-in MEV-Boost replacement |
 | ETHGas | `install_ethgas.sh` | 18552 | Add-on, requires Commit-Boost |
 
-**Never install both MEV-Boost and Commit-Boost.** All MEV solutions install as native binaries — no Docker.
+**Never install both MEV-Boost and Commit-Boost.** MEV-Boost and Commit-Boost install as native binaries. ETHGas requires Commit-Boost and runs from its prebuilt Docker image by default (`ETHGAS_INSTALL_METHOD=source` builds it from source instead).
 
-MEV integration in consensus clients: each client config includes a commented-out builder endpoint pointing to `http://$MEV_HOST:$MEV_PORT`. Users must explicitly enable the builder flag after MEV is running.
+MEV integration in consensus clients: base configs carry builder settings where supported (Prysm comments out `http-mev-relay` pointing at `http://$MEV_HOST:$MEV_PORT`; Teku wires `builder-endpoint` to `http://$MEV_HOST:$MEV_PORT`; Nimbus sets `payload-builder-url` to `http://$MEV_HOST:$MEV_PORT` with `payload-builder = false`; Lodestar sets `builder.enabled: false` with no endpoint wired); the MEV installers run `patch_consensus_mev_builder()` to enable the deployed configs once the relay is running. Lighthouse and Grandine install without a builder flag wired.
 
 ---
 
@@ -468,18 +469,18 @@ This project handles **real ETH validator funds**. Never weaken the security mod
 
 ## MEV Implementation Rules
 
-- All MEV solutions install as **native binaries** (git clone → build, or download → extract)
-- **No Docker** for MEV solutions — the project doesn't use Docker for clients
+- MEV-Boost and Commit-Boost install as **native binaries** (download → extract, or git clone → build)
+- **ETHGas** requires Commit-Boost: `ETHGAS_INSTALL_METHOD=auto` (default) pulls its prebuilt Docker image and the systemd unit wraps `docker run`; `ETHGAS_INSTALL_METHOD=source` builds the binary natively instead
 - Port allocation: MEV-Boost=18550, Commit-Boost PBS=18550 (same, drop-in), Signer=20000, Metrics=10000+
 - All MEV variables centralized in `exports.sh`
-- Builder endpoints in consensus client configs default to **disabled** (`enable-builder: false`)
+- Builder endpoints/MEV flags in consensus client configs are off by default where configurable (Prysm comments out `http-mev-relay`/`enable-builder`, Nimbus sets `payload-builder = false`, Lodestar sets `builder.enabled: false`); `patch_consensus_mev_builder()` enables them in deployed configs after a MEV installer runs. Teku's base configs already wire `builder-endpoint` to `$MEV_HOST:$MEV_PORT` and enable blinded blocks.
 - Use `setup_firewall_rules()` for all MEV port rules
 - Use `ensure_jwt_secret()` to verify JWT secrets exist before starting services
 - **Commit-Boost binary mode**: requires `CB_CONFIG` env var in systemd service (not `--config` CLI flag)
-- **Commit-Boost signer**: needs `[signer.local.loader]` config with validator keys before starting — install binary but don't start service by default
+- **Commit-Boost signer**: needs `[signer.local.loader]` config with validator keys; the installer starts `commit-boost-signer` only when validator keys are detected, otherwise it installs the unit but leaves it stopped and disabled
 - **Commit-Boost TOML**: `[[relays]]` are top-level array-of-tables, `chain = "Mainnet"` at top level (not inside `[chain]` section)
 - Always verify actual release asset URLs from GitHub API before hardcoding download patterns
-- **Systemd `Environment=` placement**: `create_systemd_service()` doesn't support it — use `sudo sed -i '/^\[Service\]/a Environment="KEY=value"'` to insert into the correct section (not `tee -a` which appends after `[Install]`)
+- **Systemd `Environment=` placement**: `create_systemd_service()` has no generic Environment= parameter (it only injects the CVE-2026-98432 `GODEBUG` line) — use `sudo sed -i '/^\[Service\]/a Environment="KEY=value"'` to insert into the correct section (not `tee -a` which appends after `[Install]`)
 - **Drop-in replacement pattern**: mutually exclusive solutions that speak the same protocol should use the same port (e.g. Commit-Boost PBS uses `$MEV_PORT`) so client configs work unchanged
 
 ---
@@ -490,7 +491,7 @@ This project handles **real ETH validator funds**. Never weaken the security mod
 curl -sSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | bash
 ```
 
-`install.sh` bootstraps before the repo exists (define colors locally, then clone, then source `common_functions.sh`). After cloning, it launches the TUI wizard (`install/utils/configure.sh` using whiptail) which generates phase scripts and saves user choices to `config/user_config.env`.
+`install.sh` bootstraps before the repo exists (define colors locally, then clone, then source `common_functions.sh`). After cloning, it launches the configuration wizard (`install/utils/configure.sh`): `install.sh` auto-selects `--non-interactive` when stdin is not a TTY (e.g. a `curl | bash` pipe); `configure.sh` uses the whiptail TUI when a usable `/dev/tty` is available and otherwise falls back to non-interactive defaults (also forced by `--non-interactive`/`--vibe` or `ETH2_NON_INTERACTIVE=1`). It generates the phase scripts and saves user choices to `config/user_config.env`.
 
 ---
 
@@ -503,7 +504,7 @@ curl -sSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/
 | Hardcoded colors in every script | Colors exported from `common_functions.sh` |
 | Relative source paths | Use `$PROJECT_ROOT/...` absolute paths |
 | `./run_1.sh && ./run_2.sh` | Mandatory reboot between phases |
-| Docker for MEV services | Native binary installation |
+| Docker for MEV services | Native binaries for MEV-Boost/Commit-Boost; ETHGas defaults to its prebuilt Docker image (`ETHGAS_INSTALL_METHOD=source` to build natively) |
 | MEV-Boost + Commit-Boost both installed | Choose exactly ONE |
 | Calling functions without required args | Check signature in `lib/common_functions.sh` first |
 | `grep` without `|| true` in `set -e` scripts | Always add `|| true` to grep in pipelines |
@@ -527,14 +528,3 @@ curl -sSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/
 | `docs/GLOSSARY.md` | Terminology definitions |
 | `frontend/README.md` | Frontend quick-start with Bun |
 | `.cursorrules` | Detailed agent rules (superset of this file) |
-
-<!-- kimi-delegate-claude:begin -->
-## Kimi Delegation (enforced)
-
-NEVER write `pi --provider kimi-coding`. Always use `kd --task "..."` instead.
-
-Wrong: `pi --provider kimi-coding "summarize this"`
-Right: `kd --task "summarize this"`
-
-The wrapper handles auth, timeouts, fallback, and telemetry automatically.
-<!-- kimi-delegate-claude:end -->
