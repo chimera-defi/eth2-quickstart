@@ -115,3 +115,6 @@ jobs:
 
     - name: Docs consistency check
       run: bash ./test/ci_test_docs_consistency.sh
+
+    - name: Rehearsal port handling check
+      run: bash ./test/rehearsal/test_run_rehearsal_ports.sh
