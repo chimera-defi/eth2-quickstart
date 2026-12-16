@@ -292,7 +292,7 @@ log_installation_complete "ComponentName" "service_name"
 
 **Never install both MEV-Boost and Commit-Boost.** MEV-Boost and Commit-Boost install as native binaries. ETHGas requires Commit-Boost and runs from its prebuilt Docker image by default (`ETHGAS_INSTALL_METHOD=source` builds it from source instead).
 
-MEV integration in consensus clients: base configs carry builder settings pointing at `http://$MEV_HOST:$MEV_PORT` where supported (Prysm comments out `http-mev-relay`, Teku wires `builder-endpoint`, Nimbus sets `payload-builder-url` with `payload-builder = false`, Lodestar sets `builder.enabled: false`); the MEV installers run `patch_consensus_mev_builder()` to enable the deployed configs once the relay is running. Lighthouse and Grandine install without a builder flag wired.
+MEV integration in consensus clients: base configs carry builder settings where supported (Prysm comments out `http-mev-relay` pointing at `http://$MEV_HOST:$MEV_PORT`; Teku wires `builder-endpoint` to `http://$MEV_HOST:$MEV_PORT`; Nimbus sets `payload-builder-url` to `http://$MEV_HOST:$MEV_PORT` with `payload-builder = false`; Lodestar sets `builder.enabled: false` with no endpoint wired); the MEV installers run `patch_consensus_mev_builder()` to enable the deployed configs once the relay is running. Lighthouse and Grandine install without a builder flag wired.
 
 ---
 
@@ -473,7 +473,7 @@ This project handles **real ETH validator funds**. Never weaken the security mod
 - **ETHGas** requires Commit-Boost: `ETHGAS_INSTALL_METHOD=auto` (default) pulls its prebuilt Docker image and the systemd unit wraps `docker run`; `ETHGAS_INSTALL_METHOD=source` builds the binary natively instead
 - Port allocation: MEV-Boost=18550, Commit-Boost PBS=18550 (same, drop-in), Signer=20000, Metrics=10000+
 - All MEV variables centralized in `exports.sh`
-- Builder endpoints/MEV flags in consensus client configs are off by default where configurable (Prysm comments out `http-mev-relay`/`enable-builder`, Nimbus sets `payload-builder = false`, Lodestar sets `builder.enabled: false`); `patch_consensus_mev_builder()` enables them in deployed configs after a MEV installer runs. Teku's base config already wires `builder-endpoint` to `$MEV_HOST:$MEV_PORT` and blinded blocks.
+- Builder endpoints/MEV flags in consensus client configs are off by default where configurable (Prysm comments out `http-mev-relay`/`enable-builder`, Nimbus sets `payload-builder = false`, Lodestar sets `builder.enabled: false`); `patch_consensus_mev_builder()` enables them in deployed configs after a MEV installer runs. Teku's base configs already wire `builder-endpoint` to `$MEV_HOST:$MEV_PORT` and enable blinded blocks.
 - Use `setup_firewall_rules()` for all MEV port rules
 - Use `ensure_jwt_secret()` to verify JWT secrets exist before starting services
 - **Commit-Boost binary mode**: requires `CB_CONFIG` env var in systemd service (not `--config` CLI flag)
@@ -491,7 +491,7 @@ This project handles **real ETH validator funds**. Never weaken the security mod
 curl -sSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | bash
 ```
 
-`install.sh` bootstraps before the repo exists (define colors locally, then clone, then source `common_functions.sh`). After cloning, it launches the configuration wizard (`install/utils/configure.sh`): whiptail TUI when a TTY is available, otherwise non-interactive defaults (also forced by `--non-interactive`, and auto-selected when stdin is a pipe). It generates the phase scripts and saves user choices to `config/user_config.env`.
+`install.sh` bootstraps before the repo exists (define colors locally, then clone, then source `common_functions.sh`). After cloning, it launches the configuration wizard (`install/utils/configure.sh`): `install.sh` auto-selects `--non-interactive` when stdin is not a TTY (e.g. a `curl | bash` pipe); `configure.sh` uses the whiptail TUI when a usable `/dev/tty` is available and otherwise falls back to non-interactive defaults (also forced by `--non-interactive`/`--vibe` or `ETH2_NON_INTERACTIVE=1`). It generates the phase scripts and saves user choices to `config/user_config.env`.
 
 ---
 
