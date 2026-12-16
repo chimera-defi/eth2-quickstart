@@ -28,6 +28,10 @@ detect_beacon_url() {
         port="5051"
     elif echo "$exec_start" | grep -qi "lodestar"; then
         port="9596"
+    elif echo "$exec_start" | grep -qi "prysm"; then
+        # Prysm serves the standard Beacon API on its HTTP/gRPC-gateway port,
+        # which defaults to 3500 (the 4000 port is Prysm's legacy gRPC API).
+        port="3500"
     fi
     echo "http://127.0.0.1:${port}"
 }

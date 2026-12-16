@@ -169,8 +169,11 @@ case "$1" in
             esac
         done
         mkdir -p "$keystore_dir"
-        : > "$keystore_dir/${account_name}.json"
-        cat >/dev/null || true
+        printf 'Enter private key:'
+        IFS= read -r _imported_key
+        printf 'Enter password: '
+        IFS= read -r _imported_password
+        : > "$keystore_dir/${account_name}"
         ;;
     send)
         printf '%s
@@ -267,6 +270,19 @@ EOF
     [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
 
     rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_detect_beacon_url_uses_prysm_http_port() {
+    local output
+    output="$(bash -c '
+        source "$1"
+        systemctl() {
+            printf "%s\n" "/home/eth/prysm/prysm.sh beacon-chain --config-file=/home/eth/prysm/prysm_beacon_conf.yaml"
+        }
+        detect_beacon_url
+    ' _ "$PROJECT_ROOT/install/utils/validator_manage.sh")"
+    [[ "$output" == "http://127.0.0.1:3500" ]]
 }
 
 # shellcheck disable=SC2317
@@ -389,6 +405,7 @@ run_test "resolve selection to pubkeys" test_resolve_selection_to_pubkeys
 run_test "guard consolidation contract by chain" test_resolve_consolidation_contract_guard
 run_test "reject invalid consolidation pubkeys" test_cmd_consolidate_rejects_non_inventory_or_duplicate_pubkeys
 run_test "reject consolidation without 0x01 credentials" test_cmd_consolidate_rejects_non_0x01_credentials
+run_test "detect Prysm Beacon API port" test_detect_beacon_url_uses_prysm_http_port
 run_test "resolve Prysm beacon RPC provider" test_resolve_prysm_beacon_rpc_provider
 run_test "use Prysm RPC provider in exit flow" test_do_exit_uses_prysm_rpc_provider
 run_test "dry-run skips signing and send" test_cmd_consolidate_dry_run_skips_signing_and_send
