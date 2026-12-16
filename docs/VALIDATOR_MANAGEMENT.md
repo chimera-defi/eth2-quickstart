@@ -306,7 +306,7 @@ The scripts auto-detect the correct port from the `cl` systemd service.
 | Client     | Default Port |
 |------------|--------------|
 | Lighthouse | 5052         |
-| Prysm      | 5052         |
+| Prysm      | 3500         |
 | Teku       | 5051         |
 | Lodestar   | 9596         |
 | Nimbus     | 5052         |

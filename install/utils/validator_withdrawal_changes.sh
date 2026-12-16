@@ -111,7 +111,13 @@ _eip55_checksum() {
     local addr="$1"
     if command -v cast &>/dev/null; then
         local cast_checksum=""
-        cast_checksum=$(cast --to-checksum-address "$addr" 2>/dev/null) || cast_checksum=""
+        # Newer Foundry releases spell this "to-checksum"; older ones only accept
+        # "--to-checksum-address". Try both, keep only a well-formed address, and
+        # fall back to the embedded implementation on any miss.
+        cast_checksum=$(cast to-checksum "$addr" 2>/dev/null) || cast_checksum=""
+        if [[ ! "$cast_checksum" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+            cast_checksum=$(cast --to-checksum-address "$addr" 2>/dev/null) || cast_checksum=""
+        fi
         if [[ "$cast_checksum" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
             printf '%s\n' "$cast_checksum"
             return 0
