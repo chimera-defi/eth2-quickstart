@@ -380,9 +380,13 @@ get_github_release_asset_url() {
 }
 
 # Reject archives with absolute paths, path traversal (..), unsafe links, or special files.
+# Tar validation must account for --strip-components: stripping changes the depth of
+# the extracted member, but tar does not rewrite relative symlink targets. A link
+# that stayed inside the archive root before stripping can therefore escape after it.
 _validate_archive_members() {
     local archive_file="$1"
-    python3 - "$archive_file" <<'PYEOF'
+    local strip_components="${2:-0}"
+    python3 - "$archive_file" "$strip_components" <<'PYEOF'
 import os
 import stat
 import sys
@@ -390,6 +394,7 @@ import tarfile
 import zipfile
 
 path = sys.argv[1]
+strip_components = int(sys.argv[2])
 
 
 def bad_name(name: str) -> bool:
@@ -411,6 +416,13 @@ def bad_target(name: str, target: str, relative_to_member: bool) -> bool:
     return norm == ".." or norm.startswith("../") or os.path.isabs(norm)
 
 
+def stripped_name(name: str) -> str:
+    parts = name.replace("\\", "/").split("/")
+    if len(parts) <= strip_components:
+        return ""
+    return "/".join(parts[strip_components:])
+
+
 def fail(message: str) -> None:
     sys.stderr.write(message + "\n")
     raise SystemExit(1)
@@ -421,10 +433,17 @@ if path.endswith((".tar.gz", ".tgz")):
         for member in tf.getmembers():
             if bad_name(member.name):
                 fail(f"unsafe archive member name: {member.name!r}")
-            if member.issym() and bad_target(member.name, member.linkname, True):
+            extracted_name = stripped_name(member.name)
+            if not extracted_name:
+                continue
+            if bad_name(extracted_name):
+                fail(f"unsafe stripped archive member name: {member.name!r}")
+            if member.issym() and bad_target(extracted_name, member.linkname, True):
                 fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
-            if member.islnk() and bad_target(member.name, member.linkname, False):
-                fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
+            if member.islnk():
+                extracted_target = stripped_name(member.linkname)
+                if not extracted_target or bad_target(extracted_target, extracted_target, False):
+                    fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
             if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
                 fail(f"unsupported special file in archive: {member.name!r}")
 elif path.endswith(".zip"):
@@ -449,9 +468,14 @@ extract_archive() {
         return 1
     fi
     
+    if ! [[ "$strip_components" =~ ^[0-9]+$ ]]; then
+        log_error "strip_components must be a non-negative integer: $strip_components"
+        return 1
+    fi
+
     case "$archive_file" in
         *.tar.gz|*.tgz|*.zip)
-            if ! _validate_archive_members "$archive_file"; then
+            if ! _validate_archive_members "$archive_file" "$strip_components"; then
                 log_error "Refusing to extract unsafe archive: $archive_file"
                 return 1
             fi
