@@ -190,7 +190,7 @@ if not source_pubkey.startswith('0x'):
 if not target_pubkey.startswith('0x'):
     target_pubkey = '0x' + target_pubkey
 
-pubkey_re = re.compile(r'^0x([0-9a-f]{64}|[0-9a-f]{96})$')
+pubkey_re = re.compile(r'^0x[0-9a-f]{96}$')
 with open(data_file) as fh:
     raw = json.load(fh)
 rows = raw.get('validators', [])
@@ -635,7 +635,7 @@ cmd_consolidate() {
             [[ -z "$pk" ]] && continue
             pk="${pk// /}"
             [[ "$pk" != 0x* ]] && pk="0x${pk}"
-            if [[ ! "$pk" =~ ^0x([0-9a-fA-F]{64}|[0-9a-fA-F]{96})$ ]]; then
+            if [[ ! "$pk" =~ ^0x[0-9a-fA-F]{96}$ ]]; then
                 log_error "Invalid pubkey format: $pk"
                 return 1
             fi
