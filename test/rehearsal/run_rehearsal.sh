@@ -69,7 +69,21 @@ cat > "$W/bin/cast" <<'EOF'
 #!/bin/bash
 # Fake foundry cast: records the non-secret args; wallet import consumes stdin.
 case "$1 $2" in
-  "wallet import") echo "cast wallet import --interactive (key via stdin, temp keystore)" >> "$CAST_LOG"; cat >/dev/null; mkdir -p "${@: -2:1}" 2>/dev/null; echo '{}' > "${@: -2:1}/fake-keystore.json";;
+  "wallet import")
+    echo "cast wallet import --interactive (key via tty prompt, temp keystore)" >> "$CAST_LOG"
+    keystore_dir="" account=""
+    shift 2
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --keystore-dir) shift; keystore_dir="$1";;
+        --interactive) ;;
+        *) account="$1";;
+      esac
+      shift
+    done
+    printf 'Enter private key:'; IFS= read -r _key
+    printf 'Enter password: '; IFS= read -r _password
+    mkdir -p "$keystore_dir"; echo '{}' > "$keystore_dir/$account";;
   "to-checksum-address "*) echo "$2";;
   "send "*)
     all="$*"; c="$2"; d=""; while [ $# -gt 0 ]; do [ "$1" = --data ] && d="$2"; shift; done; d="${d#0x}"
