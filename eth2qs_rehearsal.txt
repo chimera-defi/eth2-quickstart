@@ -219,9 +219,9 @@ $ ./scripts/eth2qs.sh do version
   fee_call "0x0000BBdDc7CE488642fb579F8B00f3a590007251"
   consolidation 0xabc20000 -> 0xabc10000
   cast calls:
-    cast wallet import --interactive (key via stdin, temp keystore)
+    cast wallet import --interactive (key via tty prompt, temp keystore)
     cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
-    cast wallet import --interactive (key via stdin, temp keystore)
+    cast wallet import --interactive (key via tty prompt, temp keystore)
     cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
 
 ## Step 7: audit after consolidation
