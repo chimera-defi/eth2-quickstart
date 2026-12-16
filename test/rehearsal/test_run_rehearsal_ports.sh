@@ -63,4 +63,48 @@ for port in 19000 19001; do
     fi
 done
 
+for port in 19000 19001; do
+    python3 - "$port" <<'PYPORT' || { echo "FAIL: could not create TIME_WAIT on $port" >&2; fail=1; }
+import socket, sys, threading, time
+port = int(sys.argv[1])
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("127.0.0.1", port))
+srv.listen(1)
+def serve():
+    conn, _ = srv.accept()
+    conn.recv(16)
+    conn.close()
+t = threading.Thread(target=serve)
+t.start()
+cl = socket.create_connection(("127.0.0.1", port))
+cl.sendall(b"hi")
+time.sleep(0.05)
+cl.close()
+t.join()
+srv.close()
+probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+try:
+    probe.bind(("127.0.0.1", port))
+except OSError:
+    pass
+else:
+    sys.exit(1)
+finally:
+    probe.close()
+PYPORT
+done
+output=""
+rc=0
+output="$(REHEARSAL_PORT_CHECK_ONLY=1 bash "$REHEARSAL" "$TMP/out-timewait.txt" 2>&1)" || rc=$?
+if [[ $rc -ne 0 ]]; then
+    echo "FAIL: TIME_WAIT on mock ports reported as in use: $output" >&2
+    fail=1
+elif printf '%s\n' "$output" | grep -qF "is already in use"; then
+    echo "FAIL: TIME_WAIT on mock ports reported as in use: $output" >&2
+    fail=1
+else
+    echo "PASS: TIME_WAIT on mock ports is not treated as an active listener"
+fi
+
 exit "$fail"

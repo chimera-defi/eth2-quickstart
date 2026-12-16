@@ -18,6 +18,7 @@ port_in_use() {
   python3 - "$port" <<'PYPORT'
 import socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 try:
     s.bind(("127.0.0.1", int(sys.argv[1])))
 except OSError:
@@ -33,6 +34,7 @@ for port in 19000 19001; do
     exit 1
   fi
 done
+if [[ "${REHEARSAL_PORT_CHECK_ONLY:-0}" == "1" ]]; then exit 0; fi
 
 : > "$W/chain.log"; python3 "$ROOT/test/rehearsal/mock_chain.py" "$W/chain.log" & MOCK_PID=$!
 ok=""; for _ in $(seq 50); do
