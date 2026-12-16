@@ -13,16 +13,39 @@ BEACON=http://127.0.0.1:19000; EL=http://127.0.0.1:19001
 ADDR=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266  # address of the public anvil test key used in step 5
 mkdir -p "$W/bin" "$W/repo"
 
+port_in_use() {
+  local port="$1"
+  python3 - "$port" <<'PYPORT'
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    s.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError:
+    sys.exit(0)
+finally:
+    s.close()
+sys.exit(1)
+PYPORT
+}
+for port in 19000 19001; do
+  if port_in_use "$port"; then
+    echo "mock chain cannot start: port $port is already in use" >&2
+    exit 1
+  fi
+done
+if [[ "${REHEARSAL_PORT_CHECK_ONLY:-0}" == "1" ]]; then exit 0; fi
+
 : > "$W/chain.log"; python3 "$ROOT/test/rehearsal/mock_chain.py" "$W/chain.log" & MOCK_PID=$!
 ok=""; for _ in $(seq 50); do
-  kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited (port 19000/19001 busy?)" >&2; exit 1; }
+  kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited before becoming ready" >&2; exit 1; }
   curl -sf --max-time 0.5 "$BEACON/eth/v1/node/health" >/dev/null &&
     curl -sf --max-time 0.5 -X POST "$EL" -H 'Content-Type: application/json' \
       -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' >/dev/null && { ok=1; break; }
   sleep 0.1
 done
-[[ -n "$ok" ]] || { echo "mock chain did not come up on :19000/:19001 (port busy?)" >&2; exit 1; }
-kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited (port 19000/19001 busy?)" >&2; exit 1; }
+[[ -n "$ok" ]] || { echo "mock chain did not respond on :19000/:19001" >&2; exit 1; }
+kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited before becoming ready" >&2; exit 1; }
 
 # --- fakes on PATH ---------------------------------------------------------
 cat > "$W/bin/deposit" <<'EOF'

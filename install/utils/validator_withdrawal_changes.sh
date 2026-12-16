@@ -425,11 +425,12 @@ read_file_or_prompt() {
         fi
         value="$(tr -d '\n' < "$path")"
     else
+        printf '  %s: ' "$label" >&2
         if [[ "$prompt_hidden" == "true" ]]; then
-            read -rsp "  $label: " value || true
-            printf '\n'
+            read -rs value || true
+            printf '\n' >&2
         else
-            read -rp "  $label: " value || true
+            read -r value || true
         fi
     fi
 
@@ -599,9 +600,13 @@ submit_changes() {
     validate_submission_manifest "$input_dir" || return 1
 
     if [[ "$YES" != true ]]; then
-        printf '\n'
+        printf '\n' >&2
         local answer=""
-        read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer || true
+        printf '  Submit generated BLS-to-execution changes to %s? [y/N] ' "$beacon_url" >&2
+        if ! read -r answer; then
+            log_error "Cannot prompt for confirmation: stdin is closed. Re-run with --yes to submit non-interactively." >&2
+            return 1
+        fi
         case "$answer" in
             y|Y|yes|YES) ;;
             *) log_warn "Submission aborted."; return 0 ;;

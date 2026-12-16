@@ -75,6 +75,9 @@ bash test/bakeoff/test_data_dirs_sync.sh
 echo "=== Docs consistency ==="
 bash test/ci_test_docs_consistency.sh
 
+echo "=== Rehearsal port handling ==="
+bash test/rehearsal/test_run_rehearsal_ports.sh
+
 echo "=== Campaign constants consistency ==="
 bash test/ci_test_campaign_constants.sh
 

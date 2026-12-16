@@ -273,6 +273,39 @@ test_generate_and_submit_0x00_changes() {
 }
 
 # shellcheck disable=SC2317
+test_prompted_mnemonic_keeps_prompts_off_stdout() {
+    local temp_root deposit_log mnemonic_log out_dir stdout_file stderr_file rc=0
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    mnemonic_log="$temp_root/mnemonic.stdin.log"
+    out_dir="$temp_root/generated"
+    stdout_file="$temp_root/stdout.txt"
+    stderr_file="$temp_root/stderr.txt"
+    local phrase="abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+    set +e
+    printf '%s\n' "$phrase" | MOCK_DEPOSIT_LOG="$deposit_log" MOCK_MNEMONIC_LOG="$mnemonic_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --force-online \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 >"$stdout_file" 2>"$stderr_file"
+    rc=$?
+    set -e
+
+    [[ $rc -eq 0 ]]
+    grep -qF "Withdrawal mnemonic:" "$stderr_file"
+    if grep -qF "Withdrawal mnemonic:" "$stdout_file"; then return 1; fi
+    [[ "$(cat "$mnemonic_log")" == "$phrase" ]]
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_passphrase_file_refused() {
     local temp_root output
     temp_root="$(setup_fake_env)"
@@ -531,7 +564,7 @@ test_change_submit_verifies_every_record_checksum() {
 }
 
 # shellcheck disable=SC2317
-test_change_submit_declines_cleanly_on_closed_stdin() {
+test_change_submit_rejects_closed_stdin() {
     local temp_root output curl_log out_dir rc
     temp_root="$(setup_fake_env)"
     curl_log="$temp_root/curl.log"
@@ -560,6 +593,44 @@ JSONEOF
     rc=$?
     set -e
 
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "stdin is closed"
+    printf '%s\n' "$output" | grep -q "Re-run with --yes"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_change_submit_declines_explicit_no() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(printf 'n\n' | MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
     [[ $rc -eq 0 ]]
     printf '%s\n' "$output" | grep -q "Submission aborted"
     assert_file_empty "$curl_log"
@@ -583,6 +654,7 @@ run_test "submit requires generation manifest" test_submit_requires_generation_m
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "submit aborts without manifest address" test_submit_aborts_without_manifest_address
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
+run_test "prompted mnemonic keeps prompts off stdout" test_prompted_mnemonic_keeps_prompts_off_stdout
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum
 run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemonic
@@ -591,7 +663,8 @@ run_test "change-submit rejects unknown validator index" test_change_submit_reje
 run_test "change-submit rejects bad file address checksum" test_change_submit_rejects_bad_file_address_checksum
 run_test "change-submit verifies every message address" test_change_submit_verifies_every_message_address
 run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
-run_test "change-submit declines cleanly on closed stdin" test_change_submit_declines_cleanly_on_closed_stdin
+run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_stdin
+run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 echo ""
