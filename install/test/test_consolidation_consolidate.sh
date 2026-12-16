@@ -234,5 +234,60 @@ for mode in chain fee; do
     fi
 done
 
+# 13. prepare_consolidation_signer drives cast's tty-only interactive import and
+# finds the suffixless keystore file written by current cast releases.
+TTY_BIN="$TMP_DIR/tty-bin"
+mkdir -p "$TTY_BIN"
+cat > "$TTY_BIN/cast" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+if [[ "${1:-}" == "wallet" && "${2:-}" == "import" ]]; then
+    # Match real cast behavior: --interactive reads /dev/tty, not piped stdin.
+    if ! exec </dev/tty 2>/dev/null; then
+        exit 97
+    fi
+    printf 'Enter private key:'
+    IFS= read -r _imported_key
+    printf 'Enter password: '
+    IFS= read -r _imported_password
+    shift 2
+    keystore_dir=""
+    account=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --keystore-dir)
+                shift
+                keystore_dir="$1"
+                ;;
+            --interactive)
+                ;;
+            *)
+                account="$1"
+                ;;
+        esac
+        shift
+    done
+    printf '{"crypto":{}}\n' > "$keystore_dir/$account"
+    exit 0
+fi
+echo "$*" >> "${CAST_LOG_FILE:?}"
+EOF
+chmod +x "$TTY_BIN/cast"
+SIGNER_DIR="$TMP_DIR/signer-ks"
+mkdir -p "$SIGNER_DIR"
+TEST_PRIVKEY="59c6995e998f97a5a0044966f094538e3dae6d7a2d4f42d7b622c9f8d25a5a5a"
+set +e
+SIGNER_OUT=$(PATH="$TTY_BIN:$PATH" CAST_LOG_FILE="$CAST_LOG" bash -c '
+    source "$1"
+    prepare_consolidation_signer "$2" "$3" "$3/password.txt"
+' _ "$VM" "$TEST_PRIVKEY" "$SIGNER_DIR" 2>"$TMP_DIR/signer.err")
+SIGNER_RC=$?
+set -e
+if [[ $SIGNER_RC -eq 0 && -n "$SIGNER_OUT" && -f "$SIGNER_OUT" && "$SIGNER_OUT" != *.json     && -s "$SIGNER_DIR/password.txt" ]]     && ! grep -q "$TEST_PRIVKEY" "$TMP_DIR/signer.err"     && [[ "$SIGNER_OUT" != *"$TEST_PRIVKEY"* ]]; then
+    pass "signer import uses a pty and finds suffixless cast keystore"
+else
+    fail "signer import uses a pty and finds suffixless cast keystore"
+fi
+
 echo "Summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

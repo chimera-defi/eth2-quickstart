@@ -515,16 +515,106 @@ prepare_consolidation_signer() {
     local account_name
     account_name="consolidation-$(date +%s)-$$"
 
-    if ! printf '%s\n%s\n' "$priv_key" "$wallet_password" | cast wallet import --interactive --keystore-dir "$keystore_dir" "$account_name" >/dev/null; then
+    # cast's --interactive prompt opens /dev/tty directly; it does not read
+    # piped stdin. Drive it through a pseudo-terminal instead so the private key
+    # still never appears on a command line, while scripted/non-interactive
+    # callers get the same import behavior. The transcript is deliberately not
+    # printed: a terminal/PTY echo implementation may include sensitive input.
+    if ! python3 - "$keystore_dir" "$account_name" 3<<<"$priv_key" 4<<<"$wallet_password" <<'PYEOF'
+import os
+import pty
+import select
+import signal
+import sys
+import time
+
+keystore_dir, account_name = sys.argv[1:3]
+private_key = os.fdopen(3).readline().rstrip("\n")
+password = os.fdopen(4).readline().rstrip("\n")
+
+pid, fd = pty.fork()
+if pid == 0:
+    os.execlp(
+        "cast",
+        "cast",
+        "wallet",
+        "import",
+        "--interactive",
+        "--keystore-dir",
+        keystore_dir,
+        account_name,
+    )
+
+
+def kill_child():
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        os.waitpid(pid, 0)
+    except ChildProcessError:
+        pass
+
+
+buf = b""
+sent_key = False
+sent_password = False
+status = None
+deadline = time.monotonic() + 30
+try:
+    while time.monotonic() < deadline:
+        done, wait_status = os.waitpid(pid, os.WNOHANG)
+        if done == pid:
+            status = wait_status
+            break
+        ready, _, _ = select.select([fd], [], [], 0.2)
+        if not ready:
+            continue
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            continue
+        buf += chunk
+        if not sent_key and b"Enter private key" in buf:
+            os.write(fd, private_key.encode() + b"\n")
+            sent_key = True
+        elif sent_key and not sent_password and b"Enter password" in buf:
+            os.write(fd, password.encode() + b"\n")
+            sent_password = True
+    else:
+        kill_child()
+        sys.stderr.write("timed out waiting for cast wallet import\n")
+        raise SystemExit(1)
+finally:
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+if status is None or not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+    raise SystemExit(1)
+if not (sent_key and sent_password):
+    sys.stderr.write("cast wallet import did not prompt as expected\n")
+    raise SystemExit(1)
+PYEOF
+    then
         log_error "Failed to import the withdrawal key into a temporary keystore."
         return 1
     fi
 
     printf '%s' "$wallet_password" > "$password_file"
 
-    local keystore_path
-    keystore_path=$(find "$keystore_dir" -maxdepth 1 -type f -name '*.json' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
-    if [[ -z "$keystore_path" ]]; then
+    # Current cast writes the keystore as <keystore-dir>/<account-name> (with
+    # no .json suffix). Accept that canonical path first, and keep a generic
+    # single-file fallback for older/future naming schemes.
+    local keystore_path="$keystore_dir/$account_name"
+    if [[ ! -f "$keystore_path" ]]; then
+        keystore_path=$(find "$keystore_dir" -maxdepth 1 -type f ! -name "$(basename "$password_file")" -print -quit 2>/dev/null || true)
+    fi
+    if [[ -z "$keystore_path" || ! -f "$keystore_path" ]]; then
         log_error "Temporary keystore import completed but no keystore file was found."
         return 1
     fi
