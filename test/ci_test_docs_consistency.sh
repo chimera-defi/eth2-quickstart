@@ -101,10 +101,16 @@ check_retired_reference_absence() {
 check_unimplemented_flag_advertising() {
     log_info "Checking removed --eip7002-exit flag is not advertised..."
 
-    local hits
-    if hits=$(rg -n -- '--eip7002-exit' README.md llms.txt scripts/eth2qs.sh 2>/dev/null); then
+    local hits rc=0
+    hits=$(rg -n -- '--eip7002-exit' \
+        README.md llms.txt llms-full.txt docs skills mcp_server scripts/eth2qs.sh \
+        2>/dev/null) || rc=$?
+    if [[ $rc -eq 0 ]]; then
         log_error "Found removed --eip7002-exit flag in active user/agent docs:"
         printf '%s\n' "$hits"
+        FAILED=1
+    elif [[ $rc -gt 1 ]]; then
+        log_error "Could not scan active docs for --eip7002-exit (rg exit $rc)."
         FAILED=1
     fi
 }
