@@ -71,9 +71,9 @@ Index        Public Key                                                         
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
-[INFO] bls_to_execution_change-1797332165.json to_execution_address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-[INFO] Submitting bls_to_execution_change-1797332165.json
-[INFO] Accepted bls_to_execution_change-1797332165.json (HTTP 200)
+[INFO] bls_to_execution_change-<timestamp>.json to_execution_address (EIP-55 verified): 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+[INFO] Submitting bls_to_execution_change-<timestamp>.json
+[INFO] Accepted bls_to_execution_change-<timestamp>.json (HTTP 200)
 [INFO] Submission summary: 1 accepted, 0 failed.
 
 ## Step 4: credentials audit (after the change)
