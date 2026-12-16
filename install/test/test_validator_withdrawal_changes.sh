@@ -564,7 +564,7 @@ test_change_submit_verifies_every_record_checksum() {
 }
 
 # shellcheck disable=SC2317
-test_change_submit_declines_cleanly_on_closed_stdin() {
+test_change_submit_rejects_closed_stdin() {
     local temp_root output curl_log out_dir rc
     temp_root="$(setup_fake_env)"
     curl_log="$temp_root/curl.log"
@@ -590,6 +590,44 @@ JSONEOF
         --out-dir "$out_dir" \
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052 < /dev/null 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "stdin is closed"
+    printf '%s\n' "$output" | grep -q "Re-run with --yes"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_change_submit_declines_explicit_no() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(printf 'n\n' | MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
     rc=$?
     set -e
 
@@ -625,7 +663,8 @@ run_test "change-submit rejects unknown validator index" test_change_submit_reje
 run_test "change-submit rejects bad file address checksum" test_change_submit_rejects_bad_file_address_checksum
 run_test "change-submit verifies every message address" test_change_submit_verifies_every_message_address
 run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
-run_test "change-submit declines cleanly on closed stdin" test_change_submit_declines_cleanly_on_closed_stdin
+run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_stdin
+run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 echo ""

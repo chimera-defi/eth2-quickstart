@@ -602,7 +602,10 @@ submit_changes() {
     if [[ "$YES" != true ]]; then
         printf '\n'
         local answer=""
-        read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer || true
+        if ! read -rp "  Submit generated BLS-to-execution changes to $beacon_url? [y/N] " answer; then
+            log_error "Cannot prompt for confirmation: stdin is closed. Re-run with --yes to submit non-interactively."
+            return 1
+        fi
         case "$answer" in
             y|Y|yes|YES) ;;
             *) log_warn "Submission aborted."; return 0 ;;
