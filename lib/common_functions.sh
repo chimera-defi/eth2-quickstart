@@ -1305,8 +1305,9 @@ configure_ssh() {
     cp "$config_template" /etc/ssh/sshd_config
     sed -i "s/^Port .*/Port $ssh_port/" /etc/ssh/sshd_config
 
-    # Audit sshd_config.d drop-in directory: files here can override hardened settings
-    # The template includes "Include /etc/ssh/sshd_config.d/*.conf" (Ubuntu default)
+    # Audit sshd_config.d drop-in directory. The hardened template deliberately
+    # does not include it: first-match semantics and Match blocks in drop-ins can
+    # otherwise re-enable password or root authentication.
     if [[ -d /etc/ssh/sshd_config.d ]]; then
         local dropin_count
         dropin_count=$(find /etc/ssh/sshd_config.d -name "*.conf" -type f 2>/dev/null | wc -l)
