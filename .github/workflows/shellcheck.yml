@@ -118,3 +118,6 @@ jobs:
 
     - name: Rehearsal port handling check
       run: bash ./test/rehearsal/test_run_rehearsal_ports.sh
+
+    - name: Devnet mock rehearsal transcript check
+      run: bash ./test/rehearsal/test_run_rehearsal_transcript.sh
