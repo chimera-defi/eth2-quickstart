@@ -273,6 +273,39 @@ test_generate_and_submit_0x00_changes() {
 }
 
 # shellcheck disable=SC2317
+test_prompted_mnemonic_keeps_prompts_off_stdout() {
+    local temp_root deposit_log mnemonic_log out_dir stdout_file stderr_file rc=0
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    mnemonic_log="$temp_root/mnemonic.stdin.log"
+    out_dir="$temp_root/generated"
+    stdout_file="$temp_root/stdout.txt"
+    stderr_file="$temp_root/stderr.txt"
+    local phrase="abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+    set +e
+    printf '%s\n' "$phrase" | MOCK_DEPOSIT_LOG="$deposit_log" MOCK_MNEMONIC_LOG="$mnemonic_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --force-online \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 >"$stdout_file" 2>"$stderr_file"
+    rc=$?
+    set -e
+
+    [[ $rc -eq 0 ]]
+    grep -qF "Withdrawal mnemonic:" "$stderr_file"
+    if grep -qF "Withdrawal mnemonic:" "$stdout_file"; then return 1; fi
+    [[ "$(cat "$mnemonic_log")" == "$phrase" ]]
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_passphrase_file_refused() {
     local temp_root output
     temp_root="$(setup_fake_env)"
@@ -583,6 +616,7 @@ run_test "submit requires generation manifest" test_submit_requires_generation_m
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "submit aborts without manifest address" test_submit_aborts_without_manifest_address
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
+run_test "prompted mnemonic keeps prompts off stdout" test_prompted_mnemonic_keeps_prompts_off_stdout
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum
 run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemonic

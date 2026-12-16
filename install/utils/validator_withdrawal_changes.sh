@@ -425,11 +425,12 @@ read_file_or_prompt() {
         fi
         value="$(tr -d '\n' < "$path")"
     else
+        printf '  %s: ' "$label" >&2
         if [[ "$prompt_hidden" == "true" ]]; then
-            read -rsp "  $label: " value || true
-            printf '\n'
+            read -rs value || true
+            printf '\n' >&2
         else
-            read -rp "  $label: " value || true
+            read -r value || true
         fi
     fi
 
