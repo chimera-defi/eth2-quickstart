@@ -1,7 +1,8 @@
 #!/bin/bash
-# Full devnet mock rehearsal: audit -> check-address -> 0x00->0x01 change (generate+submit)
-# -> re-audit -> consolidate (self-upgrade 0x01->0x02, then merge) -> ethdo passthrough.
-# No mainnet access; all chain calls hit 127.0.0.1 mocks; deposit/cast/ethdo are fakes on PATH.
+# Full devnet mock rehearsal: audit -> check-address -> 0x00->0x01 BLS change prepare/submit
+# via the ethdo passthrough -> re-audit -> consolidate (self-upgrade 0x01->0x02, then merge)
+# via validator_manage.sh --consolidate -> final audit.
+# No mainnet access; all chain calls hit 127.0.0.1 mocks; cast and ethdo are fakes on PATH.
 # Usage: test/rehearsal/run_rehearsal.sh [transcript-path]
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -48,22 +49,58 @@ done
 kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock chain exited before becoming ready" >&2; exit 1; }
 
 # --- fakes on PATH ---------------------------------------------------------
-cat > "$W/bin/deposit" <<'EOF'
+cat > "$W/bin/ethdo" <<'EOF'
 #!/bin/bash
-# Fake staking-deposit-cli: reads mnemonic on stdin (discarded), writes one change file.
-dir="" idx="" addr=""
-for a in "$@"; do case "$a" in
-  --bls_to_execution_changes_folder=*) dir="${a#*=}";; --validator_indices=*) idx="${a#*=}";;
-  --execution_address=*) addr="${a#*=}";; esac; done
-cat >/dev/null
-python3 - "$dir" "$idx" "$addr" <<'PY'
-import json,sys,time
-d,idx,addr=sys.argv[1:4]
-out=[{"message":{"validator_index":i,"from_bls_pubkey":"0x"+"ab"*48,"to_execution_address":addr},
-      "signature":"0x"+"cd"*96} for i in idx.split(",")]
-json.dump(out,open(f"{d}/bls_to_execution_change-{int(time.time())}.json","w"))
+# Fake ethdo: prepare/submit BLS-to-execution changes against the local mock beacon.
+set -euo pipefail
+if [[ "${1:-}" == "version" || "${1:-}" == "--version" ]]; then echo "1.37.0"; exit 0; fi
+if [[ "${1:-}" != "validator" || "${2:-}" != "withdrawalcredentials" ]]; then
+  echo "ethdo (fake) $*"
+  exit 0
+fi
+shift 2
+submit=false; dir=""; conn=""; indices=""; addr=""; mnemonic=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --submit) submit=true ;;
+    --changes-dir) dir="$2"; shift ;;
+    --changes-dir=*) dir="${1#*=}" ;;
+    --out-dir) dir="$2"; shift ;;
+    --out-dir=*) dir="${1#*=}" ;;
+    --connection) conn="$2"; shift ;;
+    --connection=*) conn="${1#*=}" ;;
+    --validators) indices="$2"; shift ;;
+    --validators=*) indices="${1#*=}" ;;
+    --withdrawal-address) addr="$2"; shift ;;
+    --withdrawal-address=*) addr="${1#*=}" ;;
+    --mnemonic-file) mnemonic="$2"; shift ;;
+    --mnemonic-file=*) mnemonic="${1#*=}" ;;
+    *) echo "ethdo (fake): unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+file="$dir/ethdo-bls-to-execution-change.json"
+if [[ "$submit" == true ]]; then
+  [[ -r "$file" ]] || { echo "ethdo (fake): missing $file" >&2; exit 1; }
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+    "${conn}/eth/v1/beacon/pool/bls_to_execution_changes" \
+    -H 'Content-Type: application/json' --data-binary @"$file")
+  n=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$file")
+  echo "Submitted $n BLS-to-execution change(s) to $conn (HTTP $code)"
+  [[ "$code" == "200" ]]
+else
+  [[ -n "$mnemonic" && -r "$mnemonic" ]] || { echo "ethdo (fake): mnemonic file not readable" >&2; exit 1; }
+  mkdir -p "$dir"
+  python3 - "$file" "$indices" "$addr" <<'PY'
+import json, sys
+path, idx_csv, addr = sys.argv[1:4]
+out = [{"message": {"validator_index": int(i), "from_bls_pubkey": "0x" + "ab" * 48,
+                    "to_execution_address": addr}, "signature": "0x" + "cd" * 96}
+       for i in idx_csv.split(",") if i]
+json.dump(out, open(path, "w"))
 PY
-echo "Generated BLS-to-execution change for validator indices: $idx (fake deposit CLI)"
+  echo "Prepared $indices BLS-to-execution change(s) with ethdo (fake) for $addr"
+fi
 EOF
 cat > "$W/bin/cast" <<'EOF'
 #!/bin/bash
@@ -93,15 +130,11 @@ case "$1 $2" in
   *) echo "cast $1 to=$2 ${*:3}" | sed -E 's/--(password-file|keystore) [^ ]+/--\1 <redacted-path>/g' >> "$CAST_LOG";;
 esac
 EOF
-cat > "$W/bin/ethdo" <<'EOF'
-#!/bin/bash
-echo "ethdo (fake) $*"; [[ "$1" == "version" ]] && echo "1.37.0"
-EOF
 chmod +x "$W/bin/"*
 export CAST_LOG="$W/cast.log"; : > "$CAST_LOG"
 export PATH="$W/bin:$PATH"
 
-# Throwaway test vector, not a real mnemonic. The fake deposit CLI discards it.
+# Throwaway test vector, not a real mnemonic. The fake ethdo only checks it is readable.
 printf '%s\n' "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" > "$W/mnemonic.txt"
 chmod 600 "$W/mnemonic.txt"
 PK1=0xabc1$(printf '0%.0s' $(seq 91))1; PK2=0xabc2$(printf '0%.0s' $(seq 91))2
@@ -126,28 +159,31 @@ run() { printf '$ %s\n' "$*" | sed "s#$W/repo/#./#;s#$ROOT/#./#;s#$W#<tmp>#g"; "
 {
 echo "# eth2qs Devnet Rehearsal Transcript (full)"
 echo "# Scenario: Prysm, 3 validators, all 0x00 credentials; mock beacon $BEACON, mock EL $EL"
-echo "# Generated by test/rehearsal/run_rehearsal.sh; deposit, cast and ethdo are fakes; mnemonic and key are public test vectors."
+echo "# Generated by test/rehearsal/run_rehearsal.sh; cast and ethdo are fakes; mnemonic and key are public test vectors."
 step "Step 1: credentials audit (before)"
 run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
 step "Step 2: check-address"
 run "$Q" credentials check-address --address "$ADDR" --el-rpc "$EL"
-step "Step 3a: change-prepare (generate signed BLS-to-execution changes)"
-run "$Q" credentials change-prepare --beacon-url "$BEACON" --withdrawal-address "$ADDR" \
-  --mnemonic-file "$W/mnemonic.txt" --out-dir "$W/changes" --force-online
-step "Step 3b: change-submit"
-run "$Q" credentials change-submit --beacon-url "$BEACON" --withdrawal-address "$ADDR" \
-  --out-dir "$W/changes" --yes
+step "Step 3a: ethdo passthrough change-prepare (0x00 -> 0x01)"
+run "$Q" "do" validator withdrawalcredentials --validators=100,101,102 \
+  --withdrawal-address "$ADDR" --mnemonic-file "$W/mnemonic.txt" --out-dir "$W/ethdo-changes"
+step "Step 3b: ethdo passthrough change-submit (0x00 -> 0x01)"
+run "$Q" "do" validator withdrawalcredentials --submit --changes-dir "$W/ethdo-changes" \
+  --connection "$BEACON"
 step "Step 4: credentials audit (after the change)"
 run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
-step "Step 5a: consolidate-prepare (self-upgrade 0x01 -> 0x02, preview)"
-run "$Q" credentials consolidate-prepare --el-rpc "$EL" --source-pubkey "$PK1" --target-pubkey "$PK1"
-step "Step 5b: consolidate-submit (self-upgrade)"
-run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK1" --target-pubkey "$PK1" --yes \
+step "Step 5a: consolidate-prepare via validator_manage.sh --consolidate --dry-run (self-upgrade 0x01 -> 0x02)"
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --dry-run --el-rpc "$EL" \
+  --source-pubkey "$PK1" --target-pubkey "$PK1"
+step "Step 5b: consolidate-submit via validator_manage.sh --consolidate (self-upgrade)"
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+  --source-pubkey "$PK1" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-step "Step 5c: consolidate-submit (merge validator 101 into 100)"
-run "$Q" credentials consolidate-submit --el-rpc "$EL" --source-pubkey "$PK2" --target-pubkey "$PK1" --yes \
+step "Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)"
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+  --source-pubkey "$PK2" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-step "Step 6: ethdo passthrough"
+step "Step 6: ethdo passthrough version"
 run "$Q" "do" version
 step "Mock chain record"
 sed -E 's/^/  /' "$W/chain.log"
