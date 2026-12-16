@@ -98,6 +98,17 @@ check_retired_reference_absence() {
     rm -f /tmp/docs_consistency_match.txt
 }
 
+check_unimplemented_flag_advertising() {
+    log_info "Checking removed --eip7002-exit flag is not advertised..."
+
+    local hits
+    if hits=$(rg -n -- '--eip7002-exit' README.md llms.txt scripts/eth2qs.sh 2>/dev/null); then
+        log_error "Found removed --eip7002-exit flag in active user/agent docs:"
+        printf '%s\n' "$hits"
+        FAILED=1
+    fi
+}
+
 init_doc_scopes() {
     local file
     for file in "${ACTIVE_DOCS[@]}"; do
@@ -113,6 +124,7 @@ require_cmd rg ripgrep
 init_doc_scopes
 check_local_markdown_links
 check_retired_reference_absence
+check_unimplemented_flag_advertising
 
 if [[ "$FAILED" -ne 0 ]]; then
     log_error "Docs consistency checks failed"
