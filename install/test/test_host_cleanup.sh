@@ -29,9 +29,19 @@ test_purge_does_not_follow_symlinked_protected_parent() {
     mkdir -p "$work/home/.lighthouse" "$victim" "$work/bin"
     printf 'important\n' > "$victim/data.txt"
     ln -s "$victim" "$work/home/.lighthouse/mainnet"
-    printf '#!/bin/sh\necho eth\n' > "$work/bin/whoami"
-    printf '#!/bin/sh\nif [ "$1" = is-active ] || [ "$1" = is-enabled ]; then exit 1; fi\nexit 0\n' > "$work/bin/systemctl"
-    printf '#!/bin/sh\nexec "$@"\n' > "$work/bin/sudo"
+    cat > "$work/bin/whoami" <<'SH'
+#!/bin/sh
+echo eth
+SH
+    cat > "$work/bin/systemctl" <<'SH'
+#!/bin/sh
+if [ "$1" = is-active ] || [ "$1" = is-enabled ]; then exit 1; fi
+exit 0
+SH
+    cat > "$work/bin/sudo" <<'SH'
+#!/bin/sh
+exec "$@"
+SH
     chmod +x "$work/bin/whoami" "$work/bin/systemctl" "$work/bin/sudo"
     HOME="$work/home" PATH="$work/bin:$PATH" bash "$PURGE_SCRIPT" --confirm >/dev/null 2>&1
     [[ -f "$victim/data.txt" ]]
