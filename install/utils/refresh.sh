@@ -11,9 +11,29 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT" || exit 1
 source "$PROJECT_ROOT/lib/common_functions.sh"
 
-if [[ "${1:-}" == "--smart" ]]; then
-    log_info "Running smart repair workflow..."
-    REPAIR_SKIP_POST_STATS=true "$PROJECT_ROOT/install/utils/repair.sh" --apply --confirm
+if [[ $# -gt 0 ]]; then
+    case "$1" in
+        --smart)
+            if [[ $# -ne 1 ]]; then
+                echo "Error: --smart does not take additional arguments" >&2
+                exit 2
+            fi
+            log_info "Running smart repair workflow..."
+            REPAIR_SKIP_POST_STATS=true "$PROJECT_ROOT/install/utils/repair.sh" --apply --confirm
+            ;;
+        --help|-h)
+            cat <<'EOF'
+Usage: ./refresh.sh [--smart]
+  --smart    Only execute allowlisted targeted restarts from repair preview
+EOF
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            echo "Usage: ./refresh.sh [--smart]" >&2
+            exit 2
+            ;;
+    esac
 else
     log_info "Refreshing all Ethereum services..."
     restart_all_services
