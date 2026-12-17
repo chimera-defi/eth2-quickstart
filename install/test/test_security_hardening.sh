@@ -107,6 +107,31 @@ PYTEST
     fi
 }
 
+test_extract_archive_rejects_stripped_hardlink_traversal() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/evil.tar.gz" <<'PYTEST'
+import io, sys, tarfile
+path = sys.argv[1]
+with tarfile.open(path, "w:gz") as tf:
+    data = b"ok\n"
+    info = tarfile.TarInfo("pkg/outside")
+    info.size = len(data)
+    tf.addfile(info, io.BytesIO(data))
+    link = tarfile.TarInfo("pkg/a/link")
+    link.type = tarfile.LNKTYPE
+    link.linkname = "../pkg/outside"
+    tf.addfile(link)
+PYTEST
+    if extract_archive "$tmp/evil.tar.gz" "$tmp/dest" 1 >/dev/null 2>&1; then
+        echo "extract_archive accepted a traversal hardlink target after --strip-components"
+        return 1
+    fi
+    [[ ! -e "$tmp/dest/a/link" ]]
+}
+
 test_extract_archive_still_extracts_safe_archives() {
     local tmp
     tmp="$(mktemp -d)"
@@ -372,6 +397,7 @@ echo "=========================================="
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
+run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal
 run_test "extract_archive still extracts safe zip archives" test_extract_archive_still_extracts_safe_archives
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret

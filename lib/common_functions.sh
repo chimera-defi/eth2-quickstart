@@ -441,6 +441,11 @@ if path.endswith((".tar.gz", ".tgz")):
             if member.issym() and bad_target(extracted_name, member.linkname, True):
                 fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
             if member.islnk():
+                # Hardlink targets are archive-rooted paths; reject absolute or
+                # traversal targets before strip-components removes the leading
+                # "/" or ".." segments that make them unsafe.
+                if bad_name(member.linkname):
+                    fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
                 extracted_target = stripped_name(member.linkname)
                 if not extracted_target or bad_target(extracted_target, extracted_target, False):
                     fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
