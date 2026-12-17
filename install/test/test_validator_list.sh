@@ -72,6 +72,42 @@ EOF
 }
 
 # shellcheck disable=SC2317
+test_query_beacon_validators_marks_http_error_failed() {
+    local temp_root runner output
+    temp_root="$(mktemp -d)"
+    runner="$temp_root/run.sh"
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_list.sh"
+curl() {
+    local has_fail=0 arg
+    for arg in "\$@"; do
+        case "\$arg" in
+            -f*|--fail*) has_fail=1 ;;
+        esac
+    done
+    if [[ "\$has_fail" -eq 0 ]]; then
+        echo '{"code":500,"message":"internal error"}'
+        return 0
+    fi
+    return 22
+}
+query_beacon_validators "http://127.0.0.1:5052" "$temp_root/out.json" 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+printf 'status=%s\n' "\$BEACON_QUERY_STATUS"
+cat "$temp_root/out.json"
+EOF
+    chmod +x "$runner"
+
+    output="$(bash "$runner")"
+    rm -rf "$temp_root"
+
+    [[ "$output" == *"status=failed"* ]]
+    [[ "$output" == *'{"data":[]}'* ]]
+}
+
+# shellcheck disable=SC2317
 test_batches_validator_queries() {
     local temp_root runner output_json validator_count call_count first_call second_call
     temp_root="$(mktemp -d)"
@@ -380,6 +416,7 @@ echo "Validator List Test Suite"
 echo "=========================================="
 
 run_test "normalize prefixed validator pubkeys" test_query_beacon_validators_normalizes_prefixed_pubkeys
+run_test "query beacon validators marks HTTP errors failed" test_query_beacon_validators_marks_http_error_failed
 run_test "batch beacon validator queries" test_batches_validator_queries
 run_test "filter validator rows" test_filters_validator_rows
 run_test "filter validator rows rejects malformed input" test_filters_validator_rows_rejects_malformed_input
