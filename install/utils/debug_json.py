@@ -136,7 +136,67 @@ def build_payload(*, requested_services: list[str] | None = None, log_lines: int
     }
 
 
+def _validate_human_payload(payload: dict[str, Any]) -> None:
+    def invalid(message: str) -> None:
+        print(f"Invalid debug payload: {message}", file=sys.stderr)
+        raise SystemExit(2)
+
+    if not isinstance(payload, dict):
+        invalid("payload must be a JSON object")
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        invalid("summary must be an object")
+    for key in (
+        "status",
+        "services_examined",
+        "services_failed",
+        "services_stopped",
+        "issues_detected",
+    ):
+        if key not in summary:
+            invalid(f"summary.{key} is required")
+    services = payload.get("services")
+    if not isinstance(services, list):
+        invalid("services must be a list")
+    for item in services:
+        if not isinstance(item, dict):
+            invalid("services entries must be objects")
+        unit = item.get("unit")
+        if not isinstance(unit, dict):
+            invalid("service.unit must be an object")
+        for key in (
+            "active_state",
+            "sub_state",
+            "unit_file_state",
+            "fragment_path",
+            "exec_start",
+        ):
+            if key not in unit:
+                invalid(f"service.unit.{key} is required")
+        for key in ("service", "status", "recent_error", "listen_sockets", "recent_log_tail"):
+            if key not in item:
+                invalid(f"service.{key} is required")
+        recent_error = item["recent_error"]
+        if recent_error is not None and (
+            not isinstance(recent_error, dict)
+            or "count" not in recent_error
+            or "sample" not in recent_error
+        ):
+            invalid("service.recent_error must be null or an object with count and sample")
+        sockets = item["listen_sockets"]
+        if not isinstance(sockets, list) or any(
+            not isinstance(sock, dict)
+            or "local_address" not in sock
+            or "peer_address" not in sock
+            for sock in sockets
+        ):
+            invalid("service.listen_sockets must be a list of address objects")
+        if not isinstance(item["recent_log_tail"], list):
+            invalid("service.recent_log_tail must be a list")
+
+
 def print_human(payload: dict[str, Any]) -> None:
+    _validate_human_payload(payload)
     summary = payload["summary"]
     print("=== Debug Summary ===")
     print(f"Status: {summary['status']}")

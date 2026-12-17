@@ -89,7 +89,8 @@ _query_validators() {
 import json, sys
 try:
     d = json.load(sys.stdin)
-    print(json.dumps(d.get('data', [])))
+    data = d.get('data', []) if isinstance(d, dict) else []
+    print(json.dumps(data if isinstance(data, list) else []))
 except Exception:
     print('[]')
 "
@@ -354,12 +355,20 @@ print(','.join(k for k in keys if k))
 import json, sys
 vals = json.loads(sys.argv[1])
 addrs = set()
-for v in vals:
-    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
-    prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else ''
-    if prefix in ('01', '02'):
-        addr = '0x' + cred[-40:]
-        addrs.add(addr.lower())
+if isinstance(vals, list):
+    for v in vals:
+        if not isinstance(v, dict):
+            continue
+        validator = v.get('validator')
+        if not isinstance(validator, dict):
+            continue
+        cred = validator.get('withdrawal_credentials', '') or ''
+        if not isinstance(cred, str):
+            continue
+        prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else ''
+        if prefix in ('01', '02'):
+            addr = '0x' + cred[-40:]
+            addrs.add(addr.lower())
 for addr in sorted(addrs):
     print(addr)
 " "$validators_json" 2>/dev/null || true)
@@ -378,12 +387,36 @@ validators_json, pending_json, addr_type_json, beacon_url = sys.argv[1:5]
 validators = json.loads(validators_json)
 pending = json.loads(pending_json)
 addr_types = json.loads(addr_type_json)
+if not isinstance(validators, list):
+    validators = []
+if not isinstance(pending, dict):
+    pending = {}
+if not isinstance(addr_types, dict):
+    addr_types = {}
+
+def safe_balance_gwei(v):
+    raw = v.get('balance', 0)
+    if isinstance(raw, bool):
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 rows = []
 for v in validators:
-    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
+    if not isinstance(v, dict):
+        continue
+    validator = v.get('validator')
+    if not isinstance(validator, dict):
+        validator = {}
+    cred = validator.get('withdrawal_credentials', '') or ''
+    if not isinstance(cred, str):
+        cred = ''
     prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else '??'
-    pubkey = v.get('validator', {}).get('pubkey', '?')
+    pubkey = validator.get('pubkey', '?')
+    if not isinstance(pubkey, str):
+        pubkey = '?'
     addr = ('0x' + cred[-40:]) if prefix in ('01', '02') else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
     has_pending = pubkey.lower() in pending
@@ -391,7 +424,7 @@ for v in validators:
         'index': v.get('index', '?'),
         'pubkey': pubkey,
         'status': v.get('status', '?'),
-        'balance_gwei': int(v.get('balance', 0)),
+        'balance_gwei': safe_balance_gwei(v),
         'withdrawal_credentials': cred,
         'credential_prefix': '0x' + prefix,
         'withdrawal_address': addr,
@@ -413,6 +446,23 @@ import json, sys
 validators = json.loads(sys.argv[1])
 pending = json.loads(sys.argv[2])
 addr_types = json.loads(sys.argv[3])
+if not isinstance(validators, list):
+    validators = []
+if not isinstance(pending, dict):
+    pending = {}
+if not isinstance(addr_types, dict):
+    addr_types = {}
+
+def safe_balance_gwei(v):
+    raw = v.get('balance', 0)
+    if isinstance(raw, bool):
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+validators = [v for v in validators if isinstance(v, dict)]
 
 COLS = {
     'index':  8,
@@ -432,13 +482,23 @@ print(hdr)
 print('-' * len(hdr))
 
 for v in validators:
-    cred = v.get('validator', {}).get('withdrawal_credentials', '') or ''
+    validator = v.get('validator')
+    if not isinstance(validator, dict):
+        validator = {}
+    cred = validator.get('withdrawal_credentials', '') or ''
+    if not isinstance(cred, str):
+        cred = ''
     prefix = '0x' + (cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else '??')
-    pubkey = v.get('validator', {}).get('pubkey', '?')
+    pubkey = validator.get('pubkey', '?')
+    if not isinstance(pubkey, str):
+        pubkey = '?'
     pubkey_short = pubkey[:6] + '..' + pubkey[-12:] if len(pubkey) > 20 else pubkey
     idx = str(v.get('index', '?'))
     status = v.get('status', '?')
-    balance = int(v.get('balance', 0)) / 1e9
+    try:
+        balance = safe_balance_gwei(v) / 1e9
+    except OverflowError:
+        balance = 0.0
     addr = ('0x' + cred[-40:]) if prefix in ('0x01', '0x02') else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
     addr_display = addr if not addr_type else f'{addr} ({addr_type})'

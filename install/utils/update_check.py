@@ -40,7 +40,7 @@ def latest_release_tag(repo: str) -> str | None:
     if fixtures:
         try:
             payload = json.loads(fixtures)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             return None
         if not isinstance(payload, dict):
             return None
@@ -56,7 +56,15 @@ def latest_release_tag(repo: str) -> str | None:
             with urlopen(request, timeout=8) as response:
                 raw = response.read().decode("utf-8")
             payload = json.loads(raw)
-        except (OSError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError, http.client.HTTPException):
+        except (
+            OSError,
+            URLError,
+            TimeoutError,
+            ValueError,
+            UnicodeDecodeError,
+            RecursionError,
+            http.client.HTTPException,
+        ):
             if attempt == 0:
                 time.sleep(0.25)
                 continue
@@ -156,7 +164,30 @@ def build_payload() -> dict[str, Any]:
     }
 
 
+def _validate_human_payload(payload: dict[str, Any]) -> None:
+    def invalid(message: str) -> None:
+        print(f"Invalid update check payload: {message}", file=sys.stderr)
+        raise SystemExit(2)
+
+    if not isinstance(payload, dict):
+        invalid("payload must be a JSON object")
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        invalid("summary must be an object")
+    for key in ("status", "checks_total", "outdated_components", "repo_behind_commits"):
+        if key not in summary:
+            invalid(f"summary.{key} is required")
+    checks = payload.get("checks")
+    required = ("component", "summary", "current_version", "current_raw", "latest_version", "latest_tag")
+    if not isinstance(checks, list) or any(
+        not isinstance(check, dict) or any(field not in check for field in required)
+        for check in checks
+    ):
+        invalid(f"checks must be a list of objects with {', '.join(required)}")
+
+
 def print_human(payload: dict[str, Any]) -> None:
+    _validate_human_payload(payload)
     print(f"Status: {payload['summary']['status']}")
     print(
         "Summary: "
@@ -171,12 +202,21 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    if any(arg in {"-h", "--help"} for arg in sys.argv[1:]):
+    args = sys.argv[1:]
+    if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/update_check.sh [--json]")
         print("  --json    Output machine-readable update freshness data")
         return
+    json_output = False
+    for arg in args:
+        if arg == "--json":
+            json_output = True
+        else:
+            print(f"Unknown option: {arg}", file=sys.stderr)
+            print("Usage: ./install/utils/update_check.sh [--json]", file=sys.stderr)
+            raise SystemExit(2)
     payload = build_payload()
-    if "--json" in sys.argv[1:]:
+    if json_output:
         print(json.dumps(payload, indent=2))
         return
     print_human(payload)

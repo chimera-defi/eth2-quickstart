@@ -74,6 +74,25 @@ EOF
         esac
         shift
     done
+
+    if [[ -n "$MIN_BALANCE" || -n "$MAX_BALANCE" ]]; then
+        python3 - "$MIN_BALANCE" "$MAX_BALANCE" <<'PY'
+from decimal import Decimal, InvalidOperation
+import sys
+
+for flag, value in (("--min-balance", sys.argv[1]), ("--max-balance", sys.argv[2])):
+    if not value:
+        continue
+    try:
+        parsed = Decimal(value)
+    except (InvalidOperation, ValueError):
+        print(f"Invalid {flag}: {value!r}", file=sys.stderr)
+        raise SystemExit(2)
+    if not parsed.is_finite():
+        print(f"Invalid {flag}: {value!r}", file=sys.stderr)
+        raise SystemExit(2)
+PY
+    fi
 fi
 
 # =============================================================================
@@ -350,7 +369,7 @@ try:
         raw = json.load(f)
 except OSError as exc:
     fail(f"Cannot read validator payload {input_file}: {exc}")
-except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+except (ValueError, UnicodeDecodeError, RecursionError) as exc:
     fail(f"Invalid validator payload JSON: {exc}")
 
 if not isinstance(raw, dict):

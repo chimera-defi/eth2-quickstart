@@ -12,6 +12,7 @@ source "$SCRIPT_DIR/exports.sh"
 source "$SCRIPT_DIR/lib/common_functions.sh"
 
 # Help flag (before privilege checks so non-root users can inspect usage)
+UNKNOWN_OPTIONS=()
 for arg in "$@"; do
     case "$arg" in
         --help|-h)
@@ -26,8 +27,16 @@ Example:
 EOF
             exit 0
             ;;
+        *)
+            UNKNOWN_OPTIONS+=("$arg")
+            ;;
     esac
 done
+if [[ ${#UNKNOWN_OPTIONS[@]} -gt 0 ]]; then
+    echo "Unknown option(s): ${UNKNOWN_OPTIONS[*]}" >&2
+    echo "Usage: ./run_1.sh [--help]" >&2
+    exit 2
+fi
 
 # Require root - re-exec with sudo if running as non-root (preserves SUDO_USER for key collection)
 require_sudo_or_root "$@"

@@ -29,9 +29,6 @@ CONFIG_FILE="$CONFIG_DIR/user_config.env"
 PHASE1_SCRIPT="$ROOT_DIR/install_phase1.sh"
 PHASE2_SCRIPT="$ROOT_DIR/install_phase2.sh"
 
-# Ensure config directory exists
-mkdir -p "$CONFIG_DIR"
-
 # =============================================================================
 # ARGUMENT PARSING
 # =============================================================================
@@ -62,6 +59,11 @@ for arg in "$@"; do
             echo ""
             exit 0
             ;;
+        *)
+            log_error "Unknown option: $arg"
+            echo "Run 'bash install/utils/configure.sh --help' for supported options." >&2
+            exit 2
+            ;;
     esac
 done
 
@@ -88,6 +90,9 @@ if [[ "$FORCE_INTERACTIVE" == "true" ]] && ! can_use_whiptail_tui; then
     log_error "Use --non-interactive (or set ETH2_NON_INTERACTIVE=1) instead."
     exit 1
 fi
+
+# Ensure config directory exists (only after argument validation succeeds)
+mkdir -p "$CONFIG_DIR"
 
 # =============================================================================
 # HARDWARE & WHIPTAIL HELPERS (from common_functions.sh)

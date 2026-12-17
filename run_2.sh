@@ -42,12 +42,24 @@ for arg in "$@"; do
     case "$arg" in
         --execution=*)
             EXECUTION_CLIENT="${arg#*=}"
+            if [[ -z "$EXECUTION_CLIENT" ]]; then
+                echo "Error: --execution requires a value (geth, besu, erigon, nethermind, nimbus_eth1, reth, ethrex)" >&2
+                exit 2
+            fi
             ;;
         --consensus=*)
             CONSENSUS_CLIENT="${arg#*=}"
+            if [[ -z "$CONSENSUS_CLIENT" ]]; then
+                echo "Error: --consensus requires a value (prysm, lighthouse, lodestar, teku, nimbus, grandine)" >&2
+                exit 2
+            fi
             ;;
         --mev=*)
             MEV_FLAG="${arg#*=}"
+            if [[ -z "$MEV_FLAG" ]]; then
+                echo "Error: --mev requires a value (mev-boost, commit-boost, none)" >&2
+                exit 2
+            fi
             ;;
         --ethgas)
             ETHGAS_FLAG=true
@@ -68,6 +80,37 @@ if [[ ${#UNKNOWN_OPTIONS[@]} -gt 0 ]]; then
     echo "Unknown option(s): ${UNKNOWN_OPTIONS[*]}" >&2
     print_usage >&2
     exit 2
+fi
+if [[ -n "$EXECUTION_CLIENT" ]]; then
+    case "$EXECUTION_CLIENT" in
+        geth|besu|erigon|nethermind|nimbus_eth1|reth|ethrex) ;;
+        *)
+            echo "Unknown execution client: $EXECUTION_CLIENT" >&2
+            exit 1
+            ;;
+    esac
+fi
+if [[ -n "$CONSENSUS_CLIENT" ]]; then
+    case "$CONSENSUS_CLIENT" in
+        prysm|lighthouse|lodestar|teku|nimbus|grandine) ;;
+        *)
+            echo "Unknown consensus client: $CONSENSUS_CLIENT" >&2
+            exit 1
+            ;;
+    esac
+fi
+if [[ -n "$MEV_FLAG" ]]; then
+    case "$MEV_FLAG" in
+        mev-boost|commit-boost|none) ;;
+        *)
+            echo "Unknown MEV: $MEV_FLAG (use mev-boost, commit-boost, or none)" >&2
+            exit 1
+            ;;
+    esac
+fi
+if [[ "$ETHGAS_FLAG" == "true" && "$MEV_FLAG" != "commit-boost" ]]; then
+    log_error "ETHGas requires --mev=commit-boost (got --mev=${MEV_FLAG:-none})"
+    exit 1
 fi
 FLAGS_MODE=false
 [[ -n "$EXECUTION_CLIENT" || -n "$CONSENSUS_CLIENT" || -n "$MEV_FLAG" ]] && FLAGS_MODE=true
