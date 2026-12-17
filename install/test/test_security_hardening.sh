@@ -109,6 +109,33 @@ PYTEST
     [[ ! -e "$tmp/dest/a/link" ]]
 }
 
+test_extract_archive_rejects_chained_symlink_escape() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/evil.tar.gz" <<'PYTEST'
+import sys, tarfile
+with tarfile.open(sys.argv[1], "w:gz") as tf:
+    root = tarfile.TarInfo("pkg/b")
+    root.type = tarfile.SYMTYPE
+    root.linkname = ".."
+    tf.addfile(root)
+    escape = tarfile.TarInfo("pkg/a")
+    escape.type = tarfile.SYMTYPE
+    escape.linkname = "b/.."
+    tf.addfile(escape)
+PYTEST
+    if extract_archive "$tmp/evil.tar.gz" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted chained symlinks escaping the destination"
+        return 1
+    fi
+    if [[ -L "$tmp/dest/pkg/a" ]]; then
+        echo "chained symlink escape was extracted"
+        return 1
+    fi
+}
+
 test_extract_archive_still_extracts_safe_archives() {
     local tmp
     tmp="$(mktemp -d)"
@@ -422,6 +449,7 @@ run_test "extract_archive rejects tar path traversal" test_extract_archive_rejec
 run_test "installers use validated extract_archive" test_installers_use_validated_extract_archive
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
+run_test "extract_archive rejects chains of symlinks escaping destination" test_extract_archive_rejects_chained_symlink_escape
 run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal
 run_test "extract_archive still extracts safe zip archives" test_extract_archive_still_extracts_safe_archives
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
