@@ -430,7 +430,48 @@ def build_payload(*, service_names: list[str] | None = None) -> dict[str, Any]:
     }
 
 
+def _validate_human_payload(payload: dict[str, Any]) -> None:
+    def invalid(message: str) -> None:
+        print(f"Invalid stats payload: {message}", file=sys.stderr)
+        raise SystemExit(2)
+
+    if not isinstance(payload, dict):
+        invalid("payload must be a JSON object")
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        invalid("summary must be an object")
+    for key in (
+        "status",
+        "services_running",
+        "services_failed",
+        "services_stopped",
+        "services_disabled",
+        "services_not_installed",
+        "issues_detected",
+    ):
+        if key not in summary:
+            invalid(f"summary.{key} is required")
+    if not isinstance(payload.get("service_states"), dict):
+        invalid("service_states must be an object")
+    for key, required in (
+        ("issues", ("severity", "kind", "summary")),
+        ("repair_preview", ("action", "command", "safe")),
+        ("recent_errors", ("service", "count", "sample")),
+    ):
+        entries = payload.get(key)
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, dict) or any(field not in entry for field in required)
+            for entry in entries
+        ):
+            invalid(f"{key} must be a list of objects with {', '.join(required)}")
+    if not isinstance(payload.get("versions"), dict):
+        invalid("versions must be an object")
+    if not isinstance(payload.get("recent_time_till_duty"), list):
+        invalid("recent_time_till_duty must be a list")
+
+
 def print_human(payload: dict[str, Any]) -> None:
+    _validate_human_payload(payload)
     summary = payload["summary"]
     print("=== Monitoring Summary ===")
     print(f"Status: {summary['status']}")
@@ -490,12 +531,21 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    if any(arg in {"-h", "--help"} for arg in sys.argv[1:]):
+    args = sys.argv[1:]
+    if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/stats.sh [--json]")
         print("  --json    Output machine-readable monitoring and triage data")
         return
+    json_output = False
+    for arg in args:
+        if arg == "--json":
+            json_output = True
+        else:
+            print(f"Unknown option: {arg}", file=sys.stderr)
+            print("Usage: ./install/utils/stats.sh [--json]", file=sys.stderr)
+            raise SystemExit(2)
     payload = build_payload()
-    if "--json" in sys.argv[1:]:
+    if json_output:
         print(json.dumps(payload, indent=2))
         return
     print_human(payload)
