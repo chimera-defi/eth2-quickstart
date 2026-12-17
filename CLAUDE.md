@@ -86,7 +86,7 @@ eth2-quickstart/
 ├── install.sh                     # Bootstrap one-liner (curl | bash entry point)
 │
 ├── lib/
-│   ├── common_functions.sh        # 71 shared functions (logging, services, security)
+│   ├── common_functions.sh        # 73 shared functions (logging, services, security)
 │   ├── install_planner.sh
 │   └── utils.sh
 │
@@ -216,7 +216,7 @@ Each client has base YAML/TOML/JSON templates in `configs/<client>/`. Install sc
 
 ## Common Functions Library (`lib/common_functions.sh`)
 
-All install scripts MUST source this file. It provides 71 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
+All install scripts MUST source this file. It provides 73 functions (count via `grep -cE '^[a-zA-Z_]+\(\) *\{' lib/common_functions.sh`):
 
 | Category | Functions |
 |----------|-----------|
@@ -330,7 +330,7 @@ bash install/test/test_common_functions.sh
 | `shellcheck.yml` | `*.sh` changes | Shellcheck, shebang, executable, dependency, structure validation |
 | `frontend.yml` | `frontend/**` changes | Bun install, TypeScript check, Jest tests, Next.js build |
 | `security.yml` | Security-related changes | Security validation |
-| `pr-checks.yml` | All PRs | General PR quality checks |
+| `pr-checks.yml` | PRs touching `frontend/**`, `**/*.sh`, `test/**`, `install/**`, `lib/**`, `configs/**`, `.github/**` | General PR quality checks |
 
 **Path filtering**: CI only runs on relevant file changes. Shell-only changes skip frontend CI; frontend-only changes skip Docker CI.
 
