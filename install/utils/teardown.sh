@@ -125,18 +125,30 @@ stop_and_disable_services() {
     done
 }
 
+# Match a client process name using the same rule for the initial scan and the
+# post-SIGTERM recheck. Linux truncates comm to 15 chars, so pgrep -x cannot see
+# longer names (nimbus_beacon_node, Nethermind.Runner) and the old recheck always
+# returned empty, skipping the SIGKILL fallback. Never return this teardown shell
+# or its parent (pgrep -f can match a command line that merely mentions the name).
+process_pids_for_name() {
+    local name="$1" pids pid
+    if [[ "${#name}" -gt 15 ]]; then
+        pids=$(pgrep -f -- "$name" 2>/dev/null || true)
+    else
+        pids=$(pgrep -x -- "$name" 2>/dev/null || true)
+    fi
+    for pid in $pids; do
+        [[ "$pid" == "$$" || "$pid" == "$PPID" ]] && continue
+        printf '%s\n' "$pid"
+    done
+}
+
 kill_orphaned_processes() {
     log_info "Checking for orphaned Ethereum client processes..."
     local name found_any=false
     for name in "${CLIENT_PROCESS_NAMES[@]}"; do
         local pids
-        # Linux truncates comm to 15 chars; pgrep -x matches comm exactly.
-        # For names longer than 15 chars, fall back to pgrep -f (full cmdline match).
-        if [[ "${#name}" -gt 15 ]]; then
-            pids=$(pgrep -f "$name" 2>/dev/null || true)
-        else
-            pids=$(pgrep -x "$name" 2>/dev/null || true)
-        fi
+        pids=$(process_pids_for_name "$name")
         if [[ -n "$pids" ]]; then
             found_any=true
             log_warn "Orphaned process found: $name (PIDs: $pids)"
@@ -144,7 +156,7 @@ kill_orphaned_processes() {
                 # shellcheck disable=SC2086
                 kill $pids 2>/dev/null || true
                 sleep 2
-                pids=$(pgrep -x "$name" 2>/dev/null || true)
+                pids=$(process_pids_for_name "$name")
                 if [[ -n "$pids" ]]; then
                     log_warn "Force-killing $name..."
                     # shellcheck disable=SC2086
@@ -217,4 +229,6 @@ main() {
     log_info "To also reclaim Docker space: docker system prune -f"
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

@@ -381,6 +381,22 @@ EOF
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_get_client_binary_parses_systemd_execstart() {
+    local temp_root output
+    temp_root="$(mktemp -d)"
+    mkdir -p "$temp_root/bin"
+    cat > "$temp_root/bin/systemctl" <<'EOF'
+#!/bin/bash
+printf '%s\n' '{ path=/home/eth/lighthouse/lighthouse ; argv[]=/home/eth/lighthouse/lighthouse vc --network mainnet ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }'
+EOF
+    chmod +x "$temp_root/bin/systemctl"
+
+    output="$(PATH="$temp_root/bin:$PATH" bash -c 'source "$1"; get_client_binary' _ "$PROJECT_ROOT/install/utils/validator_manage.sh")"
+    rm -rf "$temp_root"
+    [[ "$output" == "/home/eth/lighthouse/lighthouse" ]]
+}
+
 echo "=========================================="
 echo "Validator Manage Test Suite"
 echo "=========================================="
@@ -395,5 +411,6 @@ run_test "resolve Prysm beacon RPC provider" test_resolve_prysm_beacon_rpc_provi
 run_test "use Prysm RPC provider in exit flow" test_do_exit_uses_prysm_rpc_provider
 run_test "dry-run skips signing and send" test_cmd_consolidate_dry_run_skips_signing_and_send
 run_test "use temp keystore for consolidation" test_cmd_consolidate_uses_temp_keystore
+run_test "parse binary path from systemd ExecStart" test_get_client_binary_parses_systemd_execstart
 
 print_summary

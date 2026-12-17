@@ -295,6 +295,10 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh passes keystore password in sudo sed argv"
         ok=1
     fi
+    if grep -Fq "grep -qv" "$file" || ! grep -Fq "lsblk -no NAME,TYPE" "$file"; then
+        echo "monad_install.sh mountpoint guard can fail open on lsblk errors"
+        ok=1
+    fi
     return "$ok"
 }
 

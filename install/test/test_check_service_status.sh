@@ -183,6 +183,50 @@ test_batch_statuses_falls_back_per_service() {
     write_systemctl_stub
 }
 
+# service_exists() and is_systemd_unit_registered() used the same short-circuiting
+# `systemctl list-unit-files | grep -q` pipeline, so they inherited the SIGPIPE race
+# above (repair/update/teardown could skip an installed unit). Send a listing larger
+# than the pipe buffer and match a unit on the first line.
+write_large_listing_stub() {
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+case "${1:-}" in
+    list-unit-files)
+        echo "UNIT FILE                                  STATE"
+        echo "eth1.service                               enabled"
+        awk 'BEGIN { for (i = 0; i < 20000; i++) printf "filler-%05d.service                       enabled\n", i }'
+        ;;
+esac
+STUB
+    chmod +x "$SANDBOX/systemctl"
+}
+
+test_service_exists_survives_sigpipe() {
+    local i
+    write_large_listing_stub
+    for i in $(seq 1 5); do
+        PATH="$SANDBOX:$PATH" service_exists eth1
+    done
+    if PATH="$SANDBOX:$PATH" service_exists definitely-not-a-real-unit; then
+        echo "  ERROR: absent unit reported as existing"
+        return 1
+    fi
+    write_systemctl_stub
+}
+
+test_unit_registered_survives_sigpipe() {
+    local i
+    write_large_listing_stub
+    for i in $(seq 1 5); do
+        PATH="$SANDBOX:$PATH" is_systemd_unit_registered eth1
+    done
+    if PATH="$SANDBOX:$PATH" is_systemd_unit_registered definitely-not-a-real-unit; then
+        echo "  ERROR: absent unit reported as registered"
+        return 1
+    fi
+    write_systemctl_stub
+}
+
 echo "Running check_service_status regression tests..."
 write_systemctl_stub
 
@@ -195,5 +239,7 @@ run_test "unit-name dot is matched literally" test_unit_name_dot_is_literal
 run_test "systemctl show path maps states" test_show_path_states
 run_test "batch statuses use one systemctl show call" test_batch_statuses_single_call
 run_test "batch statuses fall back when show is empty" test_batch_statuses_falls_back_per_service
+run_test "service_exists survives systemctl SIGPIPE" test_service_exists_survives_sigpipe
+run_test "is_systemd_unit_registered survives systemctl SIGPIPE" test_unit_registered_survives_sigpipe
 
 print_summary

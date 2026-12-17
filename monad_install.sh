@@ -43,10 +43,29 @@ if [[ "${AVAILABLE_RAM_KB}" -lt "${MIN_RAM_KB}" ]]; then
 fi
 log_info "RAM check passed: ${AVAILABLE_RAM_KB} KiB available."
 
-# Step 2: Verify drive has no mountpoints before touching it
+# Step 2: Verify drive exists and has no mountpoints before touching it.
+# Fail closed: if lsblk cannot inspect the device, abort instead of treating the
+# empty/error output as "no mountpoints" and formatting the wrong path.
 log_info "Verifying MONAD_TRIEDB_DRIVE=${MONAD_TRIEDB_DRIVE} is safe to format..."
-if lsblk -o MOUNTPOINT "${MONAD_TRIEDB_DRIVE}" 2>/dev/null | grep -qv '^$\|MOUNTPOINT'; then
-    log_error "Drive ${MONAD_TRIEDB_DRIVE} has active mountpoints. Aborting to protect data."
+if ! MONAD_DEVICE_ROWS=$(lsblk -no NAME,TYPE "${MONAD_TRIEDB_DRIVE}" 2>/dev/null); then
+    log_error "Unable to inspect device ${MONAD_TRIEDB_DRIVE} with lsblk. Aborting to protect data."
+    log_error "Run 'lsblk -o NAME,SIZE,TYPE,MOUNTPOINT' to inspect drives."
+    exit 1
+fi
+if [[ -z "${MONAD_DEVICE_ROWS//[[:space:]]/}" ]]; then
+    log_error "Device ${MONAD_TRIEDB_DRIVE} was not found by lsblk. Aborting to protect data."
+    log_error "Run 'lsblk -o NAME,SIZE,TYPE,MOUNTPOINT' to inspect drives."
+    exit 1
+fi
+if ! MONAD_MOUNTPOINTS=$(lsblk -no MOUNTPOINT "${MONAD_TRIEDB_DRIVE}" 2>/dev/null); then
+    log_error "Unable to read mountpoints for ${MONAD_TRIEDB_DRIVE}. Aborting to protect data."
+    log_error "Run 'lsblk -o NAME,SIZE,TYPE,MOUNTPOINT' to inspect drives."
+    exit 1
+fi
+if [[ -n "${MONAD_MOUNTPOINTS//[[:space:]]/}" ]]; then
+    log_error "Drive ${MONAD_TRIEDB_DRIVE} has active mountpoints:"
+    printf '%s\n' "$MONAD_MOUNTPOINTS"
+    log_error "Aborting to protect data."
     log_error "Run 'lsblk -o NAME,SIZE,TYPE,MOUNTPOINT' to inspect drives."
     exit 1
 fi

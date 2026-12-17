@@ -101,9 +101,20 @@ resolve_prysm_beacon_rpc_provider() {
 
 # Returns the validator client binary path from the validator systemd service.
 get_client_binary() {
-    local exec_start
+    local exec_start path
     exec_start=$(systemctl show validator --property=ExecStart --value 2>/dev/null || true)
-    echo "$exec_start" | awk '{print $1}' | head -1
+    [[ -n "$exec_start" ]] || return 0
+    # systemd prints ExecStart as a structured value:
+    #   { path=/usr/bin/lighthouse ; argv[]=/usr/bin/lighthouse vc ... ; ... }
+    # Extract the path field instead of taking the leading "{" as the binary.
+    if [[ "$exec_start" =~ path=([^[:space:];}]+) ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+        return 0
+    fi
+    # Fallback for plain "ExecStart=/path --flag" or a raw path line.
+    path=$(printf '%s\n' "$exec_start" | awk '{print $1}')
+    path="${path#ExecStart=}"
+    printf '%s\n' "$path"
 }
 
 # =============================================================================

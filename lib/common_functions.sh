@@ -705,8 +705,14 @@ daemon_reload_systemd() {
 is_systemd_unit_registered() {
     local service_name="$1"
     local unit_name="${service_name%.service}.service"
+    local listing names
 
-    systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -Fxq "$unit_name"
+    # Capture the listing before matching so a short-circuiting grep cannot close
+    # the pipe early and SIGPIPE systemctl under set -o pipefail.
+    listing="$(systemctl list-unit-files --type=service --no-legend 2>/dev/null || true)"
+    [[ -n "$listing" ]] || return 1
+    names="$(awk '{print $1}' <<< "$listing")"
+    grep -Fxq "$unit_name" <<< "$names"
 }
 
 # Require a registered systemd unit
@@ -829,7 +835,13 @@ ETH_ALL_SERVICES=("${ETH_CORE_SERVICES[@]}" "${ETH_MEV_SERVICES[@]}" "${ETH_WEB_
 
 service_exists() {
     local service="$1"
-    systemctl list-unit-files 2>/dev/null | grep -q "^${service}\.service"
+    local unit_files
+
+    # Capture the listing before matching: pipefail + grep -q exits early and can
+    # make systemctl die with SIGPIPE (141), falsely reporting installed units absent.
+    unit_files="$(systemctl list-unit-files 2>/dev/null || true)"
+    [[ -n "$unit_files" ]] || return 1
+    grep -q "^${service}\.service" <<< "$unit_files"
 }
 
 service_enabled() {
@@ -1388,7 +1400,9 @@ EOF
 
 # Detect the correct SSH service name (ssh on Ubuntu 22.04+, sshd on older/other distros)
 get_ssh_service_name() {
-    if systemctl list-unit-files ssh.service &>/dev/null && systemctl list-unit-files ssh.service 2>/dev/null | grep -q "ssh.service"; then
+    local unit_files
+    unit_files="$(systemctl list-unit-files ssh.service 2>/dev/null || true)"
+    if [[ -n "$unit_files" ]] && grep -Fq "ssh.service" <<< "$unit_files"; then
         echo "ssh"
     else
         echo "sshd"
