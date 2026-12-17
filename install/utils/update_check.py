@@ -20,6 +20,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     COMPONENT_REPOS,
+    configure_stdio,
     compare_versions,
     current_geth_version,
     current_mev_boost_version,
@@ -203,6 +204,7 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = sys.argv[1:]
     if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/update_check.sh [--json]")

@@ -50,6 +50,17 @@ def parse_fixture_json(raw: str, env_name: str) -> dict[str, Any]:
     return payload
 
 
+def configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(errors="backslashreplace")
+        except (OSError, ValueError):
+            pass
+
+
 def write_json(payload: Any, handle: Any = None, *, indent: int | None = 2) -> None:
     if handle is None:
         handle = sys.stdout

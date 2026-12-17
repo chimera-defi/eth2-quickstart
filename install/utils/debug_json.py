@@ -16,6 +16,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     SERVICES,
+    configure_stdio,
     journal_lines,
     listening_ports,
     now_iso,
@@ -254,6 +255,7 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = parse_args(sys.argv[1:])
     if args.help:
         print("Usage: ./install/utils/debug.sh [--json] [--service <name>] [--lines <n>]")

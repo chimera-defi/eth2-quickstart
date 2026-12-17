@@ -16,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from monitor_common import now_iso, parse_fixture_json, write_json  # noqa: E402
+from monitor_common import configure_stdio, now_iso, parse_fixture_json, write_json  # noqa: E402
 import stats_json  # noqa: E402
 import update_check  # noqa: E402
 
@@ -347,6 +347,7 @@ def print_history_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = parse_args(sys.argv[1:])
     if args.help:
         print("Usage: ./install/utils/monitor.sh [export|snapshot|history] [--json] [--limit N]")

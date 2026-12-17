@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     CORE_SERVICES,
+    configure_stdio,
     READ_ONLY_COMMAND,
     ROOT_DIR,
     SERVICES,
@@ -531,6 +532,7 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = sys.argv[1:]
     if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/stats.sh [--json]")
