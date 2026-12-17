@@ -61,7 +61,7 @@ import sys
 raw = sys.stdin.read()
 try:
     payload = json.loads(raw)
-except json.JSONDecodeError as exc:
+except (ValueError, RecursionError) as exc:
     print(f"repair: invalid stats JSON: {exc}", file=sys.stderr)
     raise SystemExit(2)
 if not isinstance(payload, dict):

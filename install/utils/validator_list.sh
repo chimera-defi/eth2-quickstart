@@ -369,7 +369,7 @@ try:
         raw = json.load(f)
 except OSError as exc:
     fail(f"Cannot read validator payload {input_file}: {exc}")
-except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+except (ValueError, UnicodeDecodeError, RecursionError) as exc:
     fail(f"Invalid validator payload JSON: {exc}")
 
 if not isinstance(raw, dict):

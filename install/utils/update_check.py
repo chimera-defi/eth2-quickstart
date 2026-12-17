@@ -40,7 +40,7 @@ def latest_release_tag(repo: str) -> str | None:
     if fixtures:
         try:
             payload = json.loads(fixtures)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             return None
         if not isinstance(payload, dict):
             return None
@@ -56,7 +56,15 @@ def latest_release_tag(repo: str) -> str | None:
             with urlopen(request, timeout=8) as response:
                 raw = response.read().decode("utf-8")
             payload = json.loads(raw)
-        except (OSError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError, http.client.HTTPException):
+        except (
+            OSError,
+            URLError,
+            TimeoutError,
+            ValueError,
+            UnicodeDecodeError,
+            RecursionError,
+            http.client.HTTPException,
+        ):
             if attempt == 0:
                 time.sleep(0.25)
                 continue

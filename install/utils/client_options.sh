@@ -46,7 +46,7 @@ try:
             f"  - {preset['name']}: execution={preset['execution']} "
             f"consensus={preset['consensus']} mev={preset['mev']} ethgas={preset['ethgas']}"
         )
-except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
     print(f"client_options: invalid options file {sys.argv[1]}: {exc}", file=sys.stderr)
     raise SystemExit(2)
 print("\n".join(lines))

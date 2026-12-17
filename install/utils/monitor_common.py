@@ -41,7 +41,7 @@ def now_iso() -> str:
 def parse_fixture_json(raw: str, env_name: str) -> dict[str, Any]:
     try:
         payload = json.loads(raw)
-    except (json.JSONDecodeError, TypeError) as exc:
+    except (ValueError, TypeError, RecursionError) as exc:
         print(f"{env_name} must contain valid JSON: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
     if not isinstance(payload, dict):
@@ -70,7 +70,7 @@ def parse_json_command(command: list[str], *, cwd: Path | None = None) -> dict[s
         return None
     try:
         payload = json.loads(completed.stdout)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return None
     return payload if isinstance(payload, dict) else None
 

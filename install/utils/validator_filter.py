@@ -70,7 +70,7 @@ def main():
     except OSError as exc:
         print(f"validator_filter: cannot read {args.path}: {exc}", file=sys.stderr)
         return 2
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         print(f"validator_filter: invalid JSON input: {exc}", file=sys.stderr)
         return 2
 
