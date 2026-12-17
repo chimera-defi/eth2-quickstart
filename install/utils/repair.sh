@@ -52,6 +52,35 @@ load_stats_payload() {
     fi
 }
 
+validate_stats_payload() {
+    local script
+    script="$(cat <<'PY'
+import json
+import sys
+
+raw = sys.stdin.read()
+try:
+    payload = json.loads(raw)
+except json.JSONDecodeError as exc:
+    print(f"repair: invalid stats JSON: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+if not isinstance(payload, dict):
+    print("repair: stats payload must be a JSON object", file=sys.stderr)
+    raise SystemExit(2)
+summary = payload.get("summary", {})
+if not isinstance(summary, dict):
+    print("repair: stats payload summary must be an object", file=sys.stderr)
+    raise SystemExit(2)
+for key in ("issues", "repair_preview"):
+    entries = payload.get(key, [])
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        print(f"repair: stats payload {key} must be a list of objects", file=sys.stderr)
+        raise SystemExit(2)
+PY
+)"
+    python3 -c "$script"
+}
+
 safe_restart_services() {
     local script
     script="$(cat <<'PY'
@@ -123,6 +152,7 @@ PY
 }
 
 payload="$(load_stats_payload)"
+printf '%s' "$payload" | validate_stats_payload
 
 if [[ "$APPLY" == "false" ]]; then
     printf '%s' "$payload" | show_preview
