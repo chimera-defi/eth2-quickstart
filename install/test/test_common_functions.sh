@@ -9,6 +9,8 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=./lib/test_harness.sh
+source "$SCRIPT_DIR/lib/test_harness.sh"
 
 # Source exports and common functions
 source "$PROJECT_ROOT/exports.sh"
@@ -29,35 +31,7 @@ else
     echo "[WARN] Set USE_MOCKS=true and ensure test/lib/mock_functions.sh exists for safe testing"
 fi
 
-test_count=0
-pass_count=0
-fail_count=0
-
 # Test helper functions
-run_test() {
-    local test_name="$1"
-    local test_func="$2"
-    
-    test_count=$((test_count + 1))
-    echo ""
-    echo "=== Test $test_count: $test_name ==="
-    
-    local _rc _e_was=0
-    [[ $- == *e* ]] && _e_was=1
-    set +e
-    ( set -euo pipefail; $test_func )
-    _rc=$?
-    [[ $_e_was -eq 1 ]] && set -e
-    if [[ $_rc -eq 0 ]]; then
-        echo "✅ PASS: $test_name"
-        pass_count=$((pass_count + 1))
-        return 0
-    else
-        echo "❌ FAIL: $test_name"
-        fail_count=$((fail_count + 1))
-        return 1
-    fi
-}
 
 # Test 1: get_latest_release with valid repo
 test_get_latest_release_valid() {
@@ -418,7 +392,6 @@ test_doctor_mev_service_name() {
     return 1
 }
 
-
 # Main test execution
 main() {
     echo "=========================================="
@@ -445,23 +418,8 @@ main() {
     run_test "cron helpers replace/remove by marker" test_cron_helpers_by_marker
     run_test "doctor uses mev unit name (regression)" test_doctor_mev_service_name
 
-    # Print summary
-    echo ""
-    echo "=========================================="
-    echo "Test Summary"
-    echo "=========================================="
-    echo "Total tests: $test_count"
-    echo "Passed: $pass_count"
-    echo "Failed: $fail_count"
-    echo ""
-    
-    if [[ $fail_count -eq 0 ]]; then
-        echo "✅ All tests passed!"
-        return 0
-    else
-        echo "❌ Some tests failed"
-        return 1
-    fi
+    print_summary
+
 }
 
 # Run tests
