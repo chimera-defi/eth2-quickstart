@@ -50,6 +50,18 @@ def parse_fixture_json(raw: str, env_name: str) -> dict[str, Any]:
     return payload
 
 
+def write_json(payload: Any, handle: Any = None, *, indent: int | None = 2) -> None:
+    if handle is None:
+        handle = sys.stdout
+    try:
+        text = json.dumps(payload, indent=indent)
+    except RecursionError:
+        print("JSON payload is nested too deeply to serialize", file=sys.stderr)
+        raise SystemExit(2) from None
+    handle.write(text)
+    handle.write("\n")
+
+
 def run(command: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         command,

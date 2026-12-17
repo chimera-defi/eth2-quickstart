@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -27,6 +26,7 @@ from monitor_common import (  # noqa: E402
     recent_errors,
     repo_status,
     service_statuses,
+    write_json,
 )
 
 
@@ -546,7 +546,7 @@ def main() -> None:
             raise SystemExit(2)
     payload = build_payload()
     if json_output:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 

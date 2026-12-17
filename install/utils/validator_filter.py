@@ -86,7 +86,11 @@ def main():
         v for v in data
         if keep(v, args.min_balance, args.max_balance, wtype, status)
     ]
-    json.dump(raw, sys.stdout)
+    try:
+        json.dump(raw, sys.stdout)
+    except RecursionError:
+        print("validator_filter: input is nested too deeply to serialize", file=sys.stderr)
+        return 2
     return 0
 
 

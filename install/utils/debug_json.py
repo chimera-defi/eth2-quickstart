@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -23,6 +22,7 @@ from monitor_common import (  # noqa: E402
     parse_fixture_json,
     recent_errors,
     systemctl_show,
+    write_json,
 )
 import stats_json  # noqa: E402
 
@@ -260,7 +260,7 @@ def main() -> None:
         return
     payload = build_payload(requested_services=args.service, log_lines=args.lines)
     if args.json:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 

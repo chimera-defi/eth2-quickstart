@@ -16,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from monitor_common import now_iso, parse_fixture_json  # noqa: E402
+from monitor_common import now_iso, parse_fixture_json, write_json  # noqa: E402
 import stats_json  # noqa: E402
 import update_check  # noqa: E402
 
@@ -196,7 +196,7 @@ def write_snapshot() -> dict[str, Any]:
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2)
+            write_json(payload, handle)
             handle.flush()
             os.fsync(handle.fileno())
         stem = base_name[:-5] if base_name.endswith(".json") else base_name
@@ -355,7 +355,7 @@ def main() -> None:
     if args.action == "snapshot":
         payload = write_snapshot()
         if args.json:
-            print(json.dumps(payload, indent=2))
+            write_json(payload)
             return
         print(f"Saved monitor snapshot: {payload['path']}")
         print(
@@ -369,14 +369,14 @@ def main() -> None:
     if args.action == "history":
         payload = build_history_payload(limit=args.limit)
         if args.json:
-            print(json.dumps(payload, indent=2))
+            write_json(payload)
             return
         print_history_human(payload)
         return
 
     payload = build_export_payload()
     if args.json:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_export_human(payload)
 

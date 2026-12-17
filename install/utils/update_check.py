@@ -28,6 +28,7 @@ from monitor_common import (  # noqa: E402
     now_iso,
     parse_fixture_json,
     repo_status,
+    write_json,
 )
 
 
@@ -217,7 +218,7 @@ def main() -> None:
             raise SystemExit(2)
     payload = build_payload()
     if json_output:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 
