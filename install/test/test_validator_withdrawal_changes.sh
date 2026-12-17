@@ -639,6 +639,57 @@ EOF
 }
 
 # shellcheck disable=SC2317
+test_online_guard_refuses_networked_generate() {
+    local temp_root output rc=0
+    temp_root="$(setup_fake_env)"
+    printf '#!/bin/bash\necho "default via 10.0.0.1 dev eth0"\n' > "$temp_root/bin/ip"
+    chmod +x "$temp_root/bin/ip"
+
+    set +e
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --dry-run \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine."
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_force_online_bypasses_guard() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+    printf '#!/bin/bash\necho "default via 10.0.0.1 dev eth0"\n' > "$temp_root/bin/ip"
+    chmod +x "$temp_root/bin/ip"
+
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --dry-run \
+        --force-online \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052)"
+
+    printf '%s\n' "$output" | grep -q "Dry run: no files will be written or submitted."
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
     command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
@@ -666,6 +717,8 @@ run_test "change-submit verifies every record checksum" test_change_submit_verif
 run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_stdin
 run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
 run_test "checksum falls back when cast fails" test_checksum_falls_back_when_cast_fails
+run_test "online guard refuses networked generate" test_online_guard_refuses_networked_generate
+run_test "--force-online bypasses online guard" test_force_online_bypasses_guard
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 print_summary
