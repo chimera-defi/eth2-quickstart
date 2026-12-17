@@ -291,6 +291,10 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh writes keystore password backup world-readable before chmod"
         ok=1
     fi
+    if grep -Eq 'sed .*\$\(openssl rand' "$file"; then
+        echo "monad_install.sh passes keystore password in sudo sed argv"
+        ok=1
+    fi
     return "$ok"
 }
 
