@@ -52,7 +52,10 @@ if ! download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
 fi
 
 log_info "Extracting Reth..."
-tar -xzf "$ARCHIVE_FILE"
+if ! extract_archive "$ARCHIVE_FILE" "$RETH_DIR" 0; then
+    log_error "Failed to extract Reth archive"
+    exit 1
+fi
 rm -f "$ARCHIVE_FILE"
 
 # Tarball contains single 'reth' binary at root

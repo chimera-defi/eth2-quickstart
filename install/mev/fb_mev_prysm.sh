@@ -79,8 +79,10 @@ if ! "$PRYSM_DIR/beacon-chain" generate-auth-secret; then
 fi
 
 ensure_directory "$HOME/secrets"
+chmod 700 "$HOME/secrets"
 rm -f "$HOME/secrets/jwt.hex"
-mv ./jwt.hex "$HOME/secrets/"
+mv ./jwt.hex "$HOME/secrets/jwt.hex"
+ensure_jwt_secret "$HOME/secrets/jwt.hex" || exit 1
 
 # Create systemd services using common functions
 log_info "Creating systemd services..."

@@ -983,6 +983,10 @@ ensure_jwt_secret() {
         log_error "Refusing to use a symlink as JWT secret: $jwt_path"
         return 1
     fi
+    if [[ -e "$jwt_path" && ! -f "$jwt_path" ]]; then
+        log_error "Refusing to use a non-regular file as JWT secret: $jwt_path"
+        return 1
+    fi
 
     mkdir -p "$jwt_dir"
     if ! chmod 700 "$jwt_dir"; then
@@ -990,7 +994,10 @@ ensure_jwt_secret() {
         return 1
     fi
 
-    if [[ ! -f "$jwt_path" ]]; then
+    if [[ ! -s "$jwt_path" ]]; then
+        if [[ -f "$jwt_path" ]]; then
+            log_warn "Existing JWT secret is empty; generating a new secret at $jwt_path"
+        fi
         log_info "Generating JWT secret at $jwt_path"
         if ! (umask 077 && openssl rand -hex 32 > "$jwt_path"); then
             log_error "Failed to generate JWT secret at $jwt_path"
@@ -998,6 +1005,12 @@ ensure_jwt_secret() {
         fi
         log_info "JWT secret generated and secured"
     else
+        local jwt_value
+        jwt_value="$(tr -d '\r\n' < "$jwt_path" 2>/dev/null || true)"
+        if [[ ! "$jwt_value" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            log_error "Refusing to use malformed JWT secret at $jwt_path (expected 64 hex characters)"
+            return 1
+        fi
         log_info "JWT secret already exists at $jwt_path"
     fi
 

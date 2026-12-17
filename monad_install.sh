@@ -145,11 +145,26 @@ log_info "Config files downloaded to /home/monad/"
 # Step 8: Generate keystore password
 # Do NOT use ensure_jwt_secret — that is for Ethereum Engine API JWT, different purpose/format.
 log_info "Generating keystore password..."
-sudo sed -i "s|^KEYSTORE_PASSWORD=.*$|KEYSTORE_PASSWORD='$(openssl rand -base64 32)'|" \
-    /home/monad/.env
+KEYSTORE_PASS="$(openssl rand -base64 32)"
+# Rewrite .env through stdin so the password never appears in any process argv.
+printf '%s\n' "$KEYSTORE_PASS" | sudo sh -c '
+set -e
+IFS= read -r pass
+tmp="$(mktemp /home/monad/.env.XXXXXX)"
+trap "rm -f \"$tmp\"" EXIT
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        KEYSTORE_PASSWORD=*) printf "KEYSTORE_PASSWORD=\047%s\047\n" "$pass" ;;
+        *) printf "%s\n" "$line" ;;
+    esac
+done < /home/monad/.env > "$tmp"
+chown monad:monad "$tmp"
+chmod 600 "$tmp"
+mv "$tmp" /home/monad/.env
+trap - EXIT
+'
 sudo mkdir -p /opt/monad/backup/
 sudo chmod 700 /opt/monad/backup/
-KEYSTORE_PASS=$(sudo grep KEYSTORE_PASSWORD /home/monad/.env | cut -d= -f2)
 printf 'Keystore password: %s\n' "${KEYSTORE_PASS}" | sudo sh -c 'umask 077; cat > /opt/monad/backup/keystore-password-backup && chmod 600 /opt/monad/backup/keystore-password-backup'
 sudo chmod 600 /opt/monad/backup/keystore-password-backup
 log_info "Keystore password generated and backed up to /opt/monad/backup/keystore-password-backup"

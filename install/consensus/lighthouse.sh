@@ -48,7 +48,10 @@ if ! download_file "$LIGHTHOUSE_URL" "$ARCHIVE_FILE"; then
     exit 1
 fi
 
-tar -xvf "$ARCHIVE_FILE"
+if ! extract_archive "$ARCHIVE_FILE" "$LIGHTHOUSE_DIR" 0; then
+    log_error "Failed to extract Lighthouse archive"
+    exit 1
+fi
 # Binary may be in subdir (e.g. lighthouse-v8.1.0-x86_64-unknown-linux-gnu/) or at root
 if [[ -f "$LIGHTHOUSE_DIR/lighthouse" ]]; then
     LIGHTHOUSE_BIN="$LIGHTHOUSE_DIR/lighthouse"

@@ -66,7 +66,10 @@ if ! download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
 fi
 
 log_info "Extracting MEV-Boost..."
-tar -xzf "$ARCHIVE_FILE"
+if ! extract_archive "$ARCHIVE_FILE" "$MEV_BOOST_DIR" 0; then
+    log_error "Failed to extract MEV-Boost archive"
+    exit 1
+fi
 rm -f "$ARCHIVE_FILE"
 
 # Verify binary exists (tarball contains: LICENSE, README.md, mev-boost)

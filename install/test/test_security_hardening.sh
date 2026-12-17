@@ -291,6 +291,10 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh writes keystore password backup world-readable before chmod"
         ok=1
     fi
+    if grep -Eq 'sed .*\$\(openssl rand' "$file"; then
+        echo "monad_install.sh passes keystore password in sudo sed argv"
+        ok=1
+    fi
     return "$ok"
 }
 
@@ -367,11 +371,51 @@ SH
     fi
 }
 
+test_installers_use_validated_extract_archive() {
+    local file ok=0
+    for file in \
+        install/consensus/lighthouse.sh \
+        install/execution/erigon.sh \
+        install/execution/reth.sh \
+        install/mev/install_mev_boost.sh \
+        install/mev/install_commit_boost.sh; do
+        if grep -Eq '^[[:space:]]*tar -x' "$PROJECT_ROOT/$file"; then
+            echo "$file extracts archives with raw tar instead of extract_archive"
+            ok=1
+        fi
+        if ! grep -Fq 'extract_archive ' "$PROJECT_ROOT/$file"; then
+            echo "$file does not call extract_archive"
+            ok=1
+        fi
+    done
+    return "$ok"
+}
+
+test_ensure_jwt_secret_rejects_malformed_and_replaces_empty() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    mkdir -p "$jwt_dir"
+    : > "$jwt_file"
+    ensure_jwt_secret "$jwt_file" >/dev/null || return 1
+    [[ "$(wc -c < "$jwt_file")" -eq 65 ]] || return 1
+    grep -Eq '^[0-9a-fA-F]{64}$' "$jwt_file" || return 1
+    printf 'short-secret\n' > "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted malformed JWT secret"
+        return 1
+    fi
+    [[ "$(cat "$jwt_file")" == "short-secret" ]]
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
 
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
+run_test "installers use validated extract_archive" test_installers_use_validated_extract_archive
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
 run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal
@@ -379,6 +423,7 @@ run_test "extract_archive still extracts safe zip archives" test_extract_archive
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
+run_test "ensure_jwt_secret rejects malformed and replaces empty" test_ensure_jwt_secret_rejects_malformed_and_replaces_empty
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths

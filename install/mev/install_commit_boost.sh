@@ -76,7 +76,10 @@ fi
 
 # Extract the binary from the tarball
 log_info "Extracting Commit-Boost binary..."
-tar -xzf commit-boost.tar.gz
+if ! extract_archive "commit-boost.tar.gz" "$COMMIT_BOOST_DIR" 0; then
+    log_error "Failed to extract Commit-Boost archive"
+    exit 1
+fi
 rm -f commit-boost.tar.gz
 chmod +x commit-boost
 

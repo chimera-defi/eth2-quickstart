@@ -52,10 +52,9 @@ chmod 700 "$HOME/secrets"
 if [[ ! -s "$HOME/secrets/jwt.hex" ]]; then
     log_info "Generating JWT secret..."
     ./prysm.sh beacon-chain generate-auth-secret
-    mv ./jwt.hex "$HOME/secrets/"
-else
-    log_info "JWT secret already exists"
+    mv ./jwt.hex "$HOME/secrets/jwt.hex"
 fi
+ensure_jwt_secret "$HOME/secrets/jwt.hex" || exit 1
 
 # Create temporary directory for custom configuration
 create_temp_config_dir

@@ -104,5 +104,27 @@ else
     fail "eth2qs credentials check-address routes to validator_credentials.sh"
 fi
 
+# 8. EL JSON-RPC payload is JSON-encoded (quotes in address cannot break it)
+PAYLOAD_FILE="$(mktemp)"
+trap 'rm -f "$PAYLOAD_FILE"' EXIT
+OUT=$(PAYLOAD_FILE="$PAYLOAD_FILE" bash -c "
+    . \"$VC\"
+    curl() {
+        local prev='' data=''
+        for a in \"\$@\"; do
+            [[ \"\$prev\" == '-d' ]] && data=\"\$a\"
+            prev=\"\$a\"
+        done
+        printf '%s' \"\$data\" > \"\$PAYLOAD_FILE\"
+        echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x\"}'
+    }
+    _query_address_type 'http://mock:8545' '0xdeadbeef\";x'
+" 2>&1 || true)
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["params"][0] == sys.argv[2]' "$PAYLOAD_FILE" '0xdeadbeef";x' 2>/dev/null; then
+    pass "EL RPC payload escapes quotes in address"
+else
+    fail "EL RPC payload escapes quotes in address"
+fi
+
 echo "Summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
