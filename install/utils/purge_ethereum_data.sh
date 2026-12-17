@@ -318,7 +318,7 @@ delete_directory_contents_safely() {
             continue
         fi
 
-        if [[ -d "$item" ]] && has_preserved_descendant "$item"; then
+        if [[ ! -L "$item" && -d "$item" ]] && has_preserved_descendant "$item"; then
             log_info "Descending into protected parent directory: $item"
             delete_directory_contents_safely "$item"
             continue
@@ -339,6 +339,10 @@ delete_directory_contents_safely() {
 
 delete_directories() {
     for dir in "${DATA_DIRS[@]}"; do
+        if [[ -L "$dir" ]]; then
+            log_warn "Skipping symlinked data directory: $dir"
+            continue
+        fi
         if [[ -d "$dir" ]]; then
             if path_is_preserved "$dir"; then
                 log_info "Preserving protected directory: $dir"
