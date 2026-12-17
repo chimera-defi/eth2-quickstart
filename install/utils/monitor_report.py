@@ -95,6 +95,10 @@ def build_export_payload(
                 if not isinstance(value, str):
                     print(f"Invalid {label}: summary.status must be a string", file=sys.stderr)
                     raise SystemExit(2)
+            elif key == "repo_behind_commits" and value is None:
+                # update_check reports null when the checkout has no upstream or
+                # git provenance cannot be determined.
+                continue
             elif not isinstance(value, int) or isinstance(value, bool):
                 print(f"Invalid {label}: summary.{key} must be an integer", file=sys.stderr)
                 raise SystemExit(2)

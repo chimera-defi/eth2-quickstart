@@ -52,6 +52,27 @@ class MonitorReportTest(unittest.TestCase):
         self.assertEqual(len(payload["top_issues"]), 2)
         self.assertEqual(len(payload["update_findings"]), 2)
 
+    def test_export_accepts_unknown_repo_behind_commits(self):
+        payload = monitor_report.build_export_payload(
+            stats_payload={
+                "summary": {
+                    "status": "pass",
+                    "services_failed": 0,
+                    "issues_detected": 0,
+                },
+                "issues": [],
+            },
+            update_payload={
+                "summary": {
+                    "status": "info",
+                    "outdated_components": 0,
+                    "repo_behind_commits": None,
+                },
+                "checks": [],
+            },
+        )
+        self.assertIsNone(payload["summary"]["repo_behind_commits"])
+
     def test_snapshot_filename_normalizes_utc_suffix(self):
         self.assertEqual(
             monitor_report.snapshot_filename("2026-12-15T14:11:00.123456+00:00"),
@@ -393,6 +414,10 @@ class MonitorReportTest(unittest.TestCase):
             (
                 {"summary": {"status": "pass", "services_failed": "1", "issues_detected": 0}, "issues": []},
                 json.loads(valid_update),
+            ),
+            (
+                json.loads(valid_stats),
+                {"summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": "2"}, "checks": []},
             ),
         )
         for stats_payload, update_payload in malformed_cases:
