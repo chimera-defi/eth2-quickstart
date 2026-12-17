@@ -367,11 +367,32 @@ SH
     fi
 }
 
+test_installers_use_validated_extract_archive() {
+    local file ok=0
+    for file in \
+        install/consensus/lighthouse.sh \
+        install/execution/erigon.sh \
+        install/execution/reth.sh \
+        install/mev/install_mev_boost.sh \
+        install/mev/install_commit_boost.sh; do
+        if grep -Eq '^[[:space:]]*tar -x' "$PROJECT_ROOT/$file"; then
+            echo "$file extracts archives with raw tar instead of extract_archive"
+            ok=1
+        fi
+        if ! grep -Fq 'extract_archive ' "$PROJECT_ROOT/$file"; then
+            echo "$file does not call extract_archive"
+            ok=1
+        fi
+    done
+    return "$ok"
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
 
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
+run_test "installers use validated extract_archive" test_installers_use_validated_extract_archive
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
 run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal

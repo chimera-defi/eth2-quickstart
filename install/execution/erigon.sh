@@ -55,7 +55,10 @@ if ! download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
 fi
 
 log_info "Extracting Erigon..."
-tar -xzf "$ARCHIVE_FILE"
+if ! extract_archive "$ARCHIVE_FILE" "$ERIGON_DIR" 0; then
+    log_error "Failed to extract Erigon archive"
+    exit 1
+fi
 rm -f "$ARCHIVE_FILE"
 
 # Move binaries from extracted dir to ERIGON_DIR (erigon_v3.3.7_linux_amd64/ -> .)
