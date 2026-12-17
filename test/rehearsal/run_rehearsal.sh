@@ -7,6 +7,11 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${1:-$ROOT/eth2qs_rehearsal.txt}"
+OUT_DIR="$(dirname -- "$OUT")"
+if [[ ! -d "$OUT_DIR" ]]; then
+  echo "transcript output directory does not exist: $OUT_DIR" >&2
+  exit 1
+fi
 W="$(mktemp -d)"; MOCK_PID=""
 cleanup() { if [[ -n "$MOCK_PID" ]]; then kill "$MOCK_PID" 2>/dev/null; wait "$MOCK_PID" 2>/dev/null; fi; rm -rf "$W"; }
 trap cleanup EXIT
@@ -192,4 +197,8 @@ step "Step 7: audit after consolidation"
 run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
 } > "$W/transcript.txt"
 if [[ "$FAILS" -ne 0 || ! -s "$W/chain.log" ]]; then echo "rehearsal FAILED ($FAILS step(s) exited non-zero); transcript not written" >&2; exit 1; fi
-cp "$W/transcript.txt" "$OUT"; echo "wrote $OUT"
+if ! cp "$W/transcript.txt" "$OUT"; then
+  echo "failed to write transcript to $OUT" >&2
+  exit 1
+fi
+echo "wrote $OUT"

@@ -290,6 +290,50 @@ class MonitorReportTest(unittest.TestCase):
         self.assertEqual(leftovers, [])
         self.assertEqual(history["summary"]["entries"], 6)
 
+    def test_history_orders_collision_suffix_snapshots_newest_first(self):
+        fake_update = json.dumps(
+            {
+                "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                "checks": [],
+            }
+        )
+
+        def fake_stats(issues):
+            return json.dumps(
+                {
+                    "summary": {"status": "warn", "services_failed": 0, "issues_detected": issues},
+                    "issues": [{"kind": "x", "severity": "warn", "summary": "s"}],
+                }
+            )
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(
+            monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"
+        ):
+            env = {
+                monitor_report.MONITOR_DIR_ENV: tmpdir,
+                monitor_report.MONITOR_UPDATE_FIXTURE_ENV: fake_update,
+            }
+            for issues in (1, 2, 3):
+                env[monitor_report.MONITOR_STATS_FIXTURE_ENV] = fake_stats(issues)
+                with patch.dict(os.environ, env, clear=False):
+                    monitor_report.write_snapshot()
+            with patch.dict(os.environ, env, clear=False):
+                history = monitor_report.build_history_payload(limit=10)
+
+        names = [Path(entry["path"]).name for entry in history["entries"]]
+        self.assertEqual(
+            names,
+            [
+                "2026-12-15T120000Z-3.json",
+                "2026-12-15T120000Z-2.json",
+                "2026-12-15T120000Z.json",
+            ],
+        )
+        self.assertEqual(history["entries"][0]["summary"]["issues_detected"], 3)
+        self.assertEqual(history["entries"][0]["delta"]["issues_detected"], 1)
+        self.assertEqual(history["entries"][1]["delta"]["issues_detected"], 1)
+        self.assertNotIn("delta", history["entries"][2])
+
     def test_malformed_fixtures_and_payloads_exit_cleanly(self):
         valid_stats = json.dumps(
             {

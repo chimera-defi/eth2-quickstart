@@ -499,6 +499,32 @@ except Exception:
 "
 }
 
+# Query the current EIP-7251 consolidation fee. Unlike query_execution_chain_id_hex,
+# this must fail closed: substituting zero for an unavailable/error response sends a
+# transaction that the consolidation predeploy rejects for insufficient value.
+query_consolidation_fee_hex() {
+    local el_rpc="$1"
+    local consolidation_contract="$2"
+    local fee_body
+    fee_body=$(cat <<EOF
+{"jsonrpc":"2.0","method":"eth_call","params":[{"to":"${consolidation_contract}","data":"0x"},"latest"],"id":1}
+EOF
+)
+    curl -sf --max-time 5         -X POST "$el_rpc"         -H "Content-Type: application/json"         -d "$fee_body"         2>/dev/null | python3 -c "
+import json, re, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if not isinstance(d, dict) or 'error' in d:
+    sys.exit(1)
+result = d.get('result')
+if not isinstance(result, str) or not re.fullmatch(r'0x[0-9a-fA-F]+', result):
+    sys.exit(1)
+print(result)
+"
+}
+
 prepare_consolidation_signer() {
     local priv_key="$1"
     local keystore_dir="$2"
@@ -720,26 +746,20 @@ EOF
 
     log_info "Connected execution chainId: ${chain_id_dec}"
 
-    # EIP-7251 fee getter is selected by zero-length calldata.
+    # EIP-7251 fee getter is selected by zero-length calldata. Fail closed when
+    # the RPC/errors are unusable: a zero-value fallback only produces a reverting
+    # consolidation transaction while still charging the sender gas.
     local fee_hex
-    local fee_body
-    fee_body=$(cat <<EOF
-{"jsonrpc":"2.0","method":"eth_call","params":[{"to":"${consolidation_contract}","data":"0x"},"latest"],"id":1}
-EOF
-)
-    fee_hex=$(curl -sf --max-time 5         -X POST "$el_rpc"         -H "Content-Type: application/json"         -d "$fee_body"         2>/dev/null | python3 -c "
-import json, sys
-d = json.load(sys.stdin)
-print(d.get('result', '0x0'))
-" 2>/dev/null || echo "0x0")
+    if ! fee_hex=$(query_consolidation_fee_hex "$el_rpc" "$consolidation_contract"); then
+        log_error "Could not query the consolidation fee from the execution layer. Refusing to submit an underpaid consolidation transaction."
+        return 1
+    fi
 
-    local fee_dec=0
-    if [[ -n "$fee_hex" && "$fee_hex" != "0x" && "$fee_hex" != "0x0" ]]; then
-        fee_dec=$(python3 -c 'import re, sys; s = sys.argv[1]; print(int(s, 16) if re.fullmatch(r"0x[0-9a-fA-F]+", s) else "")' "$fee_hex" 2>/dev/null || true)
-        if [[ -z "$fee_dec" ]]; then
-            log_error "Execution layer returned an invalid consolidation fee: ${fee_hex:-empty}"
-            return 1
-        fi
+    local fee_dec
+    fee_dec=$(python3 -c 'import sys; print(int(sys.argv[1], 16))' "$fee_hex" 2>/dev/null || true)
+    if [[ -z "$fee_dec" ]]; then
+        log_error "Execution layer returned an invalid consolidation fee: ${fee_hex:-empty}"
+        return 1
     fi
     local fee_eth
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
