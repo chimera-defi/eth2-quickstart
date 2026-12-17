@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.normpath(os.path.join(HERE, "..", "public"))
@@ -119,51 +120,61 @@ VARIANTS = {
 }
 
 
+def render_card(chrome, name, doc):
+    html_path = None
+    temp_png = None
+    destination = os.path.join(PUBLIC, name + ".png")
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as html:
+            html.write(doc)
+            html_path = html.name
+        temp_fd, temp_png = tempfile.mkstemp(
+            prefix=f".{name}-", suffix=".png", dir=PUBLIC
+        )
+        os.close(temp_fd)
+        os.unlink(temp_png)
+        subprocess.run(
+            [
+                chrome,
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--disable-dev-shm-usage",
+                "--hide-scrollbars",
+                "--force-color-profile=srgb",
+                "--run-all-compositor-stages-before-draw",
+                "--virtual-time-budget=2500",
+                "--window-size=1200,630",
+                "--screenshot=" + temp_png,
+                "file://" + html_path,
+            ],
+            check=True,
+            timeout=60,
+            stdout=subprocess.DEVNULL,
+        )
+        validate_png(temp_png)
+        os.replace(temp_png, destination)
+        temp_png = None
+        return f"{name}.png -> {os.path.getsize(destination)} bytes"
+    finally:
+        for path in (html_path, temp_png):
+            if path and os.path.exists(path):
+                os.unlink(path)
+
+
 def main():
     chrome = find_chrome()
     if not chrome:
         sys.exit("No Chromium found. Set CHROME_BIN to a Chrome/Chromium binary and re-run.")
     os.makedirs(PUBLIC, exist_ok=True)
-    for name, doc in VARIANTS.items():
-        html_path = None
-        temp_png = None
-        destination = os.path.join(PUBLIC, name + ".png")
-        try:
-            with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as html:
-                html.write(doc)
-                html_path = html.name
-            temp_fd, temp_png = tempfile.mkstemp(
-                prefix=f".{name}-", suffix=".png", dir=PUBLIC
-            )
-            os.close(temp_fd)
-            os.unlink(temp_png)
-            subprocess.run(
-                [
-                    chrome,
-                    "--headless=new",
-                    "--no-sandbox",
-                    "--disable-gpu",
-                    "--disable-dev-shm-usage",
-                    "--hide-scrollbars",
-                    "--force-color-profile=srgb",
-                    "--run-all-compositor-stages-before-draw",
-                    "--virtual-time-budget=2500",
-                    "--window-size=1200,630",
-                    "--screenshot=" + temp_png,
-                    "file://" + html_path,
-                ],
-                check=True,
-                timeout=60,
-                stdout=subprocess.DEVNULL,
-            )
-            validate_png(temp_png)
-            os.replace(temp_png, destination)
-            temp_png = None
-            print(f"{name}.png -> {os.path.getsize(destination)} bytes")
-        finally:
-            for path in (html_path, temp_png):
-                if path and os.path.exists(path):
-                    os.unlink(path)
+    workers = min(len(VARIANTS), max(1, os.cpu_count() or 1))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [
+            pool.submit(render_card, chrome, name, doc)
+            for name, doc in VARIANTS.items()
+        ]
+        for future in futures:
+            print(future.result())
 
 
 if __name__ == "__main__":

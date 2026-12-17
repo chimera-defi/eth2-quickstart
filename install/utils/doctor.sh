@@ -121,9 +121,30 @@ record_warn() {
 # HELPER FUNCTIONS (uses check_port, check_service_status from common_functions.sh)
 # =============================================================================
 
-# Alias for backward compatibility
+# Alias for backward compatibility. Shares one batched `systemctl show` probe
+# across all doctor service checks when common_functions provides it.
+declare -A SERVICE_STATUS_CACHE=()
+
+prefetch_service_statuses() {
+    local service status
+
+    if ! declare -F check_service_statuses >/dev/null 2>&1; then
+        return 0
+    fi
+    while IFS='=' read -r service status; do
+        if [[ -n "$service" && -n "$status" ]]; then
+            SERVICE_STATUS_CACHE["$service"]="$status"
+        fi
+    done < <(check_service_statuses eth1 cl validator mev commit-boost-pbs commit-boost-signer fail2ban)
+}
+
 check_service() {
-    check_service_status "$1"
+    local service="$1"
+    if [[ -n "${SERVICE_STATUS_CACHE[$service]:-}" ]]; then
+        printf '%s\n' "${SERVICE_STATUS_CACHE[$service]}"
+        return 0
+    fi
+    check_service_status "$service"
 }
 
 show_optional_info() {
@@ -308,15 +329,25 @@ if [[ "$JSON_OUTPUT" == "false" ]]; then
     echo -e "${BLUE}[2/7] Network Connectivity${NC}"
 fi
 
+# Run both connectivity probes concurrently so an unreachable host costs one
+# connect timeout instead of two.
+exec 3< <(if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+exec 4< <(if curl -sf --connect-timeout 5 https://beaconstate.ethstaker.cc >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+github_probe=""
+checkpoint_probe=""
+IFS= read -r github_probe <&3 || true
+IFS= read -r checkpoint_probe <&4 || true
+exec 3<&- 4<&-
+
 # Check internet connectivity
-if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then
+if [[ "$github_probe" == "ok" ]]; then
     record_pass "Internet connectivity (GitHub API reachable)"
 else
     record_fail "Internet connectivity" "Cannot reach GitHub API"
 fi
 
 # Check Ethereum network connectivity
-if curl -sf --connect-timeout 5 https://beaconstate.ethstaker.cc >/dev/null 2>&1; then
+if [[ "$checkpoint_probe" == "ok" ]]; then
     record_pass "Beacon checkpoint sync endpoint reachable"
 else
     record_warn "Beacon checkpoint sync endpoint" "May affect initial sync speed"
@@ -341,6 +372,8 @@ fi
 if [[ "$JSON_OUTPUT" == "false" ]]; then
     echo -e "${BLUE}[3/7] Service Status${NC}"
 fi
+
+prefetch_service_statuses
 
 record_service_health "eth1" "Execution client (eth1)"
 record_service_health "cl" "Consensus client (cl)"

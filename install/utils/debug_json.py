@@ -83,10 +83,21 @@ def _safe_pid(value: str) -> int | None:
     return pid if pid > 0 else None
 
 
-def service_debug(service: str, *, service_state: str, log_lines: int) -> dict[str, Any]:
+def service_debug(
+    service: str,
+    *,
+    service_state: str,
+    log_lines: int,
+    ports_snapshot: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     unit = systemctl_show(service, *UNIT_PROPERTIES)
     pid = _safe_pid(unit.get("ExecMainPID", ""))
-    logs = journal_lines(service, lines=log_lines)
+    journal_max = max(log_lines, 200)
+    logs = journal_lines(service, lines=journal_max)
+    if ports_snapshot is None:
+        sockets = listening_ports(pid=pid)
+    else:
+        sockets = listening_ports(pid=pid, snapshot=ports_snapshot)
     return {
         "service": service,
         "status": service_state,
@@ -99,8 +110,8 @@ def service_debug(service: str, *, service_state: str, log_lines: int) -> dict[s
             "exec_start": unit.get("ExecStart"),
             "main_pid": pid,
         },
-        "recent_error": recent_errors(service, lines=max(log_lines, 200)),
-        "listen_sockets": listening_ports(pid=pid),
+        "recent_error": recent_errors(service, lines=journal_max, journal=logs),
+        "listen_sockets": sockets,
         "recent_log_tail": logs[-log_lines:],
     }
 
@@ -114,8 +125,14 @@ def build_payload(*, requested_services: list[str] | None = None, log_lines: int
     validated_requested = _validate_services(requested)
     stats_payload = stats_json.build_payload(service_names=validated_requested or None)
     services = _selected_services(validated_requested, stats_payload["service_states"])
+    ports_snapshot = listening_ports() if services else []
     debug_services = [
-        service_debug(service, service_state=stats_payload["service_states"][service], log_lines=log_lines)
+        service_debug(
+            service,
+            service_state=stats_payload["service_states"][service],
+            log_lines=log_lines,
+            ports_snapshot=ports_snapshot,
+        )
         for service in services
     ]
     failing_services = sum(1 for item in debug_services if item["status"] == "failed")

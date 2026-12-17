@@ -134,9 +134,13 @@ ensure_docker_e2e_keys() {
 check_port() {
     local port="$1"
     
-    # Try ss first (most common)
+    # Try ss first (most common). Cache the socket listing for the current shell
+    # so probing several ports (doctor, MEV tests) does not spawn ss once per port.
     if command_exists ss; then
-        ss -tlnp 2>/dev/null | grep -q ":$port " && return 0
+        if [[ -z "${_ETH2QS_SS_LISTING+x}" ]]; then
+            _ETH2QS_SS_LISTING="$(ss -tlnp 2>/dev/null || true)"
+        fi
+        grep -q ":$port " <<< "$_ETH2QS_SS_LISTING" && return 0
     # Fall back to netstat
     elif command_exists netstat; then
         netstat -tlnp 2>/dev/null | grep -q ":$port " && return 0
@@ -217,6 +221,82 @@ check_service_status() {
     else
         echo "disabled"
     fi
+}
+
+# Map one `systemctl show` property block to the check_service_status() vocabulary.
+_service_status_from_show_props() {
+    local load_state="$1"
+    local active_state="$2"
+    local unit_file_state="$3"
+
+    if [[ "$load_state" == "not-found" ]]; then
+        echo "not_installed"
+        return
+    fi
+    case "$active_state" in
+        active|reloading|refreshing)
+            echo "running"
+            return
+            ;;
+    esac
+    case "$unit_file_state" in
+        enabled|enabled-runtime|alias|static|indirect|generated|transient)
+            echo "stopped"
+            ;;
+        *)
+            echo "disabled"
+            ;;
+    esac
+}
+
+# Batch form of check_service_status: prints "service=status" for each argument
+# using one `systemctl show` call. Falls back to per-service probes when show
+# returns no usable data (stubs, non-systemd hosts).
+check_service_statuses() {
+    local service line key value
+    local current_id="" load_state="" active_state="" unit_file_state=""
+    local show_output=""
+    local -A states=()
+    local -A seen=()
+
+    if [[ $# -eq 0 ]]; then
+        return 0
+    fi
+
+    show_output="$(systemctl show "$@" -p Id -p LoadState -p ActiveState -p UnitFileState 2>/dev/null || true)"
+    if [[ -n "$show_output" ]]; then
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            if [[ -z "${line//[[:space:]]/}" ]]; then
+                if [[ -n "$current_id" ]]; then
+                    service="${current_id%.service}"
+                    states["$service"]="$(_service_status_from_show_props "$load_state" "$active_state" "$unit_file_state")"
+                    seen["$service"]=1
+                fi
+                current_id="" load_state="" active_state="" unit_file_state=""
+                continue
+            fi
+            IFS='=' read -r key value <<< "$line"
+            case "$key" in
+                Id) current_id="$value" ;;
+                LoadState) load_state="$value" ;;
+                ActiveState) active_state="$value" ;;
+                UnitFileState) unit_file_state="$value" ;;
+            esac
+        done <<< "$show_output"
+        if [[ -n "$current_id" ]]; then
+            service="${current_id%.service}"
+            states["$service"]="$(_service_status_from_show_props "$load_state" "$active_state" "$unit_file_state")"
+            seen["$service"]=1
+        fi
+    fi
+
+    for service in "$@"; do
+        if [[ -n "${seen[$service]:-}" ]]; then
+            printf '%s=%s\n' "$service" "${states[$service]}"
+        else
+            printf '%s=%s\n' "$service" "$(check_service_status "$service")"
+        fi
+    done
 }
 
 # Detect hardware profile based on RAM
