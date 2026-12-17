@@ -230,8 +230,21 @@ def _snapshot_summary(payload: dict[str, Any]) -> dict[str, Any] | None:
     return summary
 
 
+def _snapshot_order_key(path: Path) -> tuple[str, int, str]:
+    name = path.name
+    base = name
+    ordinal = 1
+    if name.endswith(".json"):
+        stem = name[:-5]
+        base_stem, sep, suffix = stem.rpartition("-")
+        if sep and suffix.isdigit():
+            base = base_stem + ".json"
+            ordinal = int(suffix)
+    return (base, ordinal, name)
+
+
 def build_history_payload(limit: int = 5) -> dict[str, Any]:
-    paths = sorted(snapshots_dir().glob("*.json"), reverse=True)
+    paths = sorted(snapshots_dir().glob("*.json"), key=_snapshot_order_key, reverse=True)
     entries: list[dict[str, Any]] = []
     if limit <= 0:
         paths = []
