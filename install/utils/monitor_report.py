@@ -32,7 +32,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("-h", "--help", action="store_true")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.limit < 0:
+        print("--limit must be zero or greater", file=sys.stderr)
+        raise SystemExit(2)
+    return args
 
 
 def monitor_dir() -> Path:
@@ -103,8 +107,20 @@ def build_export_payload(
                 print(f"Invalid {label}: summary.{key} must be an integer", file=sys.stderr)
                 raise SystemExit(2)
         entries = data.get(list_key, [])
-        if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
-            print(f"Invalid {label}: {list_key} must be a list of objects", file=sys.stderr)
+        required_entry_keys = {
+            "issues": ("severity", "kind", "summary"),
+            "checks": ("component", "status", "summary"),
+        }[list_key]
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, dict)
+            or any(field not in entry for field in required_entry_keys)
+            for entry in entries
+        ):
+            print(
+                f"Invalid {label}: {list_key} must be a list of objects with "
+                f"{', '.join(required_entry_keys)}",
+                file=sys.stderr,
+            )
             raise SystemExit(2)
     top_issues = [
         issue
