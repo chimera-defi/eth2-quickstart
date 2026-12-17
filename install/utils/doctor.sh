@@ -329,15 +329,25 @@ if [[ "$JSON_OUTPUT" == "false" ]]; then
     echo -e "${BLUE}[2/7] Network Connectivity${NC}"
 fi
 
+# Run both connectivity probes concurrently so an unreachable host costs one
+# connect timeout instead of two.
+exec 3< <(if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+exec 4< <(if curl -sf --connect-timeout 5 https://beaconstate.ethstaker.cc >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+github_probe=""
+checkpoint_probe=""
+IFS= read -r github_probe <&3 || true
+IFS= read -r checkpoint_probe <&4 || true
+exec 3<&- 4<&-
+
 # Check internet connectivity
-if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then
+if [[ "$github_probe" == "ok" ]]; then
     record_pass "Internet connectivity (GitHub API reachable)"
 else
     record_fail "Internet connectivity" "Cannot reach GitHub API"
 fi
 
 # Check Ethereum network connectivity
-if curl -sf --connect-timeout 5 https://beaconstate.ethstaker.cc >/dev/null 2>&1; then
+if [[ "$checkpoint_probe" == "ok" ]]; then
     record_pass "Beacon checkpoint sync endpoint reachable"
 else
     record_warn "Beacon checkpoint sync endpoint" "May affect initial sync speed"
