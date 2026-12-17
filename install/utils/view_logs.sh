@@ -13,6 +13,18 @@ LINES=50
 FOLLOW=false
 MODE="latest"
 
+usage() {
+    cat <<EOF
+Usage: $0 [--list|--run1|--run2|--security] [-n N] [-f]
+  --list     List all logs
+  --run1     Latest run_1.sh log
+  --run2     Latest run_2.sh log
+  --security Latest security validation log
+  -n N       Show last N lines (default 50)
+  -f         Follow (like tail -f)
+EOF
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --list)
@@ -31,8 +43,20 @@ while [[ $# -gt 0 ]]; do
             MODE="security"
             shift
             ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
         -n)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: -n requires a positive integer" >&2
+                exit 2
+            fi
             LINES="$2"
+            if [[ ! "$LINES" =~ ^[0-9]+$ || "$LINES" =~ ^0+$ ]]; then
+                echo "Error: -n must be a positive integer, got: $LINES" >&2
+                exit 2
+            fi
             shift 2
             ;;
         -f)
@@ -40,14 +64,9 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         *)
-            echo "Usage: $0 [--list|--run1|--run2|--security] [-n N] [-f]"
-            echo "  --list     List all logs"
-            echo "  --run1     Latest run_1.sh log"
-            echo "  --run2     Latest run_2.sh log"
-            echo "  --security Latest security validation log"
-            echo "  -n N       Show last N lines (default 50)"
-            echo "  -f         Follow (like tail -f)"
-            exit 0
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 2
             ;;
     esac
 done
