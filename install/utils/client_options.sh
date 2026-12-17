@@ -20,31 +20,46 @@ if [[ ! -f "$OPTIONS_FILE" ]]; then
     exit 1
 fi
 
-case "${1:-}" in
+if [[ $# -gt 1 ]]; then
+    echo "Error: unexpected extra argument(s): ${*:2}" >&2
+    usage >&2
+    exit 1
+fi
+
+if [[ $# -eq 0 ]]; then
+    python3 - "$OPTIONS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+try:
+    data = json.loads(Path(sys.argv[1]).read_text())
+    lines = [
+        "Execution clients: " + ", ".join(data["execution_clients"]),
+        "Consensus clients: " + ", ".join(data["consensus_clients"]),
+        "MEV options: " + ", ".join(data["mev_options"]),
+        "ETHGas requires: " + f"mev={data['ethgas_requires']['mev']}",
+        "Common presets:",
+    ]
+    for preset in data["common_presets"]:
+        lines.append(
+            f"  - {preset['name']}: execution={preset['execution']} "
+            f"consensus={preset['consensus']} mev={preset['mev']} ethgas={preset['ethgas']}"
+        )
+except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+    print(f"client_options: invalid options file {sys.argv[1]}: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+print("\n".join(lines))
+PY
+    exit $?
+fi
+
+case "$1" in
     --json)
         cat "$OPTIONS_FILE"
         ;;
     -h|--help)
         usage
-        ;;
-    "")
-        python3 - "$OPTIONS_FILE" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-data = json.loads(Path(sys.argv[1]).read_text())
-print("Execution clients:", ", ".join(data["execution_clients"]))
-print("Consensus clients:", ", ".join(data["consensus_clients"]))
-print("MEV options:", ", ".join(data["mev_options"]))
-print("ETHGas requires:", f"mev={data['ethgas_requires']['mev']}")
-print("Common presets:")
-for preset in data["common_presets"]:
-    print(
-        f"  - {preset['name']}: execution={preset['execution']} "
-        f"consensus={preset['consensus']} mev={preset['mev']} ethgas={preset['ethgas']}"
-    )
-PY
         ;;
     *)
         usage >&2
