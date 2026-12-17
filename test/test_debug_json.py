@@ -52,6 +52,65 @@ class DebugJsonTest(unittest.TestCase):
         self.assertEqual(payload["services"][0]["listen_sockets"][0]["local_address"], "127.0.0.1:5052")
 
 
+    def test_service_debug_reuses_one_journal_fetch(self):
+        unit = {
+            "LoadState": "loaded",
+            "UnitFileState": "enabled",
+            "ActiveState": "active",
+            "SubState": "running",
+            "FragmentPath": "/etc/systemd/system/cl.service",
+            "ExecStart": "/usr/bin/cl",
+            "ExecMainPID": "4242",
+        }
+        lines = ["ok", "ERROR boom"]
+        with (
+            patch.object(debug_json, "systemctl_show", return_value=unit),
+            patch.object(debug_json, "journal_lines", return_value=lines) as journal_mock,
+            patch.object(
+                debug_json,
+                "recent_errors",
+                return_value={"service": "cl", "count": 1, "sample": "ERROR boom"},
+            ) as recent_mock,
+            patch.object(debug_json, "listening_ports", return_value=[]),
+        ):
+            result = debug_json.service_debug("cl", service_state="running", log_lines=10)
+
+        journal_mock.assert_called_once_with("cl", lines=200)
+        recent_mock.assert_called_once_with("cl", lines=200, journal=lines)
+        self.assertEqual(result["recent_log_tail"], lines)
+        self.assertEqual(result["recent_error"]["count"], 1)
+
+    def test_build_payload_shares_listen_socket_snapshot(self):
+        fake_stats = {
+            "summary": {"status": "warn", "issues_detected": 1},
+            "issues": [],
+            "doctor_summary": {"status": "warn"},
+            "repo_status": None,
+            "service_states": {"eth1": "running", "cl": "running"},
+        }
+        ports = [
+            {
+                "local_address": "127.0.0.1:8551",
+                "peer_address": "0.0.0.0:*",
+                "raw": 'LISTEN 0 4096 127.0.0.1:8551 0.0.0.0:* users:(("geth",pid=4242,fd=7))',
+            }
+        ]
+        with (
+            patch.object(debug_json.stats_json, "build_payload", return_value=fake_stats),
+            patch.object(debug_json, "systemctl_show", return_value={"ExecMainPID": "4242"}),
+            patch.object(debug_json, "journal_lines", return_value=[]),
+            patch.object(debug_json, "recent_errors", return_value=None),
+            patch.object(debug_json, "listening_ports", return_value=ports) as ports_mock,
+        ):
+            payload = debug_json.build_payload(requested_services=["eth1", "cl"], log_lines=10)
+
+        self.assertEqual(ports_mock.call_args_list[0].kwargs, {})
+        self.assertEqual(
+            [call.kwargs.get("snapshot") for call in ports_mock.call_args_list[1:]],
+            [ports, ports],
+        )
+        self.assertEqual(payload["services"][0]["listen_sockets"][0]["local_address"], "127.0.0.1:8551")
+
     def test_parse_args_and_validate_services(self):
         args = debug_json.parse_args(["--json", "--service", "cl", "--service", "cl", "--lines", "7"])
         self.assertTrue(args.json)

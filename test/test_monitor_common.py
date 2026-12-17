@@ -107,6 +107,15 @@ class ListeningPortsTest(unittest.TestCase):
         with patch.object(monitor_common, "run", return_value=completed("", returncode=1)):
             self.assertEqual(monitor_common.listening_ports(), [])
 
+    def test_snapshot_filters_by_pid_without_running_ss(self):
+        with patch.object(monitor_common, "run", return_value=completed(self.SS_OUTPUT)):
+            snapshot = monitor_common.listening_ports()
+        with patch.object(monitor_common, "run", side_effect=AssertionError("ss should not run")):
+            filtered = monitor_common.listening_ports(pid=4242, snapshot=snapshot)
+            all_ports = monitor_common.listening_ports(snapshot=snapshot)
+        self.assertEqual([item["local_address"] for item in filtered], ["127.0.0.1:8551"])
+        self.assertEqual(len(all_ports), 2)
+
 
 class ParseJsonCommandTest(unittest.TestCase):
     def test_returns_dict_for_valid_json_even_on_nonzero_exit(self):

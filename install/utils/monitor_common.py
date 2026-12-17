@@ -171,8 +171,15 @@ def journal_lines(service: str, *, lines: int = 50) -> list[str]:
     return [line.rstrip() for line in completed.stdout.splitlines() if line.strip()]
 
 
-def recent_errors(service: str, *, lines: int = 200) -> dict[str, object] | None:
-    matches = [line for line in journal_lines(service, lines=lines) if "error" in line.lower()]
+def recent_errors(
+    service: str,
+    *,
+    lines: int = 200,
+    journal: list[str] | None = None,
+) -> dict[str, object] | None:
+    if journal is None:
+        journal = journal_lines(service, lines=lines)
+    matches = [line for line in journal if "error" in line.lower()]
     if not matches:
         return None
     return {"service": service, "count": len(matches), "sample": matches[-1]}
@@ -296,15 +303,9 @@ def compare_versions(current: str | None, latest: str | None) -> str:
     return "current"
 
 
-def listening_ports(pid: int | None = None) -> list[dict[str, str]]:
-    completed = run(["ss", "-ltnpH"])
-    if completed.returncode != 0:
-        return []
+def _parse_listening_ports(stdout: str) -> list[dict[str, str]]:
     results: list[dict[str, str]] = []
-    pid_fragment = f"pid={pid}," if pid else None
-    for line in completed.stdout.splitlines():
-        if pid_fragment and pid_fragment not in line:
-            continue
+    for line in stdout.splitlines():
         parts = line.split()
         if len(parts) < 5:
             continue
@@ -316,3 +317,21 @@ def listening_ports(pid: int | None = None) -> list[dict[str, str]]:
             }
         )
     return results
+
+
+def listening_ports(
+    pid: int | None = None,
+    *,
+    snapshot: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
+    if snapshot is None:
+        completed = run(["ss", "-ltnpH"])
+        if completed.returncode != 0:
+            return []
+        results = _parse_listening_ports(completed.stdout)
+    else:
+        results = snapshot
+    if not pid:
+        return list(results)
+    pid_fragment = f"pid={pid},"
+    return [item for item in results if pid_fragment in item.get("raw", "")]
