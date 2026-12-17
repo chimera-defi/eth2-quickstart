@@ -27,9 +27,6 @@ docker-compose up --build test
 # Run only lint tests (fast, no privileged mode needed)
 docker-compose up --build lint
 
-# Run unit tests with real system calls
-docker-compose up --build unit
-
 # Or use docker directly
 docker build -t eth-node-test -f test/Dockerfile .
 docker run --privileged eth-node-test
@@ -207,6 +204,6 @@ The run_1 E2E test executes `apt upgrade` which can pull in packages (postfix, c
 
 - **Dockerfile**: Pre-seeds debconf (postfix, cron, tzdata, needrestart) and sets `DPkg::options` for non-interactive config
 - **ci_test_run_1_e2e.sh**: Re-applies debconf pre-seeds and apt.conf before running run_1.sh
-- **CI**: 5min timeout, `continue-on-error: true` so E2E failures don't block other tests
+- **CI**: the `run-1-e2e` job has a 15-minute timeout and is not `continue-on-error`, so E2E failures block the workflow
 
 If E2E hangs, run locally with `./test/run_e2e.sh --phase=1` or `--phase=2` to debug.

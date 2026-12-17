@@ -17,7 +17,7 @@ bun run test     # Run tests (uses Jest)
 
 ```
 frontend/
-├── app/           # Next.js pages (/, /quickstart, /learn)
+├── app/           # Next.js App Router pages (/, /quickstart, /learn, /blog, /agents, /tools)
 ├── components/
 │   ├── ui/        # Button, Card, Badge, Terminal, CodeBlock
 │   ├── layout/    # Navbar, Footer
@@ -43,8 +43,8 @@ until it was corrected, so don't reintroduce it.)
 **Merging to `master` publishes automatically.** `.github/workflows/pages.yml`
 builds the static export (`output: 'export'` in `next.config.js`, written to
 `frontend/out/`) and deploys it to GitHub Pages; `public/CNAME` holds the domain.
-There is no server: no API routes, and build-time data (client versions) refreshes
-through a daily scheduled rebuild.
+There is no server: the only route handler (`app/rss.xml/route.ts`) is `force-static`, and
+build-time data (client versions) refreshes through a daily scheduled rebuild.
 A merge goes live within minutes, for both new routes and edits to existing
 pages, so treat a merge to `master` as publishing to a public website.
 

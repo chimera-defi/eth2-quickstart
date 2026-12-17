@@ -488,7 +488,7 @@ This project handles **real ETH validator funds**. Never weaken the security mod
 ## One-Liner / Bootstrap Flow
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | sudo bash
 ```
 
 `install.sh` bootstraps before the repo exists (define colors locally, then clone, then source `common_functions.sh`). After cloning, it launches the configuration wizard (`install/utils/configure.sh`): `install.sh` auto-selects `--non-interactive` when stdin is not a TTY (e.g. a `curl | bash` pipe); `configure.sh` uses the whiptail TUI when a usable `/dev/tty` is available and otherwise falls back to non-interactive defaults (also forced by `--non-interactive`/`--vibe` or `ETH2_NON_INTERACTIVE=1`). It generates the phase scripts and saves user choices to `config/user_config.env`.

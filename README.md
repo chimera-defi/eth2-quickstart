@@ -440,14 +440,13 @@ For detailed Caddy setup instructions, see [Caddy Installation Guide](docs/CADDY
 - **RPC/WS endpoints**: Secure access to Ethereum node
 - **SSL/TLS**: Automatic certificate management
 - **Rate limiting**: Abuse protection enabled by default for both Caddy and Nginx
-- **Authentication**: JWT-based access control
 
 ## Security Features
 
 ### Network Security
 - **Firewall**: UFW with comprehensive rules
 - **Fail2ban**: Protection against brute force attacks
-- **Localhost binding**: Services only accessible locally
+- **Localhost binding**: Node services bind to `127.0.0.1` by default; only the optional Nginx/Caddy edge is exposed
 
 ### File Security
 - **Secure permissions**: Configuration files (600), directories (700)
@@ -472,17 +471,17 @@ For detailed Caddy setup instructions, see [Caddy Installation Guide](docs/CADDY
 #### Execution Clients
 - **Geth**: Most stable, check for port conflicts on 8545, 8546, 30303
 - **Erigon**: Requires more RAM during sync, check `config.yaml` settings
-- **Reth**: Compilation issues? Ensure Rust toolchain is updated
+- **Reth**: Startup or sync issues? Check `journalctl -u eth1` and confirm the host meets the disk/RAM requirements (the installer uses prebuilt release binaries)
 - **Nethermind**: .NET runtime issues? Check .NET installation
 - **Besu**: Java heap size issues? Adjust memory settings in config
-- **Nimbus-eth1**: Uses nightly builds, check for latest release updates
+- **Nimbus-eth1**: Installed from the latest GitHub release archive; if the download fails, check the upstream release assets
 
 #### Consensus Clients
 - **Prysm**: Checkpoint sync failing? Update `PRYSM_CPURL` in `exports.sh`
-- **Lighthouse**: Rust compilation issues? Update Rust toolchain
+- **Lighthouse**: Sync or startup issues? Check the checkpoint-sync URL and `journalctl -u cl` (the installer uses prebuilt release binaries)
 - **Teku**: Java out of memory? Increase heap size in service file
 - **Nimbus**: Resource constraints? It's designed for low-resource systems
-- **Lodestar**: Node.js issues? Ensure Node.js 16+ is installed
+- **Lodestar**: Installed as a prebuilt binary (no Node.js required); check `journalctl -u cl` if it fails to start
 - **Grandine**: Very new client, check official docs for latest updates
 
 ### Getting Help

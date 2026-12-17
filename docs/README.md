@@ -21,6 +21,14 @@ This directory contains all project documentation organized by category.
 - **[CI_WORKFLOWS.md](CI_WORKFLOWS.md)** - CI path filtering (when each workflow runs)
 - **[SHELL_SCRIPTING_BEST_PRACTICES_AND_LINTING_GUIDE.md](SHELL_SCRIPTING_BEST_PRACTICES_AND_LINTING_GUIDE.md)** - Shell scripting standards
 - **[COMMIT_MESSAGES.md](COMMIT_MESSAGES.md)** - Commit message conventions
+- **[DEVNET_MOCK_REHEARSAL.md](DEVNET_MOCK_REHEARSAL.md)** - Mock-only rehearsal of the validator credential/consolidation flow
+- **[HOSTED_MCP_SCOPE.md](HOSTED_MCP_SCOPE.md)** - Scope for a hosted/remote MCP server (not built)
+- **[agent-handoff.md](agent-handoff.md)** - Session continuity notes and follow-ups for the next agent
+
+## Operations
+- **[VALIDATOR_MANAGEMENT.md](VALIDATOR_MANAGEMENT.md)** - Validator inventory, exits, withdrawal changes, consolidation, and 0x02 compounding
+- **[RPC_ENDPOINTS.md](RPC_ENDPOINTS.md)** - Mainnet RPC endpoints and how to run your own
+- **[GETH_DISK_PRUNE.md](GETH_DISK_PRUNE.md)** - Reclaiming Geth freezer space with a disk prune
 
 ## Research & Bake-off
 - **[HOW_WE_TESTED_WITH_CLAUDE.md](HOW_WE_TESTED_WITH_CLAUDE.md)** - How the client bake-off was run with Claude: agent orchestration, the harness, and the six-week campaign (23-day initial phase, then steady-state and restart-resume follow-ups)
@@ -34,6 +42,9 @@ This directory contains all project documentation organized by category.
 ## Security
 - **[SECURITY_GUIDE.md](SECURITY_GUIDE.md)** - Comprehensive security documentation
 - **[SECURITY_STATUS.md](SECURITY_STATUS.md)** - Security status and improvement tasks
+- **[STANDALONE_HARDENING.md](STANDALONE_HARDENING.md)** - Hardening an existing server without the full Phase 1 flow
+- **[CVE_AUDIT_2026-11.md](CVE_AUDIT_2026-11.md)** - Server-setup CVE audit (2026-11-21)
+- **[AUDIT_REVIEW_WORKFLOW.md](AUDIT_REVIEW_WORKFLOW.md)** - Repeatable audit and review process
 
 ## MEV Technologies
 - **[MEV_GUIDE.md](MEV_GUIDE.md)** - Comprehensive MEV technologies guide (MEV Boost, Commit Boost, ETHGas)
@@ -45,6 +56,9 @@ This directory contains all project documentation organized by category.
 ## Front-End Development
 - **[FRONTEND.md](FRONTEND.md)** - Canonical frontend guide (active)
 - **[../frontend/README.md](../frontend/README.md)** - Frontend setup and local development commands
+- **[BLOG_GUIDE.md](BLOG_GUIDE.md)** - Blog and bake-off deck presentation/editing guide
+- **[GEO_AEO_DISCOVERABILITY_PLAN.md](GEO_AEO_DISCOVERABILITY_PLAN.md)** - GEO/AEO/SEO discoverability plan
+- **[GEO_AEO_OFFSITE_CHECKLIST.md](GEO_AEO_OFFSITE_CHECKLIST.md)** - Off-site (auth-gated) discoverability checklist
 
 ## Quick Reference
 - **[../.cursorrules](../.cursorrules)** - Agent rules and development guidelines
