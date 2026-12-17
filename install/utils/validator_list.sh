@@ -240,7 +240,7 @@ query_beacon_validators() {
     ids="${ids%,}"
 
     local response curl_rc=0
-    response=$(curl -sS         --max-time 15         "${beacon_url}/eth/v1/beacon/states/head/validators?id=${ids}"         2>/dev/null) || curl_rc=$?
+    response=$(curl -fsS         --max-time 15         "${beacon_url}/eth/v1/beacon/states/head/validators?id=${ids}"         2>/dev/null) || curl_rc=$?
 
     if [[ $curl_rc -ne 0 || -z "$response" ]]; then
         BEACON_QUERY_STATUS="failed"
