@@ -121,9 +121,30 @@ record_warn() {
 # HELPER FUNCTIONS (uses check_port, check_service_status from common_functions.sh)
 # =============================================================================
 
-# Alias for backward compatibility
+# Alias for backward compatibility. Shares one batched `systemctl show` probe
+# across all doctor service checks when common_functions provides it.
+declare -A SERVICE_STATUS_CACHE=()
+
+prefetch_service_statuses() {
+    local service status
+
+    if ! declare -F check_service_statuses >/dev/null 2>&1; then
+        return 0
+    fi
+    while IFS='=' read -r service status; do
+        if [[ -n "$service" && -n "$status" ]]; then
+            SERVICE_STATUS_CACHE["$service"]="$status"
+        fi
+    done < <(check_service_statuses eth1 cl validator mev commit-boost-pbs commit-boost-signer fail2ban)
+}
+
 check_service() {
-    check_service_status "$1"
+    local service="$1"
+    if [[ -n "${SERVICE_STATUS_CACHE[$service]:-}" ]]; then
+        printf '%s\n' "${SERVICE_STATUS_CACHE[$service]}"
+        return 0
+    fi
+    check_service_status "$service"
 }
 
 show_optional_info() {
@@ -341,6 +362,8 @@ fi
 if [[ "$JSON_OUTPUT" == "false" ]]; then
     echo -e "${BLUE}[3/7] Service Status${NC}"
 fi
+
+prefetch_service_statuses
 
 record_service_health "eth1" "Execution client (eth1)"
 record_service_health "cl" "Consensus client (cl)"

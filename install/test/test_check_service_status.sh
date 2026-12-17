@@ -150,6 +150,39 @@ test_show_path_states() {
     write_systemctl_stub
 }
 
+test_batch_statuses_single_call() {
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+if [[ "${1:-}" == "show" ]]; then
+    echo "show $*" >> "$SHOW_LOG"
+    printf 'Id=eth1.service\nLoadState=loaded\nActiveState=active\nUnitFileState=enabled\n\n'
+    printf 'Id=cl.service\nLoadState=loaded\nActiveState=failed\nUnitFileState=enabled\n\n'
+    printf 'Id=validator.service\nLoadState=loaded\nActiveState=inactive\nUnitFileState=static\n\n'
+    printf 'Id=mev.service\nLoadState=loaded\nActiveState=inactive\nUnitFileState=disabled\n\n'
+    printf 'Id=caddy.service\nLoadState=not-found\nActiveState=inactive\nUnitFileState=\n'
+    exit 0
+fi
+exit 9
+STUB
+    chmod +x "$SANDBOX/systemctl"
+    local log got calls expected
+    log="$SANDBOX/show.log"
+    : > "$log"
+    got="$(SHOW_LOG="$log" PATH="$SANDBOX:$PATH" check_service_statuses eth1 cl validator mev caddy)"
+    expected=$'eth1=running\ncl=stopped\nvalidator=stopped\nmev=disabled\ncaddy=not_installed'
+    [[ "$got" == "$expected" ]] || { echo "  ERROR: got '$got'"; return 1; }
+    calls=$(wc -l < "$log")
+    [[ "$calls" -eq 1 ]] || { echo "  ERROR: expected one systemctl show call, got $calls"; return 1; }
+    write_systemctl_stub
+}
+
+test_batch_statuses_falls_back_per_service() {
+    local got
+    got="$(PATH="$SANDBOX:$PATH" STUB_ACTIVE=1 STUB_ENABLED=1 check_service_statuses eth1 absent)"
+    [[ "$got" == $'eth1=running\nabsent=not_installed' ]] || { echo "  ERROR: got '$got'"; return 1; }
+    write_systemctl_stub
+}
+
 echo "Running check_service_status regression tests..."
 write_systemctl_stub
 
@@ -160,5 +193,7 @@ run_test "inactive and disabled unit reports disabled" test_disabled_unit
 run_test "absent unit reports not_installed" test_absent_unit_reports_not_installed
 run_test "unit-name dot is matched literally" test_unit_name_dot_is_literal
 run_test "systemctl show path maps states" test_show_path_states
+run_test "batch statuses use one systemctl show call" test_batch_statuses_single_call
+run_test "batch statuses fall back when show is empty" test_batch_statuses_falls_back_per_service
 
 print_summary
