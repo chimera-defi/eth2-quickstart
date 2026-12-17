@@ -12,27 +12,6 @@ PASS=0 FAIL=0
 pass() { PASS=$((PASS + 1)); echo "  PASS: $1"; }
 fail() { FAIL=$((FAIL + 1)); echo "  FAIL: $1"; }
 
-# Mock curl: return canned eth_getCode responses
-mock_curl_eoa() {
-    echo '{"jsonrpc":"2.0","id":1,"result":"0x"}'
-}
-mock_curl_eip7702() {
-    echo '{"jsonrpc":"2.0","id":1,"result":"0xef01000000000000000000000000000000000001"}'
-}
-mock_curl_contract() {
-    echo '{"jsonrpc":"2.0","id":1,"result":"0x6080604052"}'
-}
-mock_curl_error() {
-    return 1
-}
-
-run_check() {
-    local mock_fn="$1"; shift
-    curl() { $mock_fn; }
-    export -f curl
-    bash -c ". \"$VC\"; curl() { $mock_fn; }; _query_address_type 'http://mock:8545' '0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF'"
-}
-
 ADDR_VALID="0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF"
 ADDR_INVALID="not-an-address"
 

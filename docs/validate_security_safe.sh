@@ -84,24 +84,6 @@ run_custom_test() {
     fi
 }
 
-# Function to run a test with custom logic
-run_custom_test() {
-    local test_name="$1"
-    local test_function="$2"
-    
-    total_tests=$((total_tests + 1))
-    
-    if $test_function; then
-        log_info "✓ $test_name"
-        passed_tests=$((passed_tests + 1))
-        return 0
-    else
-        log_error "✗ $test_name"
-        failed_tests=$((failed_tests + 1))
-        return 1
-    fi
-}
-
 log_info "Starting safe security implementation validation..."
 echo
 

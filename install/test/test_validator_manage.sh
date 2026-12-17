@@ -5,37 +5,8 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-
-TEST_COUNT=0
-PASS_COUNT=0
-FAIL_COUNT=0
-
-run_test() {
-    local test_name="$1"
-    local test_func="$2"
-
-    TEST_COUNT=$((TEST_COUNT + 1))
-    echo ""
-    echo "=== Test $TEST_COUNT: $test_name ==="
-
-    # Run the test with -e active as a PLAIN subshell statement. Invoking it
-    # via `if "$test_func"` disables set -e inside the function, so a failing
-    # assertion would not fail the test (the function returns its last
-    # command's status, usually the cleanup `rm -rf`). Save/restore errexit.
-    local _rc _e_was=0
-    [[ $- == *e* ]] && _e_was=1
-    set +e
-    ( set -euo pipefail; "$test_func" )
-    _rc=$?
-    [[ $_e_was -eq 1 ]] && set -e
-    if [[ $_rc -eq 0 ]]; then
-        echo "PASS: $test_name"
-        PASS_COUNT=$((PASS_COUNT + 1))
-    else
-        echo "FAIL: $test_name"
-        FAIL_COUNT=$((FAIL_COUNT + 1))
-    fi
-}
+# shellcheck source=./lib/test_harness.sh
+source "$SCRIPT_DIR/lib/test_harness.sh"
 
 setup_fake_env() {
     local temp_root
@@ -425,18 +396,4 @@ run_test "use Prysm RPC provider in exit flow" test_do_exit_uses_prysm_rpc_provi
 run_test "dry-run skips signing and send" test_cmd_consolidate_dry_run_skips_signing_and_send
 run_test "use temp keystore for consolidation" test_cmd_consolidate_uses_temp_keystore
 
-echo ""
-echo "=========================================="
-echo "Test Summary"
-echo "=========================================="
-echo "Total tests: $TEST_COUNT"
-echo "Passed: $PASS_COUNT"
-echo "Failed: $FAIL_COUNT"
-
-if [[ $FAIL_COUNT -eq 0 ]]; then
-    echo ""
-    echo "All tests passed!"
-    exit 0
-fi
-
-exit 1
+print_summary

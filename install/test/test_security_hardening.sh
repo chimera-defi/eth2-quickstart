@@ -5,34 +5,11 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=./lib/test_harness.sh
+source "$SCRIPT_DIR/lib/test_harness.sh"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$PROJECT_ROOT/lib/common_functions.sh"
-
-test_count=0
-pass_count=0
-fail_count=0
-
-run_test() {
-    local test_name="$1"
-    local test_func="$2"
-    test_count=$((test_count + 1))
-    echo ""
-    echo "=== Test $test_count: $test_name ==="
-    local _rc _e_was=0
-    [[ $- == *e* ]] && _e_was=1
-    set +e
-    ( set -euo pipefail; "$test_func" )
-    _rc=$?
-    [[ $_e_was -eq 1 ]] && set -e
-    if [[ $_rc -eq 0 ]]; then
-        echo "PASS: $test_name"
-        pass_count=$((pass_count + 1))
-    else
-        echo "FAIL: $test_name"
-        fail_count=$((fail_count + 1))
-    fi
-}
 
 test_extract_archive_rejects_tar_path_traversal() {
     local tmp
@@ -408,17 +385,4 @@ run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scrip
 run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
 run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
 
-echo ""
-echo "=========================================="
-echo "Test Summary"
-echo "=========================================="
-echo "Total tests: $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [[ $fail_count -eq 0 ]]; then
-    echo ""
-    echo "All tests passed!"
-    exit 0
-fi
-exit 1
+print_summary

@@ -69,24 +69,6 @@ run_check() {
     fi
 }
 
-# Function to run a check with custom logic
-run_custom_check() {
-    local check_name="$1"
-    local check_function="$2"
-    
-    total_checks=$((total_checks + 1))
-    
-    if $check_function; then
-        log_info "✓ $check_name"
-        passed_checks=$((passed_checks + 1))
-        return 0
-    else
-        log_error "✗ $check_name"
-        failed_checks=$((failed_checks + 1))
-        return 1
-    fi
-}
-
 # Network Security Checks
 log_section "Network Security Verification"
 

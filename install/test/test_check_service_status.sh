@@ -17,39 +17,15 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=./lib/test_harness.sh
+source "$SCRIPT_DIR/lib/test_harness.sh"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$PROJECT_ROOT/lib/common_functions.sh"
 
-test_count=0
-pass_count=0
-fail_count=0
-
 SANDBOX="$(mktemp -d)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
-
-run_test() {
-    local test_name="$1"
-    local test_func="$2"
-
-    test_count=$((test_count + 1))
-    echo ""
-    echo "=== Test $test_count: $test_name ==="
-
-    local _rc
-    set +e
-    ( set -Eeuo pipefail; "$test_func" )
-    _rc=$?
-    set -e
-    if [[ $_rc -eq 0 ]]; then
-        echo "✅ PASS: $test_name"
-        pass_count=$((pass_count + 1))
-    else
-        echo "❌ FAIL: $test_name"
-        fail_count=$((fail_count + 1))
-    fi
-}
 
 # Build a systemctl stub. The listing is deliberately far larger than a pipe buffer
 # (64 KiB on Linux) and puts the unit of interest FIRST, so any consumer that exits
@@ -185,13 +161,4 @@ run_test "absent unit reports not_installed" test_absent_unit_reports_not_instal
 run_test "unit-name dot is matched literally" test_unit_name_dot_is_literal
 run_test "systemctl show path maps states" test_show_path_states
 
-echo ""
-echo "=== Test Summary ==="
-echo "Total tests: $test_count"
-echo "Passed: $pass_count"
-echo "Failed: $fail_count"
-
-if [[ $fail_count -gt 0 ]]; then
-    exit 1
-fi
-echo "All tests passed!"
+print_summary

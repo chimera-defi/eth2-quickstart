@@ -479,145 +479,34 @@ run_unit_tests() {
     
     log_subheader "Running common_functions test suite"
     
-    if [[ -f "$PROJECT_ROOT/install/test/test_common_functions.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_common_functions.sh"; then
-            log_test "PASS" "test_common_functions.sh: all tests passed"
+    local unit_test_script
+    for unit_test_script in \
+        install/test/test_common_functions.sh \
+        install/test/test_stats_read_only.sh \
+        install/test/test_repair_safe_actions.sh \
+        install/test/test_stats_json_contract.sh \
+        install/test/test_monitor_contracts.sh \
+        install/test/test_host_cleanup.sh \
+        install/test/test_doctor_service_drift.sh \
+        install/test/test_ensure_dispatch.sh \
+        install/test/test_plan_json.sh \
+        install/test/test_install_planner.sh \
+        test/bakeoff/test_data_dirs_sync.sh \
+        install/test/test_installer_security_assertions.sh \
+        install/test/test_security_hardening.sh \
+        test/ci_test_mcp_server.sh; do
+        local test_name
+        test_name="$(basename "$unit_test_script")"
+        if [[ -f "$PROJECT_ROOT/$unit_test_script" ]]; then
+            if bash "$PROJECT_ROOT/$unit_test_script"; then
+                log_test "PASS" "$test_name: all tests passed"
+            else
+                log_test "FAIL" "$test_name: some tests failed"
+            fi
         else
-            log_test "FAIL" "test_common_functions.sh: some tests failed"
+            log_test "SKIP" "$test_name: file not found"
         fi
-    else
-        log_test "SKIP" "test_common_functions.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_stats_read_only.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_stats_read_only.sh"; then
-            log_test "PASS" "test_stats_read_only.sh: all tests passed"
-        else
-            log_test "FAIL" "test_stats_read_only.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_stats_read_only.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_repair_safe_actions.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_repair_safe_actions.sh"; then
-            log_test "PASS" "test_repair_safe_actions.sh: all tests passed"
-        else
-            log_test "FAIL" "test_repair_safe_actions.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_repair_safe_actions.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_stats_json_contract.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_stats_json_contract.sh"; then
-            log_test "PASS" "test_stats_json_contract.sh: all tests passed"
-        else
-            log_test "FAIL" "test_stats_json_contract.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_stats_json_contract.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_monitor_contracts.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_monitor_contracts.sh"; then
-            log_test "PASS" "test_monitor_contracts.sh: all tests passed"
-        else
-            log_test "FAIL" "test_monitor_contracts.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_monitor_contracts.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_host_cleanup.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_host_cleanup.sh"; then
-            log_test "PASS" "test_host_cleanup.sh: all tests passed"
-        else
-            log_test "FAIL" "test_host_cleanup.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_host_cleanup.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_doctor_service_drift.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_doctor_service_drift.sh"; then
-            log_test "PASS" "test_doctor_service_drift.sh: all tests passed"
-        else
-            log_test "FAIL" "test_doctor_service_drift.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_doctor_service_drift.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_ensure_dispatch.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_ensure_dispatch.sh"; then
-            log_test "PASS" "test_ensure_dispatch.sh: all tests passed"
-        else
-            log_test "FAIL" "test_ensure_dispatch.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_ensure_dispatch.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_plan_json.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_plan_json.sh"; then
-            log_test "PASS" "test_plan_json.sh: all tests passed"
-        else
-            log_test "FAIL" "test_plan_json.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_plan_json.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_install_planner.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_install_planner.sh"; then
-            log_test "PASS" "test_install_planner.sh: all tests passed"
-        else
-            log_test "FAIL" "test_install_planner.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_install_planner.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/test/bakeoff/test_data_dirs_sync.sh" ]]; then
-        if bash "$PROJECT_ROOT/test/bakeoff/test_data_dirs_sync.sh"; then
-            log_test "PASS" "test_data_dirs_sync.sh: all tests passed"
-        else
-            log_test "FAIL" "test_data_dirs_sync.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_data_dirs_sync.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_installer_security_assertions.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_installer_security_assertions.sh"; then
-            log_test "PASS" "test_installer_security_assertions.sh: all tests passed"
-        else
-            log_test "FAIL" "test_installer_security_assertions.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_installer_security_assertions.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/install/test/test_security_hardening.sh" ]]; then
-        if bash "$PROJECT_ROOT/install/test/test_security_hardening.sh"; then
-            log_test "PASS" "test_security_hardening.sh: all tests passed"
-        else
-            log_test "FAIL" "test_security_hardening.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "test_security_hardening.sh: file not found"
-    fi
-
-    if [[ -f "$PROJECT_ROOT/test/ci_test_mcp_server.sh" ]]; then
-        if bash "$PROJECT_ROOT/test/ci_test_mcp_server.sh"; then
-            log_test "PASS" "ci_test_mcp_server.sh: all tests passed"
-        else
-            log_test "FAIL" "ci_test_mcp_server.sh: some tests failed"
-        fi
-    else
-        log_test "SKIP" "ci_test_mcp_server.sh: file not found"
-    fi
+    done
     
     log_subheader "Testing individual functions"
     
