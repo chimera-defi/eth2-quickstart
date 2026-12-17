@@ -503,6 +503,38 @@ def stripped_name(name: str) -> str:
     return "/".join(parts[strip_components:])
 
 
+def _resolve_parts(base, parts, symlinks):
+    stack = list(base)
+    pending = list(parts)
+    hops = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not stack:
+                return None
+            stack.pop()
+            continue
+        stack.append(part)
+        key = "/".join(stack)
+        if key in symlinks:
+            stack.pop()
+            pending = list(symlinks[key]) + pending
+            hops += 1
+            if hops > 100:
+                return None
+    return stack
+
+
+def _resolve_path(name, symlinks):
+    return _resolve_parts([], name.replace("\\", "/").split("/"), symlinks)
+
+
+def _link_parts(target):
+    return [p for p in target.replace("\\", "/").split("/") if p not in ("", ".")]
+
+
 def fail(message: str) -> None:
     sys.stderr.write(message + "\n")
     raise SystemExit(1)
@@ -510,6 +542,7 @@ def fail(message: str) -> None:
 
 if path.endswith((".tar.gz", ".tgz")):
     with tarfile.open(path, "r:*") as tf:
+        symlinks = {}
         for member in tf.getmembers():
             if bad_name(member.name):
                 fail(f"unsafe archive member name: {member.name!r}")
@@ -518,9 +551,24 @@ if path.endswith((".tar.gz", ".tgz")):
                 continue
             if bad_name(extracted_name):
                 fail(f"unsafe stripped archive member name: {member.name!r}")
-            if member.issym() and bad_target(extracted_name, member.linkname, True):
-                fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
-            if member.islnk():
+            if member.issym():
+                if (
+                    not member.linkname
+                    or member.linkname.startswith(("/", "\\"))
+                    or bad_target(extracted_name, member.linkname, True)
+                ):
+                    fail(f"unsafe symlink in archive: {member.name!r} -> {member.linkname!r}")
+                parent = _resolve_path(os.path.dirname(extracted_name), symlinks)
+                if parent is None:
+                    fail(f"unsafe symlink parent in archive: {member.name!r}")
+                target = _resolve_parts(parent, _link_parts(member.linkname), symlinks)
+                if target is None:
+                    fail(f"symlink escapes archive root: {member.name!r} -> {member.linkname!r}")
+                base = os.path.basename(extracted_name)
+                if not base or base in (".", ".."):
+                    fail(f"unsafe symlink name in archive: {member.name!r}")
+                symlinks["/".join(parent + [base])] = _link_parts(member.linkname)
+            elif member.islnk():
                 # Hardlink targets are archive-rooted paths; reject absolute or
                 # traversal targets before strip-components removes the leading
                 # "/" or ".." segments that make them unsafe.
@@ -529,6 +577,13 @@ if path.endswith((".tar.gz", ".tgz")):
                 extracted_target = stripped_name(member.linkname)
                 if not extracted_target or bad_target(extracted_target, extracted_target, False):
                     fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
+                if _resolve_path(extracted_target, symlinks) is None:
+                    fail(f"hardlink target escapes archive root: {member.name!r} -> {member.linkname!r}")
+                if _resolve_path(extracted_name, symlinks) is None:
+                    fail(f"hardlink escapes archive root: {member.name!r} -> {member.linkname!r}")
+            else:
+                if _resolve_path(extracted_name, symlinks) is None:
+                    fail(f"archive member escapes archive root: {member.name!r}")
             if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
                 fail(f"unsupported special file in archive: {member.name!r}")
 elif path.endswith(".zip"):
