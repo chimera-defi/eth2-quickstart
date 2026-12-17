@@ -134,11 +134,16 @@ _query_address_type() {
         return
     fi
 
-    local resp
+    local payload resp
+    payload=$(python3 -c 'import json, sys; print(json.dumps({"jsonrpc":"2.0","method":"eth_getCode","params":[sys.argv[1],"latest"],"id":1}))' "$addr" 2>/dev/null || true)
+    if [[ -z "$payload" ]]; then
+        printf 'skip'
+        return
+    fi
     resp=$(curl -sf --max-time 8 \
         -X POST "$el_rpc" \
         -H "Content-Type: application/json" \
-        -d "{\"jsonrpc\":\"2.0\",\"method\":\"eth_getCode\",\"params\":[\"$addr\",\"latest\"],\"id\":1}" \
+        -d "$payload" \
         2>/dev/null || echo "")
 
     if [[ -z "$resp" ]]; then
@@ -250,15 +255,30 @@ print(json.dumps(out))
         return
     fi
 
-    result="{"
-    local sep="" type
+    local type types=()
     for addr in "${filtered[@]}"; do
-        type=$(_query_address_type "$el_rpc" "$addr")
-        result+="${sep}\"${addr}\":\"${type}\""
-        sep=","
+        types+=("$(_query_address_type "$el_rpc" "$addr")")
     done
-    result+="}"
-    printf '%s' "$result"
+    printf '%s\n' "${types[@]}" | python3 -c '
+import json, sys
+addresses = json.loads(sys.argv[1])
+types = [line.rstrip("\n") for line in sys.stdin]
+print(json.dumps({addr: kind for addr, kind in zip(addresses, types)}))
+' "$addr_json"
+}
+
+print_empty_audit() {
+    python3 - "$1" <<'PY'
+import json
+import sys
+from datetime import datetime, timezone
+
+print(json.dumps({
+    "validators": [],
+    "beacon_url": sys.argv[1],
+    "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+}))
+PY
 }
 
 # ---------------------------------------------------------------------------
@@ -298,8 +318,7 @@ cmd_audit() {
         if [[ -z "$list_json" ]]; then
             log_warn "No local validators found and no --pubkeys supplied."
             if [[ "$JSON_OUTPUT" == true ]]; then
-                printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
-                    "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                print_empty_audit "$beacon_url"
             fi
             return 0
         fi
@@ -314,8 +333,7 @@ print(','.join(k for k in keys if k))
     if [[ -z "$pubkeys_csv" ]]; then
         log_warn "No validators to audit."
         if [[ "$JSON_OUTPUT" == true ]]; then
-            printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
-                "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            print_empty_audit "$beacon_url"
         fi
         return 0
     fi
@@ -337,8 +355,7 @@ print(','.join(k for k in keys if k))
         log_warn "No validator data returned from beacon node."
         log_warn "The node may still be syncing or the pubkeys may not be on-chain."
         if [[ "$JSON_OUTPUT" == true ]]; then
-            printf '{"validators":[],"beacon_url":"%s","generated_at_utc":"%s"}\n' \
-                "$beacon_url" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            print_empty_audit "$beacon_url"
         fi
         return 0
     fi
