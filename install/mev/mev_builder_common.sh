@@ -29,11 +29,27 @@ patch_consensus_mev_builder() {
         patched=1
     fi
 
-    local teku_config="$HOME/teku/beacon.yaml"
-    if [[ -f "$teku_config" ]] && grep -q 'builder-registration-default-enabled: false' "$teku_config"; then
-        sed -i 's/builder-registration-default-enabled: false/builder-registration-default-enabled: true/' "$teku_config"
-        log_info "Teku: enabled builder-registration-default-enabled in $teku_config"
+    local teku_beacon_config="$HOME/teku/beacon.yaml"
+    local teku_validator_config="$HOME/teku/validator.yaml"
+    # Older installs carried builder-registration-default-enabled in the beacon
+    # config. Teku rejects that key; the valid validator-client option is
+    # validators-builder-registration-default-enabled. Remove the misplaced key
+    # when present and enable the valid one in validator.yaml.
+    if [[ -f "$teku_beacon_config" ]] && grep -q '^builder-registration-default-enabled:' "$teku_beacon_config"; then
+        sed -i '/^builder-registration-default-enabled:/d' "$teku_beacon_config"
+        log_info "Teku: removed misplaced builder-registration-default-enabled from $teku_beacon_config"
         patched=1
+    fi
+    if [[ -f "$teku_validator_config" ]]; then
+        if grep -q '^validators-builder-registration-default-enabled: false' "$teku_validator_config"; then
+            sed -i 's/^validators-builder-registration-default-enabled: false/validators-builder-registration-default-enabled: true/' "$teku_validator_config"
+            log_info "Teku: enabled validators-builder-registration-default-enabled in $teku_validator_config"
+            patched=1
+        elif ! grep -q '^validators-builder-registration-default-enabled: true' "$teku_validator_config"; then
+            printf '\nvalidators-builder-registration-default-enabled: true\n' >> "$teku_validator_config"
+            log_info "Teku: enabled validators-builder-registration-default-enabled in $teku_validator_config"
+            patched=1
+        fi
     fi
 
     local nimbus_config="$HOME/nimbus/nimbus.toml"
