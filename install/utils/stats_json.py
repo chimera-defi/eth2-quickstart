@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -16,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     CORE_SERVICES,
+    configure_stdio,
     READ_ONLY_COMMAND,
     ROOT_DIR,
     SERVICES,
@@ -27,6 +27,7 @@ from monitor_common import (  # noqa: E402
     recent_errors,
     repo_status,
     service_statuses,
+    write_json,
 )
 
 
@@ -531,6 +532,7 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = sys.argv[1:]
     if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/stats.sh [--json]")
@@ -546,7 +548,7 @@ def main() -> None:
             raise SystemExit(2)
     payload = build_payload()
     if json_output:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 

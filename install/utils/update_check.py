@@ -20,6 +20,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     COMPONENT_REPOS,
+    configure_stdio,
     compare_versions,
     current_geth_version,
     current_mev_boost_version,
@@ -28,6 +29,7 @@ from monitor_common import (  # noqa: E402
     now_iso,
     parse_fixture_json,
     repo_status,
+    write_json,
 )
 
 
@@ -202,6 +204,7 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = sys.argv[1:]
     if any(arg in {"-h", "--help"} for arg in args):
         print("Usage: ./install/utils/update_check.sh [--json]")
@@ -217,7 +220,7 @@ def main() -> None:
             raise SystemExit(2)
     payload = build_payload()
     if json_output:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 

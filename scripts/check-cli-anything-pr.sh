@@ -116,6 +116,10 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --cron-marker)
+      if [[ $# -lt 2 ]]; then
+        echo "Error: option $1 requires a value" >&2
+        exit 2
+      fi
       cron_marker="$2"
       shift 2
       ;;

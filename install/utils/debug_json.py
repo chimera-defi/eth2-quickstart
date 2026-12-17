@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -17,12 +16,14 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from monitor_common import (  # noqa: E402
     SERVICES,
+    configure_stdio,
     journal_lines,
     listening_ports,
     now_iso,
     parse_fixture_json,
     recent_errors,
     systemctl_show,
+    write_json,
 )
 import stats_json  # noqa: E402
 
@@ -254,13 +255,14 @@ def print_human(payload: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    configure_stdio()
     args = parse_args(sys.argv[1:])
     if args.help:
         print("Usage: ./install/utils/debug.sh [--json] [--service <name>] [--lines <n>]")
         return
     payload = build_payload(requested_services=args.service, log_lines=args.lines)
     if args.json:
-        print(json.dumps(payload, indent=2))
+        write_json(payload)
         return
     print_human(payload)
 
