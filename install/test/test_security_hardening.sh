@@ -387,6 +387,25 @@ test_installers_use_validated_extract_archive() {
     return "$ok"
 }
 
+test_ensure_jwt_secret_rejects_malformed_and_replaces_empty() {
+    local tmp jwt_dir jwt_file
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_dir="$tmp/secrets"
+    jwt_file="$jwt_dir/jwt.hex"
+    mkdir -p "$jwt_dir"
+    : > "$jwt_file"
+    ensure_jwt_secret "$jwt_file" >/dev/null || return 1
+    [[ "$(wc -c < "$jwt_file")" -eq 65 ]] || return 1
+    grep -Eq '^[0-9a-fA-F]{64}$' "$jwt_file" || return 1
+    printf 'short-secret\n' > "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted malformed JWT secret"
+        return 1
+    fi
+    [[ "$(cat "$jwt_file")" == "short-secret" ]]
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -400,6 +419,7 @@ run_test "extract_archive still extracts safe zip archives" test_extract_archive
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
+run_test "ensure_jwt_secret rejects malformed and replaces empty" test_ensure_jwt_secret_rejects_malformed_and_replaces_empty
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
