@@ -281,6 +281,9 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
         "install/security/caddy_harden.sh|/tmp/caddy-rpc-spam.conf"
         "install/security/caddy_harden.sh|/tmp/caddy-rate-limit.conf"
         "install/security/consolidated_security.sh|/tmp/snort-selftest.log"
+        "install/security/test_security_fixes.sh|/tmp/security_test_file"
+        "docs/validate_security_safe.sh|/tmp/security_test_file_"
+        "test/ci_test_docs_consistency.sh|/tmp/docs_consistency_match.txt"
     )
     for item in "${checks[@]}"; do
         file="$PROJECT_ROOT/${item%%|*}"
@@ -290,7 +293,7 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
             ok=1
         fi
     done
-    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"; do
+    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"         "$PROJECT_ROOT/install/security/test_security_fixes.sh"         "$PROJECT_ROOT/docs/validate_security_safe.sh"         "$PROJECT_ROOT/test/ci_test_docs_consistency.sh"; do
         if ! grep -Fq -- "mktemp" "$file"; then
             echo "$file does not use mktemp"
             ok=1

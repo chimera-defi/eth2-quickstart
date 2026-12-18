@@ -99,7 +99,7 @@ run_check "SSH keys have secure permissions" "find ~/.ssh -type f -exec test $(s
 # Check secrets directory
 if [[ -d "$HOME/secrets" ]]; then
     run_check "Secrets directory has secure permissions" "test $(stat -c %a "$HOME/secrets") = 700"
-    run_check "Secret files have secure permissions" "find $HOME/secrets -type f -exec test $(stat -c %a {}) = 600 \; -print | head -1"
+    run_check "Secret files have secure permissions" "find \"\$HOME/secrets\" -type f -exec test \$(stat -c %a {}) = 600 \; -print | head -1"
 else
     log_warn "⚠ Secrets directory not found"
     warnings=$((warnings + 1))

@@ -642,7 +642,8 @@ PYEOF
         return 1
     fi
 
-    printf '%s' "$wallet_password" > "$password_file"
+    ( umask 077; printf '%s' "$wallet_password" > "$password_file" )
+    chmod 600 "$password_file"
 
     # Current cast writes the keystore as <keystore-dir>/<account-name> (with
     # no .json suffix). Accept that canonical path first, and keep a generic
