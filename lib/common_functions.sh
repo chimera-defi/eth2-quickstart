@@ -1948,6 +1948,17 @@ merge_client_config() {
 # UTILITY FUNCTIONS
 # =============================================================================
 
+# Escape a string for use inside a JSON string literal (backslash, quote, \n, \r, \t)
+json_escape() {
+    local value="$1"
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    value="${value//$'\n'/\\n}"
+    value="${value//$'\r'/\\r}"
+    value="${value//$'\t'/\\t}"
+    printf '%s' "$value"
+}
+
 # Append text to file only if not already present
 append_once() {
     local file="$1"

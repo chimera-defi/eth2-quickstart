@@ -18,16 +18,6 @@ CURRENT_USER=""
 OPERATOR_EXISTS=false
 IS_ROOT=false
 
-json_escape() {
-    local value="$1"
-    value="${value//\\/\\\\}"
-    value="${value//\"/\\\"}"
-    value="${value//$'\n'/\\n}"
-    value="${value//$'\r'/\\r}"
-    value="${value//$'\t'/\\t}"
-    printf '%s' "$value"
-}
-
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --json)
