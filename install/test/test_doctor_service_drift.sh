@@ -46,6 +46,7 @@ log_info() { printf '[INFO] %s\n' "$*"; }
 log_warn() { printf '[WARN] %s\n' "$*"; }
 log_error() { printf '[ERROR] %s\n' "$*" >&2; }
 EOF
+    sed -n '/^json_escape() {$/,/^}$/p' "$PROJECT_ROOT/lib/common_functions.sh" >> "$temp_root/lib/common_functions.sh"
 
     cat > "$temp_root/bin/systemctl" <<'EOF'
 #!/bin/bash

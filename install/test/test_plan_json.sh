@@ -24,6 +24,7 @@ log_warn() { printf '[WARN] %s\n' "$*"; }
 log_error() { printf '[ERROR] %s\n' "$*" >&2; }
 check_service_status() { printf '%s\n' "not_installed"; }
 EOF
+    sed -n '/^json_escape() {$/,/^}$/p' "$PROJECT_ROOT/lib/common_functions.sh" >> "$temp_root/lib/common_functions.sh"
 
     cat > "$temp_root/lib/install_planner.sh" <<'EOF'
 #!/bin/bash

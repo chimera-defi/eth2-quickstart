@@ -68,15 +68,6 @@ CHECK_NAMES=()
 CHECK_STATUSES=()
 CHECK_DETAILS=()
 
-json_escape() {
-    local s="$1"
-    s=${s//\\/\\\\}
-    s=${s//\"/\\\"}
-    s=${s//$'\n'/\\n}
-    s=${s//$'\r'/}
-    printf '%s' "$s"
-}
-
 record_result() {
     local status="$1"
     local test_name="$2"
