@@ -1431,9 +1431,9 @@ export default function BakeoffHarnessPage() {
                 </li>
               </ul>
               <p className="mt-2">
-                Plus placeholder <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">## Recommendation</code> /{' '}
+                Plus <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">## Recommendation</code> /{' '}
                 <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">## Final synced disk footprint</code> /{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">## Changes driven by this bake-off</code> sections with HTML comments telling the
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">## Changes driven by this bake-off</code> sections left blank, each with an HTML comment telling the
                 human reviewer what to fill in.
               </p>
             </li>
