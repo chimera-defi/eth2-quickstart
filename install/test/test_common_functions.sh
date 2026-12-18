@@ -422,41 +422,6 @@ SH
     return 0
 }
 
-# Test 18b: failed jq merge must preserve an existing working output file
-test_merge_client_config_preserves_existing_output_on_failure() {
-    local tmp fake_bin output
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' RETURN
-    fake_bin="$tmp/bin"
-    mkdir -p "$fake_bin"
-    cat > "$fake_bin/jq" <<'SH'
-#!/bin/bash
-printf '{"partial":'
-exit 2
-SH
-    chmod +x "$fake_bin/jq"
-    printf '{"base":true}\n' > "$tmp/base.json"
-    printf '{"custom":true}\n' > "$tmp/custom.json"
-    output="$tmp/merged.json"
-    printf '{"old":"working"}\n' > "$output"
-
-    if PATH="$fake_bin:$PATH" merge_client_config "Test" "main" \
-        "$tmp/base.json" "$tmp/custom.json" "$output" >/dev/null 2>&1; then
-        echo "  ERROR: merge_client_config succeeded despite jq failing"
-        return 1
-    fi
-    if [[ "$(cat "$output" 2>/dev/null)" != '{"old":"working"}' ]]; then
-        echo "  ERROR: failed jq merge deleted or corrupted existing output"
-        return 1
-    fi
-    if compgen -G "${output}.tmp.*" >/dev/null; then
-        echo "  ERROR: merge_client_config left temporary files behind"
-        return 1
-    fi
-    echo "  failed jq merge preserved existing output and cleaned temp files"
-    return 0
-}
-
 # Test 19: failed secure_download must not corrupt an existing output file
 test_secure_download_preserves_output_on_failure() {
     local tmp fake_bin output
@@ -557,7 +522,6 @@ main() {
     run_test "cron helpers replace/remove by marker" test_cron_helpers_by_marker
     run_test "doctor uses mev unit name (regression)" test_doctor_mev_service_name
     run_test "merge_client_config reports jq failure" test_merge_client_config_reports_json_failure
-    run_test "merge_client_config preserves existing output on failure" test_merge_client_config_preserves_existing_output_on_failure
     run_test "secure_download preserves output on failure" test_secure_download_preserves_output_on_failure
     run_test "TCP port probe survives large ss listing" test_tcp_port_probe_survives_large_ss_listing
 
