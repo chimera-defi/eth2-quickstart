@@ -352,9 +352,9 @@ fi
 if [[ -f "$HOME/secrets/jwt.hex" ]]; then
     record_test "Config: JWT Secret" "PASS" "JWT secret exists"
     
-    # Check JWT secret format (should be 64 hex characters)
+    # Check JWT secret format: 64 hex characters, optionally 0x-prefixed (prysm and geth write 0x)
     jwt_content=$(cat "$HOME/secrets/jwt.hex")
-    if [[ ${#jwt_content} -eq 64 && "$jwt_content" =~ ^[0-9a-fA-F]+$ ]]; then
+    if [[ "$jwt_content" =~ ^(0x)?[0-9a-fA-F]{64}$ ]]; then
         record_test "Config: JWT Secret Format" "PASS" "JWT secret is valid (64 hex chars)"
     else
         record_test "Config: JWT Secret Format" "FAIL" "JWT secret format is invalid"

@@ -441,6 +441,33 @@ test_ensure_jwt_secret_rejects_malformed_and_replaces_empty() {
     [[ "$(cat "$jwt_file")" == "short-secret" ]]
 }
 
+test_ensure_jwt_secret_accepts_0x_prefixed_secret() {
+    local tmp jwt_file secret
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    jwt_file="$tmp/secrets/jwt.hex"
+    mkdir -p "$tmp/secrets"
+    # Format written by `prysm.sh beacon-chain generate-auth-secret` and geth.
+    secret="0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    printf '%s' "$secret" > "$jwt_file"
+    if ! ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret rejected a 0x-prefixed JWT secret"
+        return 1
+    fi
+    [[ "$(cat "$jwt_file")" == "$secret" ]] || return 1
+    printf '0x%s' "abc" > "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted a short 0x-prefixed JWT secret"
+        return 1
+    fi
+    # Reth, Lighthouse and Lodestar strip only a lowercase 0x, so 0X must be refused here
+    printf '0X%s' "${secret#0x}" > "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted an uppercase 0X JWT secret"
+        return 1
+    fi
+}
+
 echo "=========================================="
 echo "Security Hardening Test Suite"
 echo "=========================================="
@@ -456,6 +483,7 @@ run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_se
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink
 run_test "ensure_jwt_secret rejects malformed and replaces empty" test_ensure_jwt_secret_rejects_malformed_and_replaces_empty
+run_test "ensure_jwt_secret accepts 0x-prefixed secret (prysm/geth format)" test_ensure_jwt_secret_accepts_0x_prefixed_secret
 run_test "github_latest_release_json keeps auth token out of curl argv" test_github_latest_release_keeps_token_out_of_argv
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
