@@ -357,9 +357,8 @@ jobs:
             if e2e_cmd; then
               rc=0
               break
-            else
-              rc=$?
             fi
+            rc=$?
             if [[ $attempt -lt 2 ]]; then
               echo "Matrix E2E failed (attempt ${attempt}/2); retrying in 15s..."
               sleep 15

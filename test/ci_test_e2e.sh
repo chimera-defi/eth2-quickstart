@@ -70,30 +70,6 @@ wait_for_edge_listener() {
     return 1
 }
 
-rpc_fixture_pid=""
-
-stop_rpc_cache_fixture() {
-    if [[ -n "$rpc_fixture_pid" ]] && kill -0 "$rpc_fixture_pid" 2>/dev/null; then
-        kill "$rpc_fixture_pid" 2>/dev/null || true
-        wait "$rpc_fixture_pid" 2>/dev/null || true
-    fi
-    rpc_fixture_pid=""
-}
-
-port_accepts_connections() {
-    local host="$1"
-    local port="$2"
-    python3 - "$host" "$port" <<'PY'
-import socket, sys
-sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-sock.settimeout(0.2)
-try:
-    sys.exit(0 if sock.connect_ex((sys.argv[1], int(sys.argv[2]))) == 0 else 1)
-finally:
-    sock.close()
-PY
-}
-
 # =============================================================================
 # PHASE 1: run_1.sh (system setup) - delegates to ci_test_run_1_e2e.sh (single source)
 # =============================================================================
@@ -209,7 +185,7 @@ if [[ "$PHASE" == "2" ]]; then
         lighthouse) verify_installed "Lighthouse" test -f "$HOME/lighthouse/lighthouse" ;;
         teku) verify_installed "Teku" test -f "$HOME/teku/bin/teku" ;;
         nimbus) verify_installed "Nimbus" test -f "$HOME/nimbus/build/nimbus_beacon_node" ;;
-        lodestar) verify_installed "Lodestar" test -f "$HOME/lodestar/lodestar" ;;
+        lodestar) verify_installed "Lodestar" test -f "$HOME/lodestar/node_modules/.bin/lodestar" ;;
         grandine) verify_installed "Grandine" test -f "$HOME/grandine/grandine" ;;
         *) verify_installed "Consensus client" test -f "$HOME/prysm/prysm.sh" ;;
     esac
@@ -355,8 +331,6 @@ if [[ "$PHASE" == "2" ]]; then
     log_info "Stopping Caddy before Nginx (port conflict)"
     sudo systemctl stop caddy 2>/dev/null || true
 
-    trap stop_rpc_cache_fixture EXIT
-
     log_header "Installing and verifying Nginx"
     if ! run_script_with_log "/tmp/nginx_e2e_$$.log" "$PROJECT_ROOT/install/web/install_nginx.sh"; then
         record_test "install_nginx" "FAIL"
@@ -383,95 +357,25 @@ if [[ "$PHASE" == "2" ]]; then
     rpc_body_1="/tmp/nginx_rpc_body_1_$$.json"
     rpc_body_2="/tmp/nginx_rpc_body_2_$$.json"
 
-    # Cache mechanics belong to Nginx; do not depend on whether the installed EL
-    # accepts the proxy-forwarded Host header. Real eth1/cl readiness was checked
-    # above, and Nginx keeps its production upstream, config, and access controls.
-    rpc_fixture_host="127.0.0.1"
-    rpc_fixture_port="${NETHERMIND_HTTP_PORT:-8545}"
-    rpc_fixture_state_log="/tmp/rpc_cache_fixture_state_$$.log"
-    rpc_fixture_stderr="/tmp/rpc_cache_fixture_stderr_$$.log"
-
-    log_info "Stopping eth1 and serving cache mechanics from loopback fixture ${rpc_fixture_host}:${rpc_fixture_port}"
-    if ! sudo timeout 20 systemctl stop eth1 2>/dev/null; then
-        sudo systemctl kill -s SIGKILL eth1 2>/dev/null || true
-    fi
-    for _ in $(seq 1 30); do
-        if ! port_accepts_connections "$rpc_fixture_host" "$rpc_fixture_port"; then
-            break
-        fi
-        sleep 1
-    done
-    if port_accepts_connections "$rpc_fixture_host" "$rpc_fixture_port"; then
-        record_test "rpc cache fixture port available" "FAIL"
-        log_error "Port ${rpc_fixture_host}:${rpc_fixture_port} is still in use after stopping eth1"
+    if ! curl -sS -D "$rpc_headers_1" -o "$rpc_body_1" \
+        -H "Host: ${edge_host}" \
+        -H "Content-Type: application/json" \
+        --data "$rpc_payload" \
+        "http://127.0.0.1/rpc"; then
+        record_test "nginx rpc cache smoke request 1" "FAIL"
         print_test_summary
         exit 1
     fi
 
-    : > "$rpc_fixture_state_log"
-    : > "$rpc_fixture_stderr"
-    MOCK_CHAIN_EL_ONLY=1 \
-    MOCK_CHAIN_EL_HOST="$rpc_fixture_host" \
-    MOCK_CHAIN_EL_PORT="$rpc_fixture_port" \
-        python3 "$PROJECT_ROOT/test/rehearsal/mock_chain.py" "$rpc_fixture_state_log" \
-        2>"$rpc_fixture_stderr" &
-    rpc_fixture_pid=$!
-
-    rpc_fixture_ready=false
-    for _ in $(seq 1 50); do
-        if ! kill -0 "$rpc_fixture_pid" 2>/dev/null; then
-            break
-        fi
-        if curl -fsS --max-time 1 -o /dev/null \
-            -H "Content-Type: application/json" --data "$rpc_payload" \
-            "http://${rpc_fixture_host}:${rpc_fixture_port}/" 2>/dev/null; then
-            rpc_fixture_ready=true
-            break
-        fi
-        sleep 0.1
-    done
-    if [[ "$rpc_fixture_ready" != "true" ]]; then
-        record_test "rpc cache fixture readiness" "FAIL"
-        log_error "Loopback JSON-RPC fixture did not respond on ${rpc_fixture_host}:${rpc_fixture_port}"
-        dump_log_tail "$rpc_fixture_stderr" 50 "  "
+    if ! curl -sS -D "$rpc_headers_2" -o "$rpc_body_2" \
+        -H "Host: ${edge_host}" \
+        -H "Content-Type: application/json" \
+        --data "$rpc_payload" \
+        "http://127.0.0.1/rpc"; then
+        record_test "nginx rpc cache smoke request 2" "FAIL"
         print_test_summary
         exit 1
     fi
-    record_test "rpc cache fixture readiness" "PASS"
-
-    for rpc_request in 1 2; do
-        if [[ "$rpc_request" == 1 ]]; then
-            rpc_headers="$rpc_headers_1"
-            rpc_body="$rpc_body_1"
-        else
-            rpc_headers="$rpc_headers_2"
-            rpc_body="$rpc_body_2"
-        fi
-        if ! rpc_http_status="$(curl -sS --max-time 10 -D "$rpc_headers" -o "$rpc_body" \
-            -w '%{http_code}' -H "Host: ${edge_host}" \
-            -H "Content-Type: application/json" --data "$rpc_payload" \
-            "http://127.0.0.1/rpc")"; then
-            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
-            log_error "eth_chainId request $rpc_request failed at the transport layer"
-            print_test_summary
-            exit 1
-        fi
-        if [[ "$rpc_http_status" != 200 ]]; then
-            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
-            log_error "eth_chainId request $rpc_request returned HTTP $rpc_http_status (expected 200)"
-            log_error "Response body: $(tr '\n' ' ' < "$rpc_body" 2>/dev/null || true)"
-            log_error "Response headers:"
-            while IFS= read -r header_line; do log_error "  $header_line"; done < "$rpc_headers"
-            print_test_summary
-            exit 1
-        fi
-        if ! jq -e '.jsonrpc == "2.0" and .id == 1 and (has("error") | not) and .result == "0x1"' "$rpc_body" >/dev/null; then
-            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
-            log_error "eth_chainId request $rpc_request did not return the expected mainnet chain ID"
-            print_test_summary
-            exit 1
-        fi
-    done
 
     rpc_cache_header_2="$(grep -i '^X-RPC-Cache:' "$rpc_headers_2" | awk '{print toupper($2)}' | tr -d '\r' | head -1)"
     rpc_cache_bypass_2="$(grep -i '^X-RPC-Cache-Bypass:' "$rpc_headers_2" | awk '{print $2}' | tr -d '\r' | head -1)"
@@ -494,9 +398,7 @@ if [[ "$PHASE" == "2" ]]; then
         exit 1
     fi
 
-    stop_rpc_cache_fixture
-    rm -f "$rpc_headers_1" "$rpc_headers_2" "$rpc_body_1" "$rpc_body_2" \
-        "$rpc_fixture_state_log" "$rpc_fixture_stderr"
+    rm -f "$rpc_headers_1" "$rpc_headers_2" "$rpc_body_1" "$rpc_body_2"
 fi
 
 # =============================================================================

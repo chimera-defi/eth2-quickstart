@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Mock devnet for the eth2qs rehearsal: beacon REST (:19000) + execution RPC (:19001).
-Stateful: POSTed BLS changes flip credentials 0x00 -> 0x01; consolidation txs are logged.
-MOCK_CHAIN_EL_HOST/MOCK_CHAIN_EL_PORT override the EL listener; MOCK_CHAIN_EL_ONLY=1 runs EL alone."""
-import json, os, sys, threading
+Stateful: POSTed BLS changes flip credentials 0x00 -> 0x01; consolidation txs are logged."""
+import json, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ADDR = "71c7656ec7ab88b098defb751b7401b5f6d8976f"
@@ -67,18 +66,10 @@ class EL(H):
         if m == "eth_call": open(state_log, "a").write("fee_call " + json.dumps(p[0].get("to")) + "\n")
         self.send({"jsonrpc": "2.0", "id": r.get("id", 1), "result": res})
 
-el_host = os.environ.get("MOCK_CHAIN_EL_HOST", "127.0.0.1")
-el_port = int(os.environ.get("MOCK_CHAIN_EL_PORT", "19001"))
-el_only = os.environ.get("MOCK_CHAIN_EL_ONLY") == "1"
-server_specs = ((el_host, el_port, EL),)
-if not el_only:
-    beacon_port = int(os.environ.get("MOCK_CHAIN_BEACON_PORT", "19000"))
-    server_specs = (("127.0.0.1", beacon_port, Beacon),) + server_specs
-
 servers = []
 try:
-    for host, port, h in server_specs:
-        servers.append(ThreadingHTTPServer((host, port), h))
+    for port, h in ((19000, Beacon), (19001, EL)):
+        servers.append(ThreadingHTTPServer(("127.0.0.1", port), h))
 except OSError as e:
     print(f"mock_chain: bind failed: {e}", file=sys.stderr)
     for srv in servers:

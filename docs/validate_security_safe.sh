@@ -188,24 +188,21 @@ run_custom_test "Input validation functions work correctly" test_input_validatio
 log_section "Testing File Permission Functions"
 
 test_file_permissions() {
-    # Create a private test file (mktemp avoids predictable /tmp symlink targets)
-    local test_file perms
-    if ! test_file="$(mktemp)"; then
-        log_error "Failed to create temporary test file"
-        return 1
-    fi
-    if ! echo "test content" > "$test_file" || ! chmod 600 "$test_file"; then
-        rm -f "$test_file"
-        log_error "Failed to write temporary test file"
-        return 1
-    fi
+    # Create a test file in a safe location
+    local test_file
+    test_file="/tmp/security_test_file_$(date +%s)"
+    echo "test content" > "$test_file"
 
-    perms=$(stat -c %a "$test_file" 2>/dev/null || echo "unknown")
-    rm -f "$test_file"
+    chmod 600 "$test_file"
+
+    local perms
+    perms=$(stat -c %a "$test_file")
     if [[ "$perms" == "600" ]]; then
+        rm -f "$test_file"
         return 0
     else
         log_error "File permissions not set correctly (expected 600, got $perms)"
+        rm -f "$test_file"
         return 1
     fi
 }

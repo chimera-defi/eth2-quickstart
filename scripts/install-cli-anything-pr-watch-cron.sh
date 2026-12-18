@@ -113,33 +113,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ! "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-  echo "Error: --repo must be in owner/name form: $repo" >&2
-  exit 2
-fi
-if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
-  echo "Error: --pr must be a positive integer: $pr_number" >&2
-  exit 2
-fi
-if [[ "$schedule" == *$'\n'* || "$schedule" == *$'\r'* || ! "$schedule" =~ ^[A-Za-z0-9*,/[:space:]-]+$ ]]; then
-  echo "Error: --schedule contains unsupported characters: $schedule" >&2
-  exit 2
-fi
-for value in "$state_dir" "$CRON_MARKER"; do
-  if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
-    echo "Error: option value must not contain newlines" >&2
-    exit 2
-  fi
-done
-
 require_cmd crontab
 require_cmd mktemp
 require_cmd awk
-
-shell_single_quote() {
-  local value="$1"
-  printf "'%s'" "${value//\'/\'\\\'\'}"
-}
 
 watch_script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-cli-anything-pr.sh"
 if [[ ! -x "$watch_script" ]]; then
@@ -159,10 +135,10 @@ fi
 
 disable_flag=""
 if [[ "$disable_on_closed" == "true" ]]; then
-  disable_flag="--disable-cron-on-closed --cron-marker $(shell_single_quote "$CRON_MARKER")"
+  disable_flag="--disable-cron-on-closed --cron-marker ${CRON_MARKER}"
 fi
 
-cron_line="${schedule} ${cron_env}$(shell_single_quote "$watch_script") --repo $(shell_single_quote "$repo") --pr ${pr_number} --state-dir $(shell_single_quote "$state_dir") ${disable_flag} >> $(shell_single_quote "$log_file") 2>&1 # ${CRON_MARKER}"
+cron_line="${schedule} ${cron_env}${watch_script} --repo ${repo} --pr ${pr_number} --state-dir ${state_dir} ${disable_flag} >> ${log_file} 2>&1 # ${CRON_MARKER}"
 
 tmpfile="$(mktemp)"
 {
