@@ -1170,7 +1170,7 @@ ensure_jwt_secret() {
         jwt_value="$(tr -d '\r\n' < "$jwt_path" 2>/dev/null || true)"
         # Prysm's generate-auth-secret and geth both write the secret with a 0x
         # prefix (hexutil.Encode); every client accepts it, so allow it here.
-        if [[ ! "$jwt_value" =~ ^(0[xX])?[0-9a-fA-F]{64}$ ]]; then
+        if [[ ! "$jwt_value" =~ ^(0x)?[0-9a-fA-F]{64}$ ]]; then
             log_error "Refusing to use malformed JWT secret at $jwt_path (expected 64 hex characters, optional 0x prefix)"
             return 1
         fi

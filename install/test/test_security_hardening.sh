@@ -460,6 +460,12 @@ test_ensure_jwt_secret_accepts_0x_prefixed_secret() {
         echo "ensure_jwt_secret accepted a short 0x-prefixed JWT secret"
         return 1
     fi
+    # Reth, Lighthouse and Lodestar strip only a lowercase 0x, so 0X must be refused here
+    printf '0X%s' "${secret#0x}" > "$jwt_file"
+    if ensure_jwt_secret "$jwt_file" >/dev/null 2>&1; then
+        echo "ensure_jwt_secret accepted an uppercase 0X JWT secret"
+        return 1
+    fi
 }
 
 echo "=========================================="
