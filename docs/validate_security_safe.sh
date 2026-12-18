@@ -188,9 +188,13 @@ run_custom_test "Input validation functions work correctly" test_input_validatio
 log_section "Testing File Permission Functions"
 
 test_file_permissions() {
-    # Create a test file in a safe location
+    # Create a private test file: a predictable /tmp name can be pre-created
+    # as a symlink by another local user.
     local test_file
-    test_file="/tmp/security_test_file_$(date +%s)"
+    if ! test_file="$(mktemp)"; then
+        log_error "Failed to create temporary test file"
+        return 1
+    fi
     echo "test content" > "$test_file"
 
     chmod 600 "$test_file"
