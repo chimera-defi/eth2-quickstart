@@ -31,7 +31,7 @@ class ServiceStatusTest(unittest.TestCase):
             return responses[key]
 
         with patch.object(monitor_common, "run", side_effect=fake_run):
-            result = monitor_common.service_status("cl")
+            result = monitor_common.service_statuses(["cl"])["cl"]
         return result, calls
 
     def test_missing_or_failed_unit_query_is_not_installed(self):

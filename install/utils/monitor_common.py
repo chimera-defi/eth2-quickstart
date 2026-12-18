@@ -168,10 +168,6 @@ def service_statuses(services: list[str]) -> dict[str, str]:
     return results
 
 
-def service_status(service: str) -> str:
-    return service_statuses([service])[service]
-
-
 def systemctl_show(service: str, *properties: str) -> dict[str, str]:
     if not properties:
         return {}

@@ -158,7 +158,6 @@ check_port() {
 # Returns: running, stopped, disabled, not_installed
 check_service_status() {
     local service="$1"
-    local unit_files
     local show_output key value
     local load_state="" active_state="" unit_file_state=""
 
@@ -177,39 +176,15 @@ check_service_status() {
         done <<< "$show_output"
     fi
     if [[ -n "$load_state" ]]; then
-        if [[ "$load_state" == "not-found" ]]; then
-            echo "not_installed"
-            return
-        fi
-        case "$active_state" in
-            active|reloading|refreshing)
-                echo "running"
-                return
-                ;;
-        esac
-        case "$unit_file_state" in
-            enabled|enabled-runtime|alias|static|indirect|generated|transient)
-                echo "stopped"
-                ;;
-            *)
-                echo "disabled"
-                ;;
-        esac
+        _service_status_from_show_props "$load_state" "$active_state" "$unit_file_state"
         return
     fi
 
-    # Capture the listing first, then match it — do NOT pipe into `grep -q`.
-    # `systemctl list-unit-files | grep -q ...` is a race under `set -o pipefail`
-    # (inherited by every script that sources exports.sh): grep -q exits at its first
-    # match and closes the pipe, systemctl dies with SIGPIPE (141), and pipefail
-    # surfaces 141 as the pipeline's status — so an INSTALLED unit reads as
-    # "not_installed". Measured on a live node: 23/40 calls wrong; with a listing
-    # larger than the 64 KiB pipe buffer it fails every time.
-    # The dot in "${service}.service" is escaped so it matches literally rather than
-    # letting "eth1Xservice" satisfy a query for "eth1".
-    unit_files="$(systemctl list-unit-files 2>/dev/null || true)"
-
-    if ! grep -q "^${service}\.service" <<< "$unit_files"; then
+    # service_exists captures the listing before matching: piping list-unit-files
+    # into `grep -q` races under pipefail (SIGPIPE 141 made installed units read as
+    # "not_installed", 23/40 calls on a live node). It also matches the dot in
+    # "${service}.service" literally.
+    if ! service_exists "$service"; then
         echo "not_installed"
         return
     fi
