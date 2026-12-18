@@ -1758,17 +1758,6 @@ validate_user_input() {
     local input="$1"
     local max_length="${2:-50}"
     local min_length="${3:-1}"
-    local pattern=""
-
-    # select_clients.sh calls this as (input, pattern, max_length), while other
-    # callers pass a numeric max length. A non-numeric second argument is a
-    # regex pattern: validate against it instead of treating it as a length
-    # (which made the arithmetic test error out and accept any input).
-    if [[ -n "$max_length" && ! "$max_length" =~ ^[0-9]+$ ]]; then
-        pattern="$max_length"
-        max_length="${3:-255}"
-        min_length=1
-    fi
 
     # Handle empty parameters
     if [[ -z "$max_length" ]]; then
@@ -1780,11 +1769,6 @@ validate_user_input() {
 
     # Check length
     if [[ ${#input} -lt $min_length ]] || [[ ${#input} -gt $max_length ]]; then
-        return 1
-    fi
-
-    # Check pattern when one was supplied
-    if [[ -n "$pattern" && ! "$input" =~ $pattern ]]; then
         return 1
     fi
 
@@ -1903,6 +1887,7 @@ merge_client_config() {
     local base_config="$3"
     local custom_config="$4"
     local output_config="$5"
+    local tmp_output
     
     log_info "Merging $client_name $config_type configuration..."
     
@@ -1924,9 +1909,18 @@ merge_client_config() {
     case "$base_config" in
         *.json|*.cfg)
             if command_exists jq; then
-                if ! jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$output_config"; then
+                if ! tmp_output="$(mktemp "${output_config}.tmp.XXXXXX" 2>/dev/null)"; then
+                    log_error "Failed to create temporary merge file: $output_config"
+                    return 1
+                fi
+                if ! jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$tmp_output"; then
+                    rm -f "$tmp_output" 2>/dev/null || true
                     log_error "Failed to merge JSON configuration: $output_config"
-                    rm -f "$output_config"
+                    return 1
+                fi
+                if ! mv -f "$tmp_output" "$output_config"; then
+                    rm -f "$tmp_output" 2>/dev/null || true
+                    log_error "Failed to move merged JSON configuration into place: $output_config"
                     return 1
                 fi
             else

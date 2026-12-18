@@ -77,13 +77,7 @@ test_file_permissions() {
     local issues_found=0
 
     # Test direct chmod (secure_file_permissions was removed as dead code)
-    # mktemp: a fixed /tmp name lets another local user pre-create a symlink
-    # that this script would write through and chmod.
-    local test_file
-    if ! test_file="$(mktemp)"; then
-        log_error "Failed to create temporary test file"
-        return 1
-    fi
+    local test_file="/tmp/security_test_file"
     echo "test" > "$test_file"
     chmod 600 "$test_file"
 
