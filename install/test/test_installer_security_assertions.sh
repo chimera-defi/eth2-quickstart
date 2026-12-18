@@ -359,6 +359,25 @@ test_client_graffiti_length() {
 }
 
 # ---------------------------------------------------------------------------
+# F. Consensus REST API must bind local-only
+# ---------------------------------------------------------------------------
+
+test_consensus_rest_local_bind() {
+    local file="$PROJECT_ROOT/install/consensus/lighthouse.sh"
+    local ok=0
+    if grep -q -- '--http-address 0.0.0.0' "$file"; then
+        log_error "lighthouse.sh binds beacon REST API to 0.0.0.0"
+        ok=1
+    fi
+    # shellcheck disable=SC2016
+    if ! grep -Fq -- '--http-address $CONSENSUS_HOST' "$file"; then
+        log_error "lighthouse.sh does not bind beacon REST API to \$CONSENSUS_HOST"
+        ok=1
+    fi
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 
@@ -456,6 +475,12 @@ if test_client_graffiti_length; then
     record_test "CL graffiti: composed value is <=32 bytes and contains client name" "PASS"
 else
     record_test "CL graffiti: composed value is <=32 bytes and contains client name" "FAIL"
+fi
+
+if test_consensus_rest_local_bind; then
+    record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "PASS"
+else
+    record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "FAIL"
 fi
 
 print_test_summary
