@@ -57,9 +57,21 @@ planner_collect_service_states() {
     PLAN_CORE_RUNNING=0
 
     local services=()
+    local -A statuses=()
     mapfile -t services < <(planner_core_services_for_chain "$chain")
+    if declare -F check_service_statuses >/dev/null 2>&1 && [[ ${#services[@]} -gt 0 ]]; then
+        while IFS='=' read -r service status; do
+            if [[ -n "$service" && -n "$status" ]]; then
+                statuses["$service"]="$status"
+            fi
+        done < <(check_service_statuses "${services[@]}")
+    fi
     for service in "${services[@]}"; do
-        status="$(check_service_status "$service")"
+        if [[ -n "${statuses[$service]:-}" ]]; then
+            status="${statuses[$service]}"
+        else
+            status="$(check_service_status "$service")"
+        fi
         PLAN_SERVICE_NAMES+=("$service")
         PLAN_SERVICE_STATUSES+=("$status")
         ((PLAN_CORE_EXPECTED += 1))

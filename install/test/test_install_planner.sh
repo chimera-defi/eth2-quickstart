@@ -83,6 +83,15 @@ STUB
     return 1
 }
 
+test_collect_service_states_batches_when_available() {
+    (
+        check_service_statuses() { printf 'eth1=running\ncl=disabled\n'; }
+        check_service_status() { echo "fallback-called" >&2; return 1; }
+        planner_collect_service_states ethereum
+        [[ "${PLAN_SERVICE_STATUSES[*]}" == "running disabled" ]]
+    )
+}
+
 echo "=========================================="
 echo "Install Planner Test Suite"
 echo "=========================================="
@@ -94,5 +103,6 @@ run_test "monad non-root -> monad_install" test_needs_monad_install
 run_test "fully installed stack -> noop" test_installed_state
 run_test "partial install -> review" test_partial_review_state
 run_test "ensure apply requires confirm" test_ensure_requires_confirm
+run_test "planner collects service states in one batch when available" test_collect_service_states_batches_when_available
 
 print_summary

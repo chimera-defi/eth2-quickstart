@@ -772,7 +772,15 @@ daemon_reload_systemd() {
 is_systemd_unit_registered() {
     local service_name="$1"
     local unit_name="${service_name%.service}.service"
-    local listing names
+    local listing names load_state
+
+    # Fast path: query just this unit. A full list-unit-files scan costs
+    # 1-2s on a live host and install/start scripts call this per service.
+    load_state="$(systemctl show "$unit_name" -p LoadState --value 2>/dev/null || true)"
+    case "$load_state" in
+        loaded|masked|error|bad-setting|stub|merged) return 0 ;;
+        not-found) return 1 ;;
+    esac
 
     # Capture the listing before matching so a short-circuiting grep cannot close
     # the pipe early and SIGPIPE systemctl under set -o pipefail.
@@ -904,10 +912,19 @@ ETH_ALL_SERVICES=("${ETH_CORE_SERVICES[@]}" "${ETH_MEV_SERVICES[@]}" "${ETH_WEB_
 
 service_exists() {
     local service="$1"
-    local unit_files
+    local unit_files load_state
 
-    # Capture the listing before matching: pipefail + grep -q exits early and can
-    # make systemctl die with SIGPIPE (141), falsely reporting installed units absent.
+    # Fast path: ask systemd about this one unit instead of scanning every unit
+    # file. start/stop/restart call service_exists in loops, and a full listing
+    # costs 1-2s per call on a live host.
+    load_state="$(systemctl show "$service" -p LoadState --value 2>/dev/null || true)"
+    case "$load_state" in
+        loaded|masked|error|bad-setting|stub|merged) return 0 ;;
+        not-found) return 1 ;;
+    esac
+
+    # Fallback for stubs/non-systemd hosts: capture the listing before matching
+    # so pipefail + grep -q cannot SIGPIPE systemctl and hide an installed unit.
     unit_files="$(systemctl list-unit-files 2>/dev/null || true)"
     [[ -n "$unit_files" ]] || return 1
     grep -q "^${service}\.service" <<< "$unit_files"
@@ -925,10 +942,21 @@ service_active() {
 
 show_service_status() {
     log_info "Service status summary:"
-    local service
+    local service status
+    local -A statuses=()
+    if declare -F check_service_statuses >/dev/null 2>&1; then
+        while IFS='=' read -r service status; do
+            if [[ -n "$service" && -n "$status" ]]; then
+                statuses["$service"]="$status"
+            fi
+        done < <(check_service_statuses "${ETH_ALL_SERVICES[@]}")
+    fi
     for service in "${ETH_ALL_SERVICES[@]}"; do
-        local status
-        status=$(check_service_status "$service")
+        if [[ -n "${statuses[$service]:-}" ]]; then
+            status="${statuses[$service]}"
+        else
+            status=$(check_service_status "$service")
+        fi
         case "$status" in
             running)   echo "  - $service: running" ;;
             stopped)   echo "  - $service: stopped (enabled)" ;;
