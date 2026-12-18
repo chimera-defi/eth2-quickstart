@@ -86,6 +86,19 @@ test_json_reason_is_escaped() {
     rm -rf "$temp_root"
 }
 
+test_json_reason_escapes_control_characters() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(TEST_PLAN_REASON=$'ctrl:\b\f\x01' "$temp_root/install/utils/plan.sh" --json)"
+
+    if ! python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["reason"] == "ctrl:\b\f\x01"' <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+
+    rm -rf "$temp_root"
+}
+
 test_plan_and_ensure_reject_missing_chain_values() {
     local temp_root output rc
     temp_root="$(setup_fake_repo)"
@@ -121,6 +134,7 @@ echo "=========================================="
 
 run_test "plan json is valid and contains expected keys" test_json_shape_is_valid
 run_test "plan json escapes quoted multiline reason strings" test_json_reason_is_escaped
+run_test "plan json escapes control characters in reason strings" test_json_reason_escapes_control_characters
 run_test "plan and ensure reject missing --chain values" test_plan_and_ensure_reject_missing_chain_values
 
 print_summary
