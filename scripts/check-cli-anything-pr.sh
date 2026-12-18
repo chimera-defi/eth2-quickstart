@@ -143,15 +143,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ! "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-  echo "Error: --repo must be in owner/name form: $repo" >&2
-  exit 2
-fi
-if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
-  echo "Error: --pr must be a positive integer: $pr_number" >&2
-  exit 2
-fi
-
 if [[ -z "$autofix_cmd" && -n "${ETH2QS_PR_WATCH_AUTOFIX_B64:-}" ]]; then
   require_cmd base64
   autofix_cmd="$(printf '%s' "$ETH2QS_PR_WATCH_AUTOFIX_B64" | base64 -d)"

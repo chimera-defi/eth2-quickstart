@@ -87,16 +87,15 @@ check_retired_reference_absence() {
         'checkpoint-block'
     )
 
-    local pattern match_file
-    match_file="$(mktemp)"
+    local pattern
     for pattern in "${retired_patterns[@]}"; do
-        if rg -n "$pattern" "${RETIREMENT_SCOPE_DOCS[@]}" >"$match_file" 2>/dev/null; then
+        if rg -n "$pattern" "${RETIREMENT_SCOPE_DOCS[@]}" >/tmp/docs_consistency_match.txt 2>/dev/null; then
             log_error "Found retired reference pattern '$pattern' in active docs:"
-            cat "$match_file"
+            cat /tmp/docs_consistency_match.txt
             FAILED=1
         fi
     done
-    rm -f "$match_file"
+    rm -f /tmp/docs_consistency_match.txt
 }
 
 check_unimplemented_flag_advertising() {

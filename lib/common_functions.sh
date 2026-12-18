@@ -96,26 +96,6 @@ cron_replace_by_marker() {
     } | awk 'NF' | crontab -
 }
 
-# Validate a dotted-quad IPv4 address (no leading zeros; each octet 0-255).
-is_valid_ipv4() {
-    local ip="$1" octet
-    local -a octets=()
-    [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
-    local IFS=.
-    read -r -a octets <<< "$ip"
-    [[ ${#octets[@]} -eq 4 ]] || return 1
-    for octet in "${octets[@]}"; do
-        [[ "$octet" =~ ^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$ ]] || return 1
-    done
-}
-
-# Validate a TCP/UDP port number (1-65535, no leading zeros/whitespace).
-is_valid_port() {
-    local port="$1"
-    [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || return 1
-    (( port >= 1 && port <= 65535 ))
-}
-
 # Detect this host's external/public IPv4 address at install time.
 # Tries three independent endpoints with a timeout each; validates the
 # result is a well-formed IPv4 before echoing it. Echoes nothing on failure
@@ -124,7 +104,7 @@ detect_external_ip() {
     local ip _url
     for _url in https://v4.ident.me https://api.ipify.org https://ifconfig.me/ip; do
         ip="$(curl -s -m 10 "$_url" 2>/dev/null | tr -d '[:space:]' || true)"
-        if is_valid_ipv4 "$ip"; then
+        if echo "$ip" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
             echo "$ip"
             return 0
         fi
@@ -1410,11 +1390,6 @@ setup_secure_user() {
     local password="$2"
     local ssh_key_file="${3:-}"
 
-    if [[ ! "$username" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,31}$ ]]; then
-        log_error "Invalid username: $username (expected letters, digits, underscore, hyphen)"
-        return 1
-    fi
-
     log_info "Setting up secure user: $username"
 
     # Create user if it doesn't exist
@@ -1514,11 +1489,6 @@ get_ssh_service_name() {
 configure_ssh() {
     local ssh_port="$1"
     local project_root="${2:-}"
-
-    if ! is_valid_port "$ssh_port"; then
-        log_error "Invalid SSH port: $ssh_port (must be 1-65535)"
-        return 1
-    fi
 
     log_info "Configuring SSH security hardening on port $ssh_port..."
 
@@ -1620,8 +1590,7 @@ generate_handoff_info() {
 
     # Auto-detect server IP if not provided
     if [[ -z "$server_ip" ]]; then
-        server_ip=$(detect_external_ip || true)
-        [[ -n "$server_ip" ]] || server_ip="YOUR_SERVER_IP"
+        server_ip=$(curl -s v4.ident.me 2>/dev/null || curl -s ifconfig.me 2>/dev/null || echo "YOUR_SERVER_IP")
     fi
 
     local ssh_cmd="ssh $username@$server_ip"
@@ -1789,6 +1758,15 @@ validate_user_input() {
     local input="$1"
     local max_length="${2:-50}"
     local min_length="${3:-1}"
+    local pattern=""
+
+    # Support the legacy (input, pattern, max_length) form still used by
+    # select_clients.sh as well as the (input, max_length, min_length) form.
+    if [[ -n "$max_length" && ! "$max_length" =~ ^[0-9]+$ ]]; then
+        pattern="$max_length"
+        max_length="${3:-255}"
+        min_length=1
+    fi
 
     # Handle empty parameters
     if [[ -z "$max_length" ]]; then
@@ -1800,6 +1778,11 @@ validate_user_input() {
 
     # Check length
     if [[ ${#input} -lt $min_length ]] || [[ ${#input} -gt $max_length ]]; then
+        return 1
+    fi
+
+    # Check pattern when provided
+    if [[ -n "$pattern" && ! "$input" =~ $pattern ]]; then
         return 1
     fi
 

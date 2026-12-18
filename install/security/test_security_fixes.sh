@@ -77,19 +77,12 @@ test_file_permissions() {
     local issues_found=0
 
     # Test direct chmod (secure_file_permissions was removed as dead code)
-    local test_file perms
-    if ! test_file="$(mktemp)"; then
-        log_error "Failed to create temporary test file"
-        return 1
-    fi
-    if ! echo "test" > "$test_file" || ! chmod 600 "$test_file"; then
-        rm -f "$test_file"
-        log_error "Failed to write temporary test file"
-        return 1
-    fi
+    local test_file="/tmp/security_test_file"
+    echo "test" > "$test_file"
+    chmod 600 "$test_file"
 
-    perms=$(stat -c "%a" "$test_file" 2>/dev/null || echo "unknown")
-    rm -f "$test_file"
+    local perms
+    perms=$(stat -c "%a" "$test_file")
     if [[ "$perms" == "600" ]]; then
         log_info "✓ File permissions set correctly (600)"
     else
@@ -97,6 +90,7 @@ test_file_permissions() {
         issues_found=$((issues_found + 1))
     fi
 
+    rm -f "$test_file"
     return $issues_found
 }
 
