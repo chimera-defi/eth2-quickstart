@@ -357,25 +357,36 @@ if [[ "$PHASE" == "2" ]]; then
     rpc_body_1="/tmp/nginx_rpc_body_1_$$.json"
     rpc_body_2="/tmp/nginx_rpc_body_2_$$.json"
 
-    if ! curl -sS -D "$rpc_headers_1" -o "$rpc_body_1" \
-        -H "Host: ${edge_host}" \
-        -H "Content-Type: application/json" \
-        --data "$rpc_payload" \
-        "http://127.0.0.1/rpc"; then
-        record_test "nginx rpc cache smoke request 1" "FAIL"
-        print_test_summary
-        exit 1
-    fi
-
-    if ! curl -sS -D "$rpc_headers_2" -o "$rpc_body_2" \
-        -H "Host: ${edge_host}" \
-        -H "Content-Type: application/json" \
-        --data "$rpc_payload" \
-        "http://127.0.0.1/rpc"; then
-        record_test "nginx rpc cache smoke request 2" "FAIL"
-        print_test_summary
-        exit 1
-    fi
+    for rpc_request in 1 2; do
+        if [[ "$rpc_request" == 1 ]]; then
+            rpc_headers="$rpc_headers_1"
+            rpc_body="$rpc_body_1"
+        else
+            rpc_headers="$rpc_headers_2"
+            rpc_body="$rpc_body_2"
+        fi
+        if ! rpc_http_status="$(curl -sS --max-time 10 -D "$rpc_headers" -o "$rpc_body" \
+            -w '%{http_code}' -H "Host: ${edge_host}" \
+            -H "Content-Type: application/json" --data "$rpc_payload" \
+            "http://127.0.0.1/rpc")"; then
+            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
+            log_error "eth_chainId request $rpc_request failed at the transport layer"
+            print_test_summary
+            exit 1
+        fi
+        if [[ "$rpc_http_status" != 200 ]]; then
+            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
+            log_error "eth_chainId request $rpc_request returned HTTP $rpc_http_status (expected 200)"
+            print_test_summary
+            exit 1
+        fi
+        if ! jq -e '.jsonrpc == "2.0" and .id == 1 and (has("error") | not) and .result == "0x1"' "$rpc_body" >/dev/null; then
+            record_test "nginx rpc cache smoke request $rpc_request" "FAIL"
+            log_error "eth_chainId request $rpc_request did not return the expected mainnet chain ID"
+            print_test_summary
+            exit 1
+        fi
+    done
 
     rpc_cache_header_2="$(grep -i '^X-RPC-Cache:' "$rpc_headers_2" | awk '{print toupper($2)}' | tr -d '\r' | head -1)"
     rpc_cache_bypass_2="$(grep -i '^X-RPC-Cache-Bypass:' "$rpc_headers_2" | awk '{print $2}' | tr -d '\r' | head -1)"
