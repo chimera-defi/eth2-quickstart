@@ -675,20 +675,32 @@ secure_download() {
     local output="$2"
     local max_retries="${3:-3}"
     local retry_count=0
-    
+    local tmp_output
+
+    if ! tmp_output="$(mktemp "${output}.tmp.XXXXXX" 2>/dev/null)"; then
+        log_error "Failed to create temporary download file for $output"
+        return 1
+    fi
+
     while [[ $retry_count -lt $max_retries ]]; do
-        if wget --timeout=30 --tries=1 -O "$output" "$url" 2>/dev/null; then
+        if wget --timeout=30 --tries=1 -O "$tmp_output" "$url" 2>/dev/null; then
+            if ! mv -f "$tmp_output" "$output"; then
+                rm -f "$tmp_output" 2>/dev/null || true
+                log_error "Failed to move downloaded file into place: $output"
+                return 1
+            fi
             log_info "Successfully downloaded: $output"
             return 0
         fi
-        
+
         retry_count=$((retry_count + 1))
         if [[ $retry_count -lt $max_retries ]]; then
             log_warn "Download failed, attempt $retry_count/$max_retries"
             sleep 2
         fi
     done
-    
+
+    rm -f "$tmp_output" 2>/dev/null || true
     log_error "Failed to download $url after $max_retries attempts"
     return 1
 }
@@ -858,6 +870,7 @@ wait_for_engine_api() {
 _check_tcp_port_listening() {
     local host="$1"
     local port="$2"
+    local ss_listing=""
     if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
         return 1
     fi
@@ -865,11 +878,12 @@ _check_tcp_port_listening() {
         return 1
     fi
     if command -v ss >/dev/null 2>&1; then
-        if ss -tln 2>/dev/null | grep -qE "[[:space:]]${host}:${port}[[:space:]]"; then
+        ss_listing="$(ss -tln 2>/dev/null || true)"
+        if grep -qE "[[:space:]]${host}:${port}[[:space:]]" <<< "$ss_listing"; then
             return 0
         fi
         if [[ "$host" == "127.0.0.1" || "$host" == "localhost" ]]; then
-            if ss -tln 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
+            if grep -qE ":${port}[[:space:]]" <<< "$ss_listing"; then
                 return 0
             fi
         fi
@@ -1888,7 +1902,11 @@ merge_client_config() {
     case "$base_config" in
         *.json|*.cfg)
             if command_exists jq; then
-                jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$output_config"
+                if ! jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$output_config"; then
+                    log_error "Failed to merge JSON configuration: $output_config"
+                    rm -f "$output_config"
+                    return 1
+                fi
             else
                 log_error "jq not found, cannot merge JSON configs"
                 return 1
