@@ -73,7 +73,8 @@ cp ./bazel-bin/cmd/beacon-chain/beacon-chain_/beacon-chain "$PRYSM_DIR/"
 
 # Generate JWT secret
 log_info "Generating JWT secret..."
-if ! "$PRYSM_DIR/beacon-chain" generate-auth-secret; then
+# umask 077: the generated jwt.hex is a secret; never leave it world-readable in CWD
+if ! ( umask 077; "$PRYSM_DIR/beacon-chain" generate-auth-secret ); then
     log_error "Failed to generate JWT secret"
     exit 1
 fi
