@@ -264,6 +264,15 @@ STUB
         echo "  ERROR: fallback rejected eth1.service"
         return 1
     fi
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+[[ "${1:-}" == "list-unit-files" ]] && { echo "eth1Xservice enabled"; exit 0; }
+exit 0
+STUB
+    if PATH="$SANDBOX:$PATH" service_exists eth1; then
+        echo "  ERROR: fallback treated '.' as a wildcard (eth1 matched eth1Xservice)"
+        return 1
+    fi
     write_systemctl_stub
 }
 

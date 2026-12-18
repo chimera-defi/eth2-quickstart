@@ -928,7 +928,7 @@ service_exists() {
     # so pipefail + grep -q cannot SIGPIPE systemctl and hide an installed unit.
     unit_files="$(systemctl list-unit-files 2>/dev/null || true)"
     [[ -n "$unit_files" ]] || return 1
-    grep -q "^${unit_name}" <<< "$unit_files"
+    grep -q "^${unit_name//./\\.}" <<< "$unit_files"
 }
 
 service_enabled() {
