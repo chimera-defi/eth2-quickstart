@@ -47,6 +47,31 @@ detect_home_net_cidr() {
     echo "$cidr"
 }
 
+is_valid_snort_interface() {
+    local iface="${1:-}"
+    [[ "$iface" =~ ^[A-Za-z0-9_.:@-]{1,15}$ ]]
+}
+
+is_valid_snort_home_net() {
+    local cidr="${1:-}"
+    local ip prefix octet
+    if [[ "$cidr" == */* ]]; then
+        ip="${cidr%/*}"
+        prefix="${cidr#*/}"
+    else
+        ip="$cidr"
+        prefix="32"
+    fi
+    [[ "$prefix" =~ ^([0-9]|[12][0-9]|3[0-2])$ ]] || return 1
+    [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    local IFS=.
+    read -r -a octets <<< "$ip"
+    [[ ${#octets[@]} -eq 4 ]] || return 1
+    for octet in "${octets[@]}"; do
+        [[ "$octet" =~ ^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$ ]] || return 1
+    done
+}
+
 # Function 1: Setup Firewall
 setup_firewall() {
     log_info "Setting up UFW firewall with comprehensive rules..."
@@ -226,13 +251,25 @@ setup_snort() {
     if [[ -z "$snort_iface" || "$snort_iface" == "auto" ]]; then
         snort_iface=$(detect_default_interface)
     fi
-    if [[ -z "$snort_iface" ]]; then
+    if [[ -n "$snort_iface" ]] && ! is_valid_snort_interface "$snort_iface"; then
+        log_warn "Invalid SNORT_INTERFACE='$snort_iface'; auto-detecting instead"
+        snort_iface=$(detect_default_interface)
+    fi
+    if [[ -z "$snort_iface" ]] || ! is_valid_snort_interface "$snort_iface"; then
         snort_iface="eth0"
-        log_warn "Unable to auto-detect network interface; defaulting SNORT_INTERFACE=$snort_iface"
+        log_warn "Unable to auto-detect a valid network interface; defaulting SNORT_INTERFACE=$snort_iface"
     fi
 
+    if [[ -n "$snort_home_net" ]] && ! is_valid_snort_home_net "$snort_home_net"; then
+        log_warn "Invalid SNORT_HOME_NET='$snort_home_net'; auto-detecting instead"
+        snort_home_net=""
+    fi
     if [[ -z "$snort_home_net" ]]; then
         snort_home_net=$(detect_home_net_cidr "$snort_iface")
+    fi
+    if ! is_valid_snort_home_net "$snort_home_net"; then
+        snort_home_net="192.168.0.0/16"
+        log_warn "Invalid detected SNORT_HOME_NET; falling back to $snort_home_net"
     fi
 
     if ! command -v debconf-set-selections >/dev/null 2>&1; then
