@@ -326,7 +326,43 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh mountpoint guard can fail open on lsblk errors"
         ok=1
     fi
+    if grep -Fq '. /home/monad/.env' "$file"; then
+        echo "monad_install.sh sources monad-owned .env as root"
+        ok=1
+    fi
+    if ! grep -Fq 'IFS= read -r KEYSTORE_PASSWORD' "$file"; then
+        echo "monad_install.sh does not read keystore password from stdin"
+        ok=1
+    fi
     return "$ok"
+}
+
+test_snort_validates_config_inputs() {
+    local file="$PROJECT_ROOT/install/security/consolidated_security.sh"
+    local funcs
+    funcs="$(sed -n -e '/^is_valid_snort_interface()/,/^}/p' -e '/^is_valid_snort_home_net()/,/^}/p' "$file")"
+    if [[ -z "$funcs" ]]; then
+        echo "Snort input validators not found in $file"
+        return 1
+    fi
+    # shellcheck disable=SC2016  # literal source text, not an expansion
+    if ! grep -Fq 'is_valid_snort_interface "$snort_iface"' "$file" ||
+       ! grep -Fq 'is_valid_snort_home_net "$snort_home_net"' "$file"; then
+        echo "setup_snort does not validate interface/home_net before use"
+        return 1
+    fi
+    (
+        # shellcheck disable=SC1090
+        eval "$funcs"
+        is_valid_snort_interface eth0 || exit 1
+        if is_valid_snort_interface $'eth0\nevil'; then exit 1; fi
+        if is_valid_snort_interface 'eth0|e id'; then exit 1; fi
+        is_valid_snort_home_net 192.168.0.0/16 || exit 1
+        is_valid_snort_home_net 10.0.0.1 || exit 1
+        if is_valid_snort_home_net $'10.0.0.0/8"|\ne touch /tmp/pwned\ns|a|b'; then exit 1; fi
+        if is_valid_snort_home_net 10.0.0.0/33; then exit 1; fi
+        if is_valid_snort_home_net 999.0.0.1/24; then exit 1; fi
+    ) || { echo "Snort input validation accepted unsafe values or rejected valid ones"; return 1; }
 }
 
 test_configure_quotes_user_values_in_env_file() {
@@ -488,6 +524,7 @@ run_test "github_latest_release_json keeps auth token out of curl argv" test_git
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
 run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
+run_test "setup_snort validates interface and HOME_NET inputs" test_snort_validates_config_inputs
 run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
 
 print_summary

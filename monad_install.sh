@@ -190,11 +190,12 @@ log_info "Keystore password generated and backed up to /opt/monad/backup/keystor
 
 # Step 9: Generate BLS and SECP keys
 # monad-keystore is a Monad-specific binary from the monad APT package.
-# The sudo heredoc pattern runs as root to write to monad-owned paths.
+# Never source /home/monad/.env (monad-owned, downloaded from remote): pass the
+# generated password to the root shell via stdin instead.
 log_info "Generating monad keystore (BLS + SECP keys)..."
-sudo bash << 'KEYEOF'
+printf '%s\n' "$KEYSTORE_PASS" | sudo bash -c '
 set -e
-. /home/monad/.env
+IFS= read -r KEYSTORE_PASSWORD
 monad-keystore create \
     --key-type secp \
     --keystore-path /home/monad/monad-bft/config/id-secp \
@@ -205,7 +206,7 @@ monad-keystore create \
     --password "${KEYSTORE_PASSWORD}"
 chown monad:monad /home/monad/monad-bft/config/id-secp \
                   /home/monad/monad-bft/config/id-bls
-KEYEOF
+'
 log_info "Keystores generated."
 
 # Step 10: Apply Monad performance sysctl
