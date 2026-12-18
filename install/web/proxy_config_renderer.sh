@@ -405,6 +405,36 @@ $metrics_location_block
 EOF
 }
 
+# Render one method-gated Caddy reverse_proxy route (e.g. ws GET, rpc POST).
+render_caddy_proxy_route() {
+    local name="$1"
+    local method="$2"
+    local upstream_list="$3"
+    local matcher="${name}_${method,,}"
+    cat << EOF
+    @${name}_path path /${name}*
+    route @${name}_path {
+        @$matcher method $method
+        reverse_proxy @$matcher $upstream_list {
+            lb_policy $CADDY_LB_POLICY
+            lb_retries $CADDY_LB_RETRIES
+            lb_try_duration $CADDY_LB_TRY_DURATION
+            lb_try_interval $CADDY_LB_TRY_INTERVAL
+            fail_duration $CADDY_FAIL_DURATION
+            max_fails $CADDY_MAX_FAILS
+            transport http {
+                dial_timeout 5s
+                response_header_timeout 30s
+                keepalive 120s
+            }
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+        }
+        respond "Method Not Allowed" 405
+    }
+EOF
+}
+
 render_caddy_site_config() {
     local server_name="$1"
     local config_path="$2"
@@ -538,47 +568,9 @@ ${encode_line}
     @attack path_regexp attack ^/($PROXY_ATTACK_PATHS_REGEX)(?:\$|/)
     respond @attack "Access Denied" 403
 
-    @ws_path path /ws*
-    route @ws_path {
-        @ws_get method GET
-        reverse_proxy @ws_get $caddy_ws_upstreams {
-            lb_policy $CADDY_LB_POLICY
-            lb_retries $CADDY_LB_RETRIES
-            lb_try_duration $CADDY_LB_TRY_DURATION
-            lb_try_interval $CADDY_LB_TRY_INTERVAL
-            fail_duration $CADDY_FAIL_DURATION
-            max_fails $CADDY_MAX_FAILS
-            transport http {
-                dial_timeout 5s
-                response_header_timeout 30s
-                keepalive 120s
-            }
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-        }
-        respond "Method Not Allowed" 405
-    }
+$(render_caddy_proxy_route ws GET "$caddy_ws_upstreams")
 
-    @rpc_path path /rpc*
-    route @rpc_path {
-        @rpc_post method POST
-        reverse_proxy @rpc_post $caddy_rpc_upstreams {
-            lb_policy $CADDY_LB_POLICY
-            lb_retries $CADDY_LB_RETRIES
-            lb_try_duration $CADDY_LB_TRY_DURATION
-            lb_try_interval $CADDY_LB_TRY_INTERVAL
-            fail_duration $CADDY_FAIL_DURATION
-            max_fails $CADDY_MAX_FAILS
-            transport http {
-                dial_timeout 5s
-                response_header_timeout 30s
-                keepalive 120s
-            }
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-        }
-        respond "Method Not Allowed" 405
-    }
+$(render_caddy_proxy_route rpc POST "$caddy_rpc_upstreams")
 
     @root path /
     respond @root "Not Found" 404
