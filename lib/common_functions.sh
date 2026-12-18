@@ -1887,6 +1887,7 @@ merge_client_config() {
     local base_config="$3"
     local custom_config="$4"
     local output_config="$5"
+    local tmp_output
     
     log_info "Merging $client_name $config_type configuration..."
     
@@ -1908,9 +1909,18 @@ merge_client_config() {
     case "$base_config" in
         *.json|*.cfg)
             if command_exists jq; then
-                if ! jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$output_config"; then
+                if ! tmp_output="$(mktemp "${output_config}.tmp.XXXXXX" 2>/dev/null)"; then
+                    log_error "Failed to create temporary merge file: $output_config"
+                    return 1
+                fi
+                if ! jq -s '.[0] * .[1]' "$base_config" "$custom_config" > "$tmp_output"; then
+                    rm -f "$tmp_output" 2>/dev/null || true
                     log_error "Failed to merge JSON configuration: $output_config"
-                    rm -f "$output_config"
+                    return 1
+                fi
+                if ! mv -f "$tmp_output" "$output_config"; then
+                    rm -f "$tmp_output" 2>/dev/null || true
+                    log_error "Failed to move merged JSON configuration into place: $output_config"
                     return 1
                 fi
             else
