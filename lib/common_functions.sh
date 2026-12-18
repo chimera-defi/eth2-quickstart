@@ -912,12 +912,13 @@ ETH_ALL_SERVICES=("${ETH_CORE_SERVICES[@]}" "${ETH_MEV_SERVICES[@]}" "${ETH_WEB_
 
 service_exists() {
     local service="$1"
+    local unit_name="${service%.service}.service"
     local unit_files load_state
 
     # Fast path: ask systemd about this one unit instead of scanning every unit
     # file. start/stop/restart call service_exists in loops, and a full listing
     # costs 1-2s per call on a live host.
-    load_state="$(systemctl show "$service" -p LoadState --value 2>/dev/null || true)"
+    load_state="$(systemctl show "$unit_name" -p LoadState --value 2>/dev/null || true)"
     case "$load_state" in
         loaded|masked|error|bad-setting|stub|merged) return 0 ;;
         not-found) return 1 ;;
@@ -927,7 +928,7 @@ service_exists() {
     # so pipefail + grep -q cannot SIGPIPE systemctl and hide an installed unit.
     unit_files="$(systemctl list-unit-files 2>/dev/null || true)"
     [[ -n "$unit_files" ]] || return 1
-    grep -q "^${service}\.service" <<< "$unit_files"
+    grep -q "^${unit_name}" <<< "$unit_files"
 }
 
 service_enabled() {

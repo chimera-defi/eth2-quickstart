@@ -227,6 +227,46 @@ test_unit_registered_survives_sigpipe() {
     write_systemctl_stub
 }
 
+test_service_exists_suffix_and_masked() {
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+if [[ "${1:-}" == "show" ]]; then
+    case "$2" in
+        eth1.service) echo loaded ;;
+        masked.service) echo masked ;;
+        *) echo not-found ;;
+    esac
+    exit 0
+fi
+exit 9
+STUB
+    chmod +x "$SANDBOX/systemctl"
+    local name
+    for name in eth1 eth1.service masked masked.service; do
+        if ! PATH="$SANDBOX:$PATH" service_exists "$name"; then
+            echo "  ERROR: $name reported absent"
+            return 1
+        fi
+    done
+    for name in absent absent.service; do
+        if PATH="$SANDBOX:$PATH" service_exists "$name"; then
+            echo "  ERROR: $name reported present"
+            return 1
+        fi
+    done
+    # Fallback path (show prints nothing): suffix must not double up
+    cat > "$SANDBOX/systemctl" <<'STUB'
+#!/bin/bash
+[[ "${1:-}" == "list-unit-files" ]] && { echo "eth1.service enabled"; exit 0; }
+exit 0
+STUB
+    if ! PATH="$SANDBOX:$PATH" service_exists eth1.service; then
+        echo "  ERROR: fallback rejected eth1.service"
+        return 1
+    fi
+    write_systemctl_stub
+}
+
 test_service_exists_uses_targeted_show() {
     cat > "$SANDBOX/systemctl" <<'STUB'
 #!/bin/bash
@@ -315,6 +355,7 @@ run_test "batch statuses fall back when show is empty" test_batch_statuses_falls
 run_test "service_exists survives systemctl SIGPIPE" test_service_exists_survives_sigpipe
 run_test "is_systemd_unit_registered survives systemctl SIGPIPE" test_unit_registered_survives_sigpipe
 run_test "service_exists and unit registry use targeted show" test_service_exists_uses_targeted_show
+run_test "service_exists handles .service suffix and masked units" test_service_exists_suffix_and_masked
 run_test "show_service_status batches unit probes" test_show_service_status_batches_units
 
 print_summary
