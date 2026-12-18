@@ -1064,12 +1064,12 @@ export default function EthereumClientBakeoffPage() {
                 </div>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">
-              Full-history nethermind ~1.06 TiB. The minimal-history default drops bodies + receipts →
-              ~250 GiB (state + headers), the smaller of the two no-history nodes (ethrex ~475 GiB) — and a
-              tier geth can&apos;t reach.
-            </p>
           </dl>
+          <p className="mt-3 text-xs text-muted-foreground sm:hidden">
+            Full-history nethermind ~1.06 TiB. The minimal-history default drops bodies + receipts →
+            ~250 GiB (state + headers), the smaller of the two no-history nodes (ethrex ~475 GiB) — and a
+            tier geth can&apos;t reach.
+          </p>
           <p className="mt-3 text-sm text-muted-foreground">
             Besu uses ~1.08 TiB. Reth already used ~87% of geth&apos;s size at its 72h cap
             (47% by block / ~21% gas-weighted), projecting to ~1.1–1.2 TiB finished.
@@ -1128,7 +1128,7 @@ export default function EthereumClientBakeoffPage() {
           </ul>
           <figure
             className="mt-5 rounded-xl border border-border bg-muted/30 p-4 sm:p-6"
-            aria-label="Ethrex's servable RPC window: it returns null for all of Ethereum history from genesis through the snap-sync pivot, and serves only from the pivot forward to head"
+            aria-label="Ethrex's servable RPC window: it returns null for all of Ethereum history before the snap-sync pivot, and serves only from the pivot forward to head"
           >
             <div className="flex items-stretch overflow-hidden rounded-lg border border-border">
               <div
@@ -1138,13 +1138,13 @@ export default function EthereumClientBakeoffPage() {
                     'repeating-linear-gradient(45deg, rgba(229,114,110,0.10), rgba(229,114,110,0.10) 6px, transparent 6px, transparent 12px)',
                 }}
               >
-                <span className="hidden sm:inline">
+                <span>
                   returns <code className="mx-1 font-mono text-inherit">null</code> — all of
-                  Ethereum history (genesis → pivot)
+                  Ethereum history (genesis → pivot − 1)
                 </span>
               </div>
               <div className="relative flex w-16 flex-shrink-0 items-center justify-center bg-[#a855f7]/[0.14] px-2 py-3 text-center text-[11px] font-medium text-[#a855f7] sm:w-24 sm:text-xs">
-                <span className="hidden sm:inline">served</span>
+                <span>served</span>
                 <span className="absolute inset-y-0 right-0 w-[3px] bg-[#a855f7]" aria-hidden="true" />
               </div>
             </div>
