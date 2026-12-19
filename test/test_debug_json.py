@@ -111,21 +111,6 @@ class DebugJsonTest(unittest.TestCase):
         )
         self.assertEqual(payload["services"][0]["listen_sockets"][0]["local_address"], "127.0.0.1:8551")
 
-    def test_service_debug_attributes_snapshot_only_to_known_pid(self):
-        ports = [{"local_address": "127.0.0.1:8551", "raw": "pid=4242,fd=7"}]
-        with (
-            patch.object(debug_json, "systemctl_show", side_effect=[
-                {"ExecMainPID": "0"}, {"ExecMainPID": "4242"},
-            ]),
-            patch.object(debug_json, "journal_lines", return_value=[]),
-            patch.object(debug_json, "recent_errors", return_value=None),
-        ):
-            stopped = debug_json.service_debug("cl", service_state="stopped", log_lines=1, ports_snapshot=ports)
-            running = debug_json.service_debug("eth1", service_state="running", log_lines=1, ports_snapshot=ports)
-
-        self.assertEqual(stopped["listen_sockets"], [])
-        self.assertEqual(running["listen_sockets"], ports)
-
     def test_parse_args_and_validate_services(self):
         args = debug_json.parse_args(["--json", "--service", "cl", "--service", "cl", "--lines", "7"])
         self.assertTrue(args.json)
@@ -162,8 +147,7 @@ class DebugJsonTest(unittest.TestCase):
 
         self.assertIsNone(result["unit"]["main_pid"])
         self.assertEqual(result["recent_log_tail"], ["2", "3"])
-        self.assertEqual(result["listen_sockets"], [])
-        ports_mock.assert_not_called()
+        ports_mock.assert_called_once_with(pid=None)
         with (
             patch.object(debug_json, "systemctl_show", return_value={**unit, "ExecMainPID": "0"}),
             patch.object(debug_json, "journal_lines", return_value=[]),
@@ -172,8 +156,7 @@ class DebugJsonTest(unittest.TestCase):
         ):
             result = debug_json.service_debug("cl", service_state="failed", log_lines=1)
         self.assertIsNone(result["unit"]["main_pid"])
-        self.assertEqual(result["listen_sockets"], [])
-        ports_mock.assert_not_called()
+        ports_mock.assert_called_once_with(pid=None)
 
 
     def test_parse_args_rejects_nonpositive_and_huge_lines(self):

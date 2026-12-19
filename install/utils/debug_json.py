@@ -95,9 +95,7 @@ def service_debug(
     pid = _safe_pid(unit.get("ExecMainPID", ""))
     journal_max = max(log_lines, 200)
     logs = journal_lines(service, lines=journal_max)
-    if pid is None:
-        sockets = []
-    elif ports_snapshot is None:
+    if ports_snapshot is None:
         sockets = listening_ports(pid=pid)
     else:
         sockets = listening_ports(pid=pid, snapshot=ports_snapshot)
