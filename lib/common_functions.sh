@@ -109,6 +109,13 @@ is_valid_ipv4() {
     done
 }
 
+# Validate a TCP/UDP port number (1-65535, no leading zeros/whitespace).
+is_valid_port() {
+    local port="$1"
+    [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || return 1
+    (( port >= 1 && port <= 65535 ))
+}
+
 # Detect this host's external/public IPv4 address at install time.
 # Tries three independent endpoints with a timeout each; validates the
 # result is a well-formed IPv4 before echoing it. Echoes nothing on failure
@@ -1403,6 +1410,11 @@ setup_secure_user() {
     local password="$2"
     local ssh_key_file="${3:-}"
 
+    if [[ ! "$username" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,31}$ ]]; then
+        log_error "Invalid username: $username (expected letters, digits, underscore, hyphen)"
+        return 1
+    fi
+
     log_info "Setting up secure user: $username"
 
     # Create user if it doesn't exist
@@ -1502,6 +1514,11 @@ get_ssh_service_name() {
 configure_ssh() {
     local ssh_port="$1"
     local project_root="${2:-}"
+
+    if ! is_valid_port "$ssh_port"; then
+        log_error "Invalid SSH port: $ssh_port (must be 1-65535)"
+        return 1
+    fi
 
     log_info "Configuring SSH security hardening on port $ssh_port..."
 
@@ -1774,10 +1791,8 @@ validate_user_input() {
     local min_length="${3:-1}"
     local pattern=""
 
-    # select_clients.sh calls this as (input, pattern, max_length), while other
-    # callers pass a numeric max length. A non-numeric second argument is a
-    # regex pattern: validate against it instead of treating it as a length
-    # (which made the arithmetic test error out and accept any input).
+    # Support the legacy (input, pattern, max_length) form still used by
+    # select_clients.sh as well as the (input, max_length, min_length) form.
     if [[ -n "$max_length" && ! "$max_length" =~ ^[0-9]+$ ]]; then
         pattern="$max_length"
         max_length="${3:-255}"
@@ -1797,7 +1812,7 @@ validate_user_input() {
         return 1
     fi
 
-    # Check pattern when one was supplied
+    # Check pattern when provided
     if [[ -n "$pattern" && ! "$input" =~ $pattern ]]; then
         return 1
     fi
@@ -1917,6 +1932,7 @@ merge_client_config() {
     local base_config="$3"
     local custom_config="$4"
     local output_config="$5"
+    local tmp_output
     
     log_info "Merging $client_name $config_type configuration..."
     
@@ -1938,7 +1954,6 @@ merge_client_config() {
     case "$base_config" in
         *.json|*.cfg)
             if command_exists jq; then
-                local tmp_output
                 if ! tmp_output="$(mktemp "${output_config}.tmp.XXXXXX" 2>/dev/null)"; then
                     log_error "Failed to create temporary merge file: $output_config"
                     return 1
