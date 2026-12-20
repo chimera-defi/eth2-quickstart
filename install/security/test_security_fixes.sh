@@ -77,6 +77,8 @@ test_file_permissions() {
     local issues_found=0
 
     # Test direct chmod (secure_file_permissions was removed as dead code)
+    # mktemp avoids predictable /tmp paths that another local user could
+    # pre-create as a symlink.
     local test_file perms
     if ! test_file="$(mktemp)"; then
         log_error "Failed to create temporary test file"

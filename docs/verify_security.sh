@@ -44,6 +44,19 @@ passed_checks=0
 failed_checks=0
 warnings=0
 
+# Return success only if every regular file under a directory has mode 600.
+# The previous find -exec test $(stat ...) form always passed: the command
+# substitution ran before find and the pipeline status came from head.
+check_files_mode_600() {
+    local dir="$1" file mode
+    [[ -d "$dir" ]] || return 1
+    while IFS= read -r -d '' file; do
+        mode="$(stat -c %a "$file" 2>/dev/null || echo unknown)"
+        [[ "$mode" == "600" ]] || return 1
+    done < <(find "$dir" -type f -print0 2>/dev/null)
+    return 0
+}
+
 # Function to run a check
 run_check() {
     local check_name="$1"
@@ -60,13 +73,12 @@ run_check() {
         else
             log_warn "⚠ $check_name (unexpected result)"
             warnings=$((warnings + 1))
-            return 1
         fi
     else
         log_error "✗ $check_name"
         failed_checks=$((failed_checks + 1))
-        return 1
     fi
+    return 0
 }
 
 # Network Security Checks
@@ -94,12 +106,12 @@ log_section "File Security Verification"
 
 run_check "Configuration files have secure permissions" "find configs/ -name '*.yaml' -o -name '*.toml' -o -name '*.cfg' -o -name '*.json' | xargs ls -l | grep -q '^-rw-------'"
 run_check "SSH directory has secure permissions" "test -d ~/.ssh && test $(stat -c %a ~/.ssh) = 700"
-run_check "SSH keys have secure permissions" "find ~/.ssh -type f -exec test $(stat -c %a {}) = 600 \; -print | head -1"
+run_check "SSH keys have secure permissions" "check_files_mode_600 ~/.ssh"
 
 # Check secrets directory
 if [[ -d "$HOME/secrets" ]]; then
     run_check "Secrets directory has secure permissions" "test $(stat -c %a "$HOME/secrets") = 700"
-    run_check "Secret files have secure permissions" "find \"\$HOME/secrets\" -type f -exec test \$(stat -c %a {}) = 600 \; -print | head -1"
+    run_check "Secret files have secure permissions" "check_files_mode_600 \"\$HOME/secrets\""
 else
     log_warn "⚠ Secrets directory not found"
     warnings=$((warnings + 1))

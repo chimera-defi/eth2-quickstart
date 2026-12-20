@@ -246,15 +246,14 @@ generate_keys() {
     # Run deposit CLI from its source tree (intl text files resolve from CWD);
     # capture output but don't echo mnemonic. output_dir is absolute.
     if ! ( cd "$DEPOSIT_CLI_SRC_DIR" && umask 077 && "${deposit_cmd[@]}" > "$generation_log_tmp" 2>&1 ); then
-        chmod 600 "$generation_log_tmp" 2>/dev/null || true
-        mv -f "$generation_log_tmp" "$generation_log" 2>/dev/null || true
+        if ! mv -f "$generation_log_tmp" "$generation_log" 2>/dev/null; then
+            generation_log="$generation_log_tmp"
+        fi
         log_error "Key generation failed. Check $generation_log for details."
         return 1
     fi
-    chmod 600 "$generation_log_tmp" 2>/dev/null || true
     if ! mv -f "$generation_log_tmp" "$generation_log"; then
-        rm -f "$generation_log_tmp"
-        log_error "Failed to place generation log at $generation_log"
+        log_error "Failed to move generation log into place: $generation_log (generated log preserved at $generation_log_tmp)"
         return 1
     fi
     chmod 600 "$generation_log" 2>/dev/null || true
