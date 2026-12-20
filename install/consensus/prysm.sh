@@ -51,7 +51,8 @@ ensure_directory "$HOME/secrets"
 chmod 700 "$HOME/secrets"
 if [[ ! -s "$HOME/secrets/jwt.hex" ]]; then
     log_info "Generating JWT secret..."
-    ./prysm.sh beacon-chain generate-auth-secret
+    # umask 077: the generated jwt.hex is a secret; never leave it world-readable in CWD
+    ( umask 077; ./prysm.sh beacon-chain generate-auth-secret )
     mv ./jwt.hex "$HOME/secrets/jwt.hex"
 fi
 ensure_jwt_secret "$HOME/secrets/jwt.hex" || exit 1
