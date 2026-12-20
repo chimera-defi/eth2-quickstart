@@ -337,6 +337,22 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh does not read keystore password from stdin"
         ok=1
     fi
+    if ! grep -Fq 'umask 077' "$file"; then
+        echo "monad_install.sh does not generate Monad keystores with a private umask"
+        ok=1
+    fi
+    if ! grep -Fq '> /opt/monad/backup/secp-backup' "$file" || ! grep -Fq '> /opt/monad/backup/bls-backup' "$file"; then
+        echo "monad_install.sh prints raw Monad IKM output instead of private backup files"
+        ok=1
+    fi
+    if ! grep -Fq 'chmod 600 /home/monad/monad-bft/config/id-secp' "$file" || ! grep -Fq '/home/monad/monad-bft/config/id-bls' "$file"; then
+        echo "monad_install.sh does not restrict Monad keystore permissions to 600"
+        ok=1
+    fi
+    if ! grep -Fq 'Refusing to overwrite existing Monad keystores.' "$file"; then
+        echo "monad_install.sh can overwrite existing Monad node keys"
+        ok=1
+    fi
     return "$ok"
 }
 
