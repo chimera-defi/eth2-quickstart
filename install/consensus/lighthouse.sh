@@ -76,7 +76,7 @@ ensure_jwt_secret "$HOME/secrets/jwt.hex"
 # Create systemd service for beacon node (Environment= for RUST_LOG; ExecStart must be executable path only)
 # --http enables REST API on :5052 (required for VC, MEV, E2E health checks)
 # Bind to CONSENSUS_HOST (127.0.0.1 by default): the REST API must not listen on
-# all interfaces, and this installer opens 5052 in UFW.
+# all interfaces.
 BEACON_EXEC_START="$LIGHTHOUSE_BIN bn --checkpoint-sync-url $LIGHTHOUSE_CHECKPOINT_URL --execution-endpoint http://$LH:$ENGINE_PORT --execution-jwt $HOME/secrets/jwt.hex --http --http-address $CONSENSUS_HOST --http-port 5052"
 
 create_systemd_service "cl" "Lighthouse Ethereum Consensus Client (Beacon Node)" "$BEACON_EXEC_START" "$(whoami)" "on-failure" "600" "5" "300" "network-online.target eth1.service" "network-online.target eth1.service"

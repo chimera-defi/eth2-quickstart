@@ -1758,17 +1758,6 @@ validate_user_input() {
     local input="$1"
     local max_length="${2:-50}"
     local min_length="${3:-1}"
-    local pattern=""
-
-    # select_clients.sh calls this as (input, pattern, max_length), while other
-    # callers pass a numeric max length. A non-numeric second argument is a
-    # regex pattern: validate against it instead of treating it as a length
-    # (which made the arithmetic test error out and accept any input).
-    if [[ -n "$max_length" && ! "$max_length" =~ ^[0-9]+$ ]]; then
-        pattern="$max_length"
-        max_length="${3:-255}"
-        min_length=1
-    fi
 
     # Handle empty parameters
     if [[ -z "$max_length" ]]; then
@@ -1780,11 +1769,6 @@ validate_user_input() {
 
     # Check length
     if [[ ${#input} -lt $min_length ]] || [[ ${#input} -gt $max_length ]]; then
-        return 1
-    fi
-
-    # Check pattern when one was supplied
-    if [[ -n "$pattern" && ! "$input" =~ $pattern ]]; then
         return 1
     fi
 

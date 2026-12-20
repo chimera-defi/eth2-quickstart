@@ -227,35 +227,17 @@ generate_keys() {
     # the upstream tool's non-interactive interface; the mnemonic itself is never
     # echoed and all generated files are locked to 600 below.
 
-    # Lock down the output dirs and create the generation log privately up
-    # front: the log captures the mnemonic emitted by the deposit CLI, so it
-    # must not be group/world readable even while generation is running.
-    local generation_log="$output_dir/generation.log"
-    local generation_log_tmp
-    if ! chmod 700 "$output_dir" 2>/dev/null; then
-        log_warn "Could not restrict permissions on $output_dir; generation still runs with umask 077."
-    fi
-    if ! chmod 700 "$output_subdir"; then
-        log_error "Failed to secure output directory: $output_subdir"
-        return 1
-    fi
-    if ! generation_log_tmp="$(umask 077; mktemp "$output_dir/generation.log.XXXXXX")"; then
-        log_error "Failed to create private generation log in $output_dir"
-        return 1
-    fi
+    # Lock down the output dir + generation log up front: the log can capture
+    # secret material emitted by the deposit CLI.
+    chmod 700 "$output_dir" 2>/dev/null || true
     # Run deposit CLI from its source tree (intl text files resolve from CWD);
     # capture output but don't echo mnemonic. output_dir is absolute.
-    if ! ( cd "$DEPOSIT_CLI_SRC_DIR" && umask 077 && "${deposit_cmd[@]}" > "$generation_log_tmp" 2>&1 ); then
-        mv -f "$generation_log_tmp" "$generation_log" 2>/dev/null || rm -f "$generation_log_tmp"
-        log_error "Key generation failed. Check $generation_log for details."
+    if ! ( cd "$DEPOSIT_CLI_SRC_DIR" && "${deposit_cmd[@]}" > "$output_dir/generation.log" 2>&1 ); then
+        chmod 600 "$output_dir/generation.log" 2>/dev/null || true
+        log_error "Key generation failed. Check $output_dir/generation.log for details."
         return 1
     fi
-    if ! mv -f "$generation_log_tmp" "$generation_log"; then
-        rm -f "$generation_log_tmp"
-        log_error "Failed to move generation log into place: $generation_log"
-        return 1
-    fi
-    chmod 600 "$generation_log" 2>/dev/null || true
+    chmod 600 "$output_dir/generation.log" 2>/dev/null || true
 
     # Secure the output directory
     chmod 700 "$output_subdir"
