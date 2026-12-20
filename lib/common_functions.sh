@@ -96,6 +96,19 @@ cron_replace_by_marker() {
     } | awk 'NF' | crontab -
 }
 
+# Validate a dotted-quad IPv4 address (no leading zeros; each octet 0-255).
+is_valid_ipv4() {
+    local ip="$1" octet
+    local -a octets=()
+    [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    local IFS=.
+    read -r -a octets <<< "$ip"
+    [[ ${#octets[@]} -eq 4 ]] || return 1
+    for octet in "${octets[@]}"; do
+        [[ "$octet" =~ ^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$ ]] || return 1
+    done
+}
+
 # Detect this host's external/public IPv4 address at install time.
 # Tries three independent endpoints with a timeout each; validates the
 # result is a well-formed IPv4 before echoing it. Echoes nothing on failure
@@ -104,7 +117,7 @@ detect_external_ip() {
     local ip _url
     for _url in https://v4.ident.me https://api.ipify.org https://ifconfig.me/ip; do
         ip="$(curl -s -m 10 "$_url" 2>/dev/null | tr -d '[:space:]' || true)"
-        if echo "$ip" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+        if is_valid_ipv4 "$ip"; then
             echo "$ip"
             return 0
         fi
@@ -1590,7 +1603,8 @@ generate_handoff_info() {
 
     # Auto-detect server IP if not provided
     if [[ -z "$server_ip" ]]; then
-        server_ip=$(curl -s v4.ident.me 2>/dev/null || curl -s ifconfig.me 2>/dev/null || echo "YOUR_SERVER_IP")
+        server_ip=$(detect_external_ip || true)
+        [[ -n "$server_ip" ]] || server_ip="YOUR_SERVER_IP"
     fi
 
     local ssh_cmd="ssh $username@$server_ip"
