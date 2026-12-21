@@ -281,6 +281,9 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
         "install/security/caddy_harden.sh|/tmp/caddy-rpc-spam.conf"
         "install/security/caddy_harden.sh|/tmp/caddy-rate-limit.conf"
         "install/security/consolidated_security.sh|/tmp/snort-selftest.log"
+        "install/security/test_security_fixes.sh|/tmp/security_test_file"
+        "docs/validate_security_safe.sh|/tmp/security_test_file_"
+        "test/ci_test_docs_consistency.sh|/tmp/docs_consistency_match.txt"
     )
     for item in "${checks[@]}"; do
         file="$PROJECT_ROOT/${item%%|*}"
@@ -290,7 +293,7 @@ test_privileged_scripts_avoid_predictable_tmp_paths() {
             ok=1
         fi
     done
-    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"; do
+    for file in         "$PROJECT_ROOT/install/security/nginx_harden.sh"         "$PROJECT_ROOT/install/security/caddy_harden.sh"         "$PROJECT_ROOT/install/security/consolidated_security.sh"         "$PROJECT_ROOT/install/security/test_security_fixes.sh"         "$PROJECT_ROOT/docs/validate_security_safe.sh"         "$PROJECT_ROOT/test/ci_test_docs_consistency.sh"; do
         if ! grep -Fq -- "mktemp" "$file"; then
             echo "$file does not use mktemp"
             ok=1
@@ -332,6 +335,22 @@ test_monad_install_protects_secrets_and_device() {
     fi
     if ! grep -Fq 'IFS= read -r KEYSTORE_PASSWORD' "$file"; then
         echo "monad_install.sh does not read keystore password from stdin"
+        ok=1
+    fi
+    if ! grep -Fq 'umask 077' "$file"; then
+        echo "monad_install.sh does not generate Monad keystores with a private umask"
+        ok=1
+    fi
+    if ! grep -Fq '> /opt/monad/backup/secp-backup' "$file" || ! grep -Fq '> /opt/monad/backup/bls-backup' "$file"; then
+        echo "monad_install.sh prints raw Monad IKM output instead of private backup files"
+        ok=1
+    fi
+    if ! grep -Fq 'chmod 600 /home/monad/monad-bft/config/id-secp' "$file" || ! grep -Fq '/home/monad/monad-bft/config/id-bls' "$file"; then
+        echo "monad_install.sh does not restrict Monad keystore permissions to 600"
+        ok=1
+    fi
+    if ! grep -Fq 'Refusing to overwrite existing Monad keystores.' "$file"; then
+        echo "monad_install.sh can overwrite existing Monad node keys"
         ok=1
     fi
     return "$ok"

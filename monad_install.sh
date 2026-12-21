@@ -192,20 +192,34 @@ log_info "Keystore password generated and backed up to /opt/monad/backup/keystor
 # monad-keystore is a Monad-specific binary from the monad APT package.
 # Never source /home/monad/.env (monad-owned, downloaded from remote): pass the
 # generated password to the root shell via stdin instead.
+# monad-keystore prints the raw IKM to stdout and File::create uses the process
+# umask, so run with umask 077, keep its output in root-only backup files, and
+# enforce 600 on both the backups and the keystores.
 log_info "Generating monad keystore (BLS + SECP keys)..."
 printf '%s\n' "$KEYSTORE_PASS" | sudo bash -c '
 set -e
+umask 077
 IFS= read -r KEYSTORE_PASSWORD
+if [ -e /home/monad/monad-bft/config/id-secp ] || [ -e /home/monad/monad-bft/config/id-bls ]; then
+    echo "Refusing to overwrite existing Monad keystores." >&2
+    exit 1
+fi
 monad-keystore create \
     --key-type secp \
     --keystore-path /home/monad/monad-bft/config/id-secp \
-    --password "${KEYSTORE_PASSWORD}"
+    --password "${KEYSTORE_PASSWORD}" \
+    > /opt/monad/backup/secp-backup
 monad-keystore create \
     --key-type bls \
     --keystore-path /home/monad/monad-bft/config/id-bls \
-    --password "${KEYSTORE_PASSWORD}"
+    --password "${KEYSTORE_PASSWORD}" \
+    > /opt/monad/backup/bls-backup
 chown monad:monad /home/monad/monad-bft/config/id-secp \
                   /home/monad/monad-bft/config/id-bls
+chmod 600 /home/monad/monad-bft/config/id-secp \
+          /home/monad/monad-bft/config/id-bls \
+          /opt/monad/backup/secp-backup \
+          /opt/monad/backup/bls-backup
 '
 log_info "Keystores generated."
 
