@@ -65,11 +65,11 @@ printf '200'
 exit 0
 EOF
 
-    # Fake ip(8) that returns no default route — simulates an offline machine,
-    # which is the correct operating environment for BLS signing.
+    # Fake ip(8) that exits 0 with no default route — simulates an offline
+    # machine, which is the correct operating environment for BLS signing.
     cat > "$temp_root/bin/ip" <<'EOF'
 #!/bin/bash
-exit 1
+exit 0
 EOF
     chmod +x "$temp_root/bin/deposit.sh" "$temp_root/bin/curl" "$temp_root/bin/ip"
 
@@ -690,6 +690,75 @@ test_force_online_bypasses_guard() {
 }
 
 # shellcheck disable=SC2317
+test_change_submit_rejects_file_index_outside_manifest() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"999"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 \
+        --yes 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "not in manifest selection"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_online_guard_fails_closed_when_ip_lookup_errors() {
+    local temp_root output rc=0
+    temp_root="$(setup_fake_env)"
+    cat > "$temp_root/bin/ip" <<'EOF'
+#!/bin/bash
+echo "Cannot send dump request: Operation not permitted" >&2
+exit 1
+EOF
+    chmod +x "$temp_root/bin/ip"
+
+    set +e
+    output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --dry-run \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine."
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
     command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
@@ -711,6 +780,7 @@ run_test "change-prepare rejects bad address checksum" test_change_prepare_rejec
 run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemonic
 run_test "change-prepare warns on 0x01 already" test_change_prepare_warns_on_0x01_already
 run_test "change-submit rejects unknown validator index" test_change_submit_rejects_unknown_index
+run_test "change-submit rejects file index outside manifest" test_change_submit_rejects_file_index_outside_manifest
 run_test "change-submit rejects bad file address checksum" test_change_submit_rejects_bad_file_address_checksum
 run_test "change-submit verifies every message address" test_change_submit_verifies_every_message_address
 run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
@@ -718,6 +788,7 @@ run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_
 run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
 run_test "checksum falls back when cast fails" test_checksum_falls_back_when_cast_fails
 run_test "online guard refuses networked generate" test_online_guard_refuses_networked_generate
+run_test "online guard fails closed when ip lookup errors" test_online_guard_fails_closed_when_ip_lookup_errors
 run_test "--force-online bypasses online guard" test_force_online_bypasses_guard
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
