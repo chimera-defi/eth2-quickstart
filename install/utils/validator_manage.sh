@@ -406,7 +406,7 @@ _do_exit() {
             prysm_beacon_rpc_provider=$(resolve_prysm_beacon_rpc_provider "$beacon_url")
             log_info "Running Prysm voluntary exit..."
             # shellcheck disable=SC2086
-            "$bin" validator accounts voluntary-exit                 --wallet-dir="$prysm_wallet_dir"                 --wallet-password-file="$pass_file"                 --beacon-rpc-provider="$prysm_beacon_rpc_provider"                 --accept-terms-of-use                 --pubkeys="$pubkey_csv"
+            "$bin" validator accounts voluntary-exit                 --wallet-dir="$prysm_wallet_dir"                 --wallet-password-file="$pass_file"                 --beacon-rpc-provider="$prysm_beacon_rpc_provider"                 --accept-terms-of-use                 --public-keys="$pubkey_csv"
             ;;
 
         teku)

@@ -320,7 +320,7 @@ EOF
 
     grep -Fq -- "--beacon-rpc-provider=127.0.0.1:4000" "$prysm_log"
     grep -Fq -- "--wallet-dir=$temp_root/.eth2validators/prysm-wallet-v2" "$prysm_log"
-    grep -Fq -- "--pubkeys=$pubkey_csv" "$prysm_log"
+    grep -Fq -- "--public-keys=$pubkey_csv" "$prysm_log"
     [[ -n "$output" ]]
 
     rm -rf "$temp_root"
