@@ -76,6 +76,12 @@ is_valid_snort_home_net() {
 setup_firewall() {
     log_info "Setting up UFW firewall with comprehensive rules..."
 
+    local SSH_PORT="${YourSSHPortNumber:-22}"
+    if ! is_valid_port "$SSH_PORT"; then
+        log_error "Invalid SSH port: $SSH_PORT (must be 1-65535)"
+        exit 1
+    fi
+
     # Set default policies with error handling
     log_info "Setting default firewall policies..."
     if ! ufw default deny incoming; then
@@ -90,7 +96,6 @@ setup_firewall() {
 
     # Open essential ports using common function
     # Use the configured SSH port (not hardcoded 22) to match sshd_config
-    local SSH_PORT="${YourSSHPortNumber:-22}"
 
     # Firewall rules are chain-specific (CHAIN selects the port set); Phase 1 stays a
     # single root-context step so SSH/UFW hardening completes before the mandatory reboot.
@@ -184,6 +189,14 @@ setup_fail2ban() {
     # Define variables with fallback defaults
     local SSH_PORT="${YourSSHPortNumber:-22}"
     local MAX_RETRY="${maxretry:-3}"
+    if ! is_valid_port "$SSH_PORT"; then
+        log_error "Invalid SSH port: $SSH_PORT (must be 1-65535)"
+        exit 1
+    fi
+    if [[ ! "$MAX_RETRY" =~ ^[1-9][0-9]*$ ]]; then
+        log_error "Invalid maxretry: $MAX_RETRY (must be a positive integer)"
+        exit 1
+    fi
 
     # Nginx-specific fail2ban filters/jails are owned by install/security/nginx_harden.sh.
     # Phase 1 keeps fail2ban baseline focused on SSH hardening.
