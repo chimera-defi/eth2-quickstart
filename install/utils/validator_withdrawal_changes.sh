@@ -89,14 +89,24 @@ USAGE
 # confirms the machine has no default route on either IP family.
 # ---------------------------------------------------------------------------
 _is_networked() {
-    if ip route show default 2>/dev/null | grep -q .; then
-        return 0  # IPv4 default route present
-    fi
-    if ip -6 route show default 2>/dev/null | grep -q .; then
-        return 0  # IPv6 default route present
-    fi
     if ! command -v ip &>/dev/null; then
         return 0  # ip(8) absent — cannot determine; assume online
+    fi
+    local route_output route_rc=0
+    route_output=$(ip route show default 2>/dev/null) || route_rc=$?
+    if [[ "$route_rc" -ne 0 ]]; then
+        return 0  # lookup failed — cannot confirm offline; assume online
+    fi
+    if [[ -n "$route_output" ]]; then
+        return 0  # IPv4 default route present
+    fi
+    route_rc=0
+    route_output=$(ip -6 route show default 2>/dev/null) || route_rc=$?
+    if [[ "$route_rc" -ne 0 ]]; then
+        return 0  # lookup failed — cannot confirm offline; assume online
+    fi
+    if [[ -n "$route_output" ]]; then
+        return 0  # IPv6 default route present
     fi
     return 1  # no default route on either family
 }
@@ -559,6 +569,36 @@ for addr in addresses:
 PYEOF
 }
 
+# Print every validator_index found in a generated change file. Fails without
+# printing anything if any record is malformed or lacks an index, so submit
+# never validates only a prefix of a multi-validator batch.
+_file_change_indices() {
+    local file="$1"
+    python3 - "$file" <<'PYEOF'
+import json, sys
+
+with open(sys.argv[1]) as fh:
+    d = json.load(fh)
+items = d if isinstance(d, list) else [d]
+if not isinstance(items, list) or not items:
+    sys.exit(1)
+indices = []
+for item in items:
+    msg = item.get("message", item) if isinstance(item, dict) else None
+    if not isinstance(msg, dict):
+        sys.exit(1)
+    idx = msg.get("validator_index")
+    if isinstance(idx, bool) or idx is None:
+        sys.exit(1)
+    idx = str(idx).strip()
+    if not idx:
+        sys.exit(1)
+    indices.append(idx)
+for idx in indices:
+    print(idx)
+PYEOF
+}
+
 preview_submission() {
     local input_dir="$1"
     local beacon_url="$2"
@@ -629,11 +669,17 @@ submit_changes() {
         return 1
     fi
 
-    local manifest_address
+    local manifest_address manifest_indices
     manifest_address=$(python3 - "$input_dir/$MANIFEST_FILENAME" 2>/dev/null <<'PYEOF' || true
 import json, sys
 with open(sys.argv[1]) as fh:
     print(json.load(fh).get('withdrawal_address', '') or '')
+PYEOF
+)
+    manifest_indices=$(python3 - "$input_dir/$MANIFEST_FILENAME" 2>/dev/null <<'PYEOF' || true
+import json, sys
+with open(sys.argv[1]) as fh:
+    print(json.load(fh).get('validator_indices', '') or '')
 PYEOF
 )
     if [[ -z "$manifest_address" && -n "$WITHDRAWAL_ADDRESS" ]]; then
@@ -643,6 +689,12 @@ PYEOF
         log_error "No withdrawal address in the manifest or --withdrawal-address. Aborting."
         return 1
     fi
+    if [[ -z "$manifest_indices" ]]; then
+        log_error "No validator indices in the manifest. Aborting."
+        return 1
+    fi
+    local -a manifest_index_list=()
+    IFS=',' read -r -a manifest_index_list <<< "$manifest_indices"
 
     # Verify to_execution_address in EVERY record of every generated file before
     # any POST (3rd checksum point), and require it to match the manifest.
@@ -662,6 +714,28 @@ PYEOF
             }
             if [[ "${file_addr,,}" != "${manifest_address,,}" ]]; then
                 log_error "$(basename "$file") to_execution_address $file_addr does not match manifest withdrawal address $manifest_address. Aborting."
+                return 1
+            fi
+        done
+
+        local -a file_indices=()
+        mapfile -t file_indices < <(_file_change_indices "$file" 2>/dev/null || true)
+        if [[ ${#file_indices[@]} -eq 0 ]]; then
+            log_error "Cannot read validator_index from $(basename "$file"). Aborting."
+            return 1
+        fi
+        local file_idx expected_idx matched
+        for file_idx in "${file_indices[@]}"; do
+            matched=0
+            for expected_idx in "${manifest_index_list[@]}"; do
+                expected_idx="${expected_idx//[[:space:]]/}"
+                if [[ "$expected_idx" == "$file_idx" ]]; then
+                    matched=1
+                    break
+                fi
+            done
+            if [[ "$matched" -eq 0 ]]; then
+                log_error "$(basename "$file") validator_index $file_idx is not in manifest selection $manifest_indices. Aborting."
                 return 1
             fi
         done
