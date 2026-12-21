@@ -1793,6 +1793,7 @@ validate_user_input() {
 
     # Support the legacy (input, pattern, max_length) form still used by
     # select_clients.sh as well as the (input, max_length, min_length) form.
+    # A non-numeric second argument is treated as a pattern.
     if [[ -n "$max_length" && ! "$max_length" =~ ^[0-9]+$ ]]; then
         pattern="$max_length"
         max_length="${3:-255}"
@@ -1812,7 +1813,7 @@ validate_user_input() {
         return 1
     fi
 
-    # Check pattern when provided
+    # Check pattern when one was supplied
     if [[ -n "$pattern" && ! "$input" =~ $pattern ]]; then
         return 1
     fi
