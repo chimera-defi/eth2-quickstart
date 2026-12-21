@@ -400,14 +400,13 @@ _do_exit() {
                 _print_manual_exit_instructions "$client" "$beacon_url"
                 return 1
             fi
-            local prysm_dir
-            prysm_dir=$(dirname "$bin")
             local pass_file="$HOME/secrets/pass.txt"
+            local prysm_wallet_dir="${PRYSM_WALLET_DIR:-$HOME/.eth2validators/prysm-wallet-v2}"
             local prysm_beacon_rpc_provider
             prysm_beacon_rpc_provider=$(resolve_prysm_beacon_rpc_provider "$beacon_url")
             log_info "Running Prysm voluntary exit..."
             # shellcheck disable=SC2086
-            "$bin" validator accounts voluntary-exit                 --wallet-dir="$prysm_dir/wallet"                 --wallet-password-file="$pass_file"                 --beacon-rpc-provider="$prysm_beacon_rpc_provider"                 --accept-terms-of-use                 --pubkeys="$pubkey_csv"
+            "$bin" validator accounts voluntary-exit                 --wallet-dir="$prysm_wallet_dir"                 --wallet-password-file="$pass_file"                 --beacon-rpc-provider="$prysm_beacon_rpc_provider"                 --accept-terms-of-use                 --pubkeys="$pubkey_csv"
             ;;
 
         teku)
