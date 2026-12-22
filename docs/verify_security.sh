@@ -44,16 +44,34 @@ passed_checks=0
 failed_checks=0
 warnings=0
 
-# Return success only if every regular file under a directory has mode 600.
+# Return success only if at least one regular file under a directory matches
+# the optional extra find predicates (after the dir) and every match has mode 600.
 # The previous find -exec test $(stat ...) form always passed: the command
 # substitution ran before find and the pipeline status came from head.
 check_files_mode_600() {
-    local dir="$1" file mode
+    local dir="$1" file mode count=0
+    shift
     [[ -d "$dir" ]] || return 1
     while IFS= read -r -d '' file; do
+        count=$((count + 1))
         mode="$(stat -c %a "$file" 2>/dev/null || echo unknown)"
         [[ "$mode" == "600" ]] || return 1
-    done < <(find "$dir" -type f -print0 2>/dev/null)
+    done < <(find "$dir" -type f "$@" -print0 2>/dev/null)
+    [[ $count -gt 0 ]]
+}
+
+# Return success only if no config file is world-writable. Normal checkouts
+# are 644, so requiring 600 here flagged every install; the real invariant is
+# that no other local user can modify a config.
+config_files_not_writable() {
+    local match
+    match="$(find configs/ -type f \
+        \( -name '*.yaml' -o -name '*.toml' -o -name '*.cfg' -o -name '*.json' \) \
+        -perm -o+w -print -quit 2>/dev/null)"
+    if [[ -n "$match" ]]; then
+        log_error "Config file is world-writable: $match"
+        return 1
+    fi
     return 0
 }
 
@@ -62,18 +80,19 @@ run_check() {
     local check_name="$1"
     local check_command="$2"
     local expected_result="${3:-0}"
-    
+    local status=0
+
     total_checks=$((total_checks + 1))
-    
-    if eval "$check_command" >/dev/null 2>&1; then
-        if [[ $? -eq $expected_result ]]; then
-            log_info "✓ $check_name"
-            passed_checks=$((passed_checks + 1))
-            return 0
-        else
-            log_warn "⚠ $check_name (unexpected result)"
-            warnings=$((warnings + 1))
-        fi
+
+    eval "$check_command" >/dev/null 2>&1 || status=$?
+    if [[ $status -eq $expected_result ]]; then
+        log_info "✓ $check_name"
+        passed_checks=$((passed_checks + 1))
+        return 0
+    fi
+    if [[ $status -eq 0 ]]; then
+        log_warn "⚠ $check_name (unexpected result)"
+        warnings=$((warnings + 1))
     else
         log_error "✗ $check_name"
         failed_checks=$((failed_checks + 1))
@@ -104,9 +123,9 @@ echo
 # File Security Checks
 log_section "File Security Verification"
 
-run_check "Configuration files have secure permissions" "find configs/ -name '*.yaml' -o -name '*.toml' -o -name '*.cfg' -o -name '*.json' | xargs ls -l | grep -q '^-rw-------'"
+run_check "Configuration files are not world-writable" "config_files_not_writable"
 run_check "SSH directory has secure permissions" "test -d ~/.ssh && test $(stat -c %a ~/.ssh) = 700"
-run_check "SSH keys have secure permissions" "check_files_mode_600 ~/.ssh"
+run_check "SSH keys have secure permissions" "check_files_mode_600 ~/.ssh ! -name '*.pub' ! -name 'known_hosts*' ! -name config"
 
 # Check secrets directory
 if [[ -d "$HOME/secrets" ]]; then

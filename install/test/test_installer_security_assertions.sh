@@ -485,6 +485,37 @@ test_installers_allow_no_api_ports() {
 }
 
 # ---------------------------------------------------------------------------
+# H. Commit-Boost signer admin JWT: provisioned privately and consumed by unit
+# ---------------------------------------------------------------------------
+
+# H1: The signer installer must create CB_SIGNER_ADMIN_JWT (required upstream),
+#     load it from a 0600 EnvironmentFile, and never inline the value in the
+#     world-readable unit file.
+test_commit_boost_signer_admin_jwt() {
+    local file="$PROJECT_ROOT/install/mev/install_commit_boost.sh"
+    local ok=0
+    if ! grep -q 'CB_SIGNER_ADMIN_JWT' "$file"; then
+        log_error "install_commit_boost.sh: CB_SIGNER_ADMIN_JWT is not provisioned"
+        ok=1
+    fi
+    # shellcheck disable=SC2016
+    if ! grep -q 'ensure_secret_env_var "\$CB_SIGNER_ENV_FILE" "CB_SIGNER_ADMIN_JWT"' "$file"; then
+        log_error "install_commit_boost.sh: admin JWT not generated via ensure_secret_env_var"
+        ok=1
+    fi
+    # shellcheck disable=SC2016
+    if ! grep -q 'EnvironmentFile=.*\$CB_SIGNER_ENV_FILE.*commit-boost-signer\.service' "$file"; then
+        log_error "install_commit_boost.sh: signer unit does not load the admin JWT EnvironmentFile"
+        ok=1
+    fi
+    if grep -Eq 'Environment="?CB_SIGNER_ADMIN_JWT=' "$file"; then
+        log_error "install_commit_boost.sh: admin JWT inlined into the unit file"
+        ok=1
+    fi
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 
@@ -606,6 +637,24 @@ if test_installers_allow_no_api_ports; then
     record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "PASS"
 else
     record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "FAIL"
+fi
+
+if test_commit_boost_signer_admin_jwt; then
+    record_test "commit-boost signer: admin JWT from private EnvironmentFile, not unit" "PASS"
+else
+    record_test "commit-boost signer: admin JWT from private EnvironmentFile, not unit" "FAIL"
+fi
+
+if ! grep -Eq 'enable.*commit-boost-signer"?$' <(grep -v 'log_' "$PROJECT_ROOT/install/mev/install_commit_boost.sh"); then
+    record_test "commit-boost signer: not started without [[modules]]" "PASS"
+else
+    record_test "commit-boost signer: not started without [[modules]]" "FAIL"
+fi
+
+if grep -q '^payload-builder-url = \["' "$PROJECT_ROOT/configs/nimbus/nimbus_base.toml"; then
+    record_test "nimbus: payload-builder-url is a list (nimbus-eth2 >= 26.12)" "PASS"
+else
+    record_test "nimbus: payload-builder-url is a list (nimbus-eth2 >= 26.12)" "FAIL"
 fi
 
 print_test_summary
