@@ -342,7 +342,7 @@ create_caddy_config_auto_https() {
     local caddyfile_path="$2"
 
     log_info "Creating Caddy configuration with shared edge policy for $server_name..."
-    render_caddy_site_config "$server_name" "$caddyfile_path" "auto"
+    render_caddy_site_config "$server_name" "$caddyfile_path" "auto" || return 1
     format_caddy_config "$caddyfile_path"
     log_info "Caddy configuration created: $caddyfile_path"
 }
@@ -355,7 +355,7 @@ create_caddy_config_manual_ssl() {
     local key_path="$4"
 
     log_info "Creating Caddy configuration with manual SSL for $server_name..."
-    render_caddy_site_config "$server_name" "$caddyfile_path" "manual" "$cert_path" "$key_path"
+    render_caddy_site_config "$server_name" "$caddyfile_path" "manual" "$cert_path" "$key_path" || return 1
     format_caddy_config "$caddyfile_path"
     log_info "Caddy SSL configuration created: $caddyfile_path"
 }
