@@ -127,6 +127,8 @@ COMMIT_BOOST_METRICS_PORT=10000
 
 Consensus client configs already point to `$MEV_HOST:$MEV_PORT` — no changes needed when switching.
 
+The signer requires `CB_SIGNER_ADMIN_JWT` (the HMAC secret behind admin JWTs for `/reload` and `/revoke_jwt`). The installer generates it once into `~/secrets/commit-boost-signer.env` (mode 0600) and the signer unit loads that file via systemd `EnvironmentFile`; reruns reuse the existing secret.
+
 **Service Management**:
 ```bash
 sudo systemctl start commit-boost-pbs commit-boost-signer
