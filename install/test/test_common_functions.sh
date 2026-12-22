@@ -457,6 +457,69 @@ SH
     return 0
 }
 
+# Test 18c: merge must preserve mode/owner and follow symlinks
+test_merge_client_config_preserves_mode_and_symlink() {
+    local tmp base custom output target
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    base="$tmp/base.json"
+    custom="$tmp/custom.json"
+    printf '{"base":true}\n' > "$base"
+    printf '{"custom":true}\n' > "$custom"
+
+    output="$tmp/merged.json"
+    printf '{"old":true}\n' > "$output"
+    chmod 640 "$output"
+    if ! merge_client_config "Test" "main" "$base" "$custom" "$output" >/dev/null 2>&1; then
+        echo "  ERROR: merge_client_config failed for a regular output file"
+        return 1
+    fi
+    if [[ "$(stat -c '%a' "$output")" != "640" ]]; then
+        echo "  ERROR: merge_client_config changed the output mode"
+        return 1
+    fi
+    if [[ "$(stat -c '%u:%g' "$output")" != "$(id -u):$(id -g)" ]]; then
+        echo "  ERROR: merge_client_config changed the output owner"
+        return 1
+    fi
+    if ! jq -e '.base and .custom' "$output" >/dev/null; then
+        echo "  ERROR: merge_client_config did not write the merged content"
+        return 1
+    fi
+
+    target="$tmp/real.json"
+    output="$tmp/link.json"
+    printf '{"old":true}\n' > "$target"
+    chmod 640 "$target"
+    ln -s "$target" "$output"
+    if ! merge_client_config "Test" "main" "$base" "$custom" "$output" >/dev/null 2>&1; then
+        echo "  ERROR: merge_client_config failed for a symlinked output file"
+        return 1
+    fi
+    if [[ ! -L "$output" ]]; then
+        echo "  ERROR: merge_client_config replaced the symlink with a regular file"
+        return 1
+    fi
+    if [[ "$(readlink "$output")" != "$target" ]]; then
+        echo "  ERROR: merge_client_config changed the symlink target"
+        return 1
+    fi
+    if [[ "$(stat -c '%a' "$target")" != "640" ]]; then
+        echo "  ERROR: merge_client_config changed the symlink target mode"
+        return 1
+    fi
+    if [[ "$(stat -c '%u:%g' "$target")" != "$(id -u):$(id -g)" ]]; then
+        echo "  ERROR: merge_client_config changed the symlink target owner"
+        return 1
+    fi
+    if ! jq -e '.base and .custom' "$target" >/dev/null; then
+        echo "  ERROR: merge_client_config did not update the symlink target"
+        return 1
+    fi
+    echo "  merge_client_config preserves mode and writes through symlinks"
+    return 0
+}
+
 # Test 19: failed secure_download must not corrupt an existing output file
 test_secure_download_preserves_output_on_failure() {
     local tmp fake_bin output
@@ -589,6 +652,7 @@ main() {
     run_test "doctor uses mev unit name (regression)" test_doctor_mev_service_name
     run_test "merge_client_config reports jq failure" test_merge_client_config_reports_json_failure
     run_test "merge_client_config preserves existing output on failure" test_merge_client_config_preserves_existing_output_on_failure
+    run_test "merge_client_config preserves mode and symlink" test_merge_client_config_preserves_mode_and_symlink
     run_test "secure_download preserves output on failure" test_secure_download_preserves_output_on_failure
     run_test "TCP port probe survives large ss listing" test_tcp_port_probe_survives_large_ss_listing
     run_test "validate_user_input supports pattern and length forms" test_validate_user_input_pattern_form

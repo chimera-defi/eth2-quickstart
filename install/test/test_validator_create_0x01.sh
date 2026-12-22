@@ -82,11 +82,48 @@ test_launch_uses_deposit_without_compounding() {
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_launch_secures_generated_key_permissions() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+
+    cat > "$temp_root/bin/deposit.sh" <<'EOF'
+#!/bin/bash
+set -Eeuo pipefail
+folder=""
+for arg in "$@"; do
+    case "$arg" in
+        --folder=*) folder="${arg#--folder=}" ;;
+    esac
+done
+mkdir -p "$folder/sub"
+printf 'keystore\n' > "$folder/keystore-1.json"
+printf 'password\n' > "$folder/sub/password.txt"
+EOF
+    chmod +x "$temp_root/bin/deposit.sh"
+
+    output="$(PATH="$temp_root/bin:$PATH" bash -c '
+        source "$1"
+        SCRIPT_DIR="$2"
+        ROOT_DIR="$3"
+        main --launch --folder "$4"
+    ' _ "$PROJECT_ROOT/install/utils/validator_create_0x01.sh" "$temp_root" "$PROJECT_ROOT" "$temp_root/keys" 2>&1)"
+
+    printf '%s\n' "$output" | grep -q "Launching local deposit CLI"
+    [[ "$(stat -c %a "$temp_root/keys")" == "700" ]]
+    [[ "$(stat -c %a "$temp_root/keys/keystore-1.json")" == "600" ]]
+    [[ "$(stat -c %a "$temp_root/keys/sub")" == "700" ]]
+    [[ "$(stat -c %a "$temp_root/keys/sub/password.txt")" == "600" ]]
+
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Validator 0x01 Creation Test Suite"
 echo "=========================================="
 
 run_test "preview mentions standard credentials" test_preview_mentions_standard_credentials
 run_test "launch uses deposit without compounding" test_launch_uses_deposit_without_compounding
+run_test "launch secures generated key permissions" test_launch_secures_generated_key_permissions
 
 print_summary
