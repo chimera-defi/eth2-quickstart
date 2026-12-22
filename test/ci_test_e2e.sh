@@ -71,6 +71,7 @@ wait_for_edge_listener() {
 }
 
 rpc_fixture_pid=""
+eth1_stopped_for_fixture=false
 
 stop_rpc_cache_fixture() {
     if [[ -n "$rpc_fixture_pid" ]] && kill -0 "$rpc_fixture_pid" 2>/dev/null; then
@@ -78,6 +79,14 @@ stop_rpc_cache_fixture() {
         wait "$rpc_fixture_pid" 2>/dev/null || true
     fi
     rpc_fixture_pid=""
+}
+
+cleanup_rpc_cache_fixture() {
+    stop_rpc_cache_fixture
+    if [[ "$eth1_stopped_for_fixture" == "true" ]]; then
+        sudo systemctl start eth1 2>/dev/null || true
+        eth1_stopped_for_fixture=false
+    fi
 }
 
 port_accepts_connections() {
@@ -355,7 +364,7 @@ if [[ "$PHASE" == "2" ]]; then
     log_info "Stopping Caddy before Nginx (port conflict)"
     sudo systemctl stop caddy 2>/dev/null || true
 
-    trap stop_rpc_cache_fixture EXIT
+    trap cleanup_rpc_cache_fixture EXIT
 
     log_header "Installing and verifying Nginx"
     if ! run_script_with_log "/tmp/nginx_e2e_$$.log" "$PROJECT_ROOT/install/web/install_nginx.sh"; then
@@ -392,6 +401,7 @@ if [[ "$PHASE" == "2" ]]; then
     rpc_fixture_stderr="/tmp/rpc_cache_fixture_stderr_$$.log"
 
     log_info "Stopping eth1 and serving cache mechanics from loopback fixture ${rpc_fixture_host}:${rpc_fixture_port}"
+    eth1_stopped_for_fixture=true
     if ! sudo timeout 20 systemctl stop eth1 2>/dev/null; then
         sudo systemctl kill -s SIGKILL eth1 2>/dev/null || true
     fi
@@ -494,7 +504,7 @@ if [[ "$PHASE" == "2" ]]; then
         exit 1
     fi
 
-    stop_rpc_cache_fixture
+    cleanup_rpc_cache_fixture
     rm -f "$rpc_headers_1" "$rpc_headers_2" "$rpc_body_1" "$rpc_body_2" \
         "$rpc_fixture_state_log" "$rpc_fixture_stderr"
 fi
