@@ -291,7 +291,7 @@ test_do_exit_uses_prysm_rpc_provider() {
     local temp_root temp_bin prysm_log runner output pubkey_csv
     temp_root="$(mktemp -d)"
     temp_bin="$temp_root/bin"
-    mkdir -p "$temp_bin" "$temp_root/secrets" "$temp_root/prysm/wallet"
+    mkdir -p "$temp_bin" "$temp_root/secrets" "$temp_root/.eth2validators/prysm-wallet-v2"
     prysm_log="$temp_root/prysm.log"
     runner="$temp_root/run.sh"
     pubkey_csv="0x$(printf 'a%.0s' {1..96})"
@@ -319,8 +319,8 @@ EOF
     output="$(HOME="$temp_root" PRYSM_LOG_FILE="$prysm_log" bash "$runner" 2>&1)"
 
     grep -Fq -- "--beacon-rpc-provider=127.0.0.1:4000" "$prysm_log"
-    grep -Fq -- "--wallet-dir=$temp_bin/wallet" "$prysm_log"
-    grep -Fq -- "--pubkeys=$pubkey_csv" "$prysm_log"
+    grep -Fq -- "--wallet-dir=$temp_root/.eth2validators/prysm-wallet-v2" "$prysm_log"
+    grep -Fq -- "--public-keys=$pubkey_csv" "$prysm_log"
     [[ -n "$output" ]]
 
     rm -rf "$temp_root"

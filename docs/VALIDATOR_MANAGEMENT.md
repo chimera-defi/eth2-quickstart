@@ -172,7 +172,7 @@ The exit flow:
 | Client     | CLI                                                                    |
 |------------|------------------------------------------------------------------------|
 | Lighthouse | `lighthouse account validator exit --beacon-node <url> --pubkeys <pk>` |
-| Prysm      | `prysm.sh validator accounts voluntary-exit --pubkeys <pk>` (uses `PRYSM_BEACON_RPC_PROVIDER` when set, otherwise derives a local RPC provider) |
+| Prysm      | `prysm.sh validator accounts voluntary-exit --public-keys <pk>` (uses `PRYSM_BEACON_RPC_PROVIDER` when set, otherwise derives a local RPC provider) |
 | Teku       | `teku voluntary-exit --validator-public-key <pk>`                      |
 | Lodestar   | `lodestar validator voluntary-exit --pubkeys <pk>`                     |
 | Nimbus     | `nimbus_beacon_node deposits exit --validator <pk>`                    |

@@ -76,8 +76,11 @@ HOST_DATA_DIRS=(
 SCOPE="all"
 
 # Service groupings for scoped stop/disable.
+# Web services (nginx/caddy) are intentionally never touched: they are optional
+# infrastructure that may serve non-node sites on the same host (see teardown.sh).
 EL_SERVICES=("eth1")
 CL_SERVICES=("cl" "validator")
+MEV_SERVICES=("mev" "commit-boost-pbs" "commit-boost-signer" "ethgas")
 
 # Paths that are always preserved (keys, secrets, passwords)
 PRESERVE_PATHS=(
@@ -150,11 +153,11 @@ case "$SCOPE" in
     ;;
   execution)
     DATA_DIRS=("${EL_DATA_DIRS[@]}" "${MEV_DATA_DIRS[@]}")
-    SERVICES=("${EL_SERVICES[@]}")
+    SERVICES=("${EL_SERVICES[@]}" "${MEV_SERVICES[@]}")
     ;;
   all|*)
     DATA_DIRS=("${EL_DATA_DIRS[@]}" "${CL_DATA_DIRS[@]}" "${MEV_DATA_DIRS[@]}")
-    SERVICES=("${ETH_ALL_SERVICES[@]}")
+    SERVICES=("${EL_SERVICES[@]}" "${CL_SERVICES[@]}" "${MEV_SERVICES[@]}")
     ;;
 esac
 
@@ -247,7 +250,7 @@ show_deletion_summary() {
 
 # Confirm deletion
 confirm_deletion() {
-    if [[ "$CONFIRM_ACTION" == "true" ]]; then
+    if [[ "$CONFIRM_ACTION" == "true" || "$DRY_RUN" == "true" ]]; then
         return 0
     fi
     

@@ -531,23 +531,34 @@ SH
     return 0
 }
 
-# Test 21: validate_user_input supports pattern form and length form
-test_validate_user_input_pattern_and_lengths() {
-    validate_user_input "test123" 10 3 || { echo "  ERROR: valid length input rejected"; return 1; }
-    if validate_user_input "thisinputistoolong" 10 1; then
-        echo "  ERROR: over-long input accepted"
+# Test 21: validate_user_input must keep the legacy (input, pattern, max_length)
+# form used by select_clients.sh, not just (input, max_length, min_length).
+test_validate_user_input_pattern_form() {
+    local tmp err
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    err="$tmp/err"
+
+    validate_user_input "a" "^[abc]$" 1 || { echo "  ERROR: valid pattern input rejected"; return 1; }
+    if validate_user_input "z" "^[abc]$" 1 2>"$err"; then
+        echo "  ERROR: input outside pattern accepted"
         return 1
     fi
-    validate_user_input "a" "^[abc]$" 1 || { echo "  ERROR: valid selection rejected"; return 1; }
-    if validate_user_input "z" "^[abc]$" 1; then
-        echo "  ERROR: selection outside pattern accepted"
+    if [[ -s "$err" ]]; then
+        echo "  ERROR: pattern form leaked a shell error: $(cat "$err")"
         return 1
     fi
     if validate_user_input "abcd" "^[abc]$" 1; then
-        echo "  ERROR: over-long selection accepted"
+        echo "  ERROR: over-long pattern input accepted"
         return 1
     fi
-    echo "  validate_user_input handles pattern and length forms"
+
+    validate_user_input "test123" 10 3 || { echo "  ERROR: valid length input rejected"; return 1; }
+    if validate_user_input "thisinputistoolong" 10 1; then
+        echo "  ERROR: over-long length input accepted"
+        return 1
+    fi
+    echo "  validate_user_input supports pattern and length forms"
     return 0
 }
 
@@ -580,7 +591,7 @@ main() {
     run_test "merge_client_config preserves existing output on failure" test_merge_client_config_preserves_existing_output_on_failure
     run_test "secure_download preserves output on failure" test_secure_download_preserves_output_on_failure
     run_test "TCP port probe survives large ss listing" test_tcp_port_probe_survives_large_ss_listing
-    run_test "validate_user_input handles pattern and length forms" test_validate_user_input_pattern_and_lengths
+    run_test "validate_user_input supports pattern and length forms" test_validate_user_input_pattern_form
 
     print_summary
 
