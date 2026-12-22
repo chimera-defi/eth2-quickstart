@@ -36,8 +36,9 @@ BLUE=''
 NC=''
 check_service_status() {
     case "$1" in
-        eth1) printf '%s\n' "running" ;;
-        cl|validator|mev|commit-boost-pbs|commit-boost-signer|fail2ban) printf '%s\n' "disabled" ;;
+        eth1) printf '%s\n' "${MOCK_ETH1_STATUS:-running}" ;;
+        cl) printf '%s\n' "${MOCK_CL_STATUS:-disabled}" ;;
+        validator|mev|commit-boost-pbs|commit-boost-signer|fail2ban) printf '%s\n' "disabled" ;;
         *) printf '%s\n' "not_installed" ;;
     esac
 }
@@ -78,6 +79,12 @@ EOF
     cat > "$temp_root/bin/curl" <<'EOF'
 #!/bin/bash
 set -Eeuo pipefail
+if [[ "${MOCK_CURL_MODE:-ok}" == "fail" ]]; then
+    exit 7
+fi
+if [[ -n "${MOCK_CURL_BODY:-}" ]]; then
+    printf '%s\n' "$MOCK_CURL_BODY"
+fi
 exit 0
 EOF
 
@@ -131,10 +138,58 @@ test_doctor_reports_service_unit_drift_in_json() {
     rm -rf "$temp_root"
 }
 
+test_doctor_reports_dead_client_rpc() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CURL_MODE=fail "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Execution client (eth1): RPC unreachable" and .status == "fail")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
+test_doctor_reports_syncing_execution_client() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CURL_BODY='{"jsonrpc":"2.0","id":1,"result":{"currentBlock":"0x1","highestBlock":"0x2"}}' "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Execution client (eth1): Syncing" and .status == "warn")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
+test_doctor_reports_syncing_consensus_client() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CL_STATUS=running MOCK_CURL_BODY='{"data":{"is_syncing":true,"sync_distance":"12"}}' "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Consensus client (cl): Syncing" and .status == "warn")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
+test_doctor_reports_synced_client_endpoints() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CURL_BODY='{"result":false,"data":{"is_syncing":false}}' "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Execution client (eth1): Synced" and .status == "pass")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Doctor Service Drift Test Suite"
 echo "=========================================="
 
 run_test "doctor reports service unit drift in json output" test_doctor_reports_service_unit_drift_in_json
+run_test "doctor reports dead client RPC in json output" test_doctor_reports_dead_client_rpc
+run_test "doctor reports syncing execution client" test_doctor_reports_syncing_execution_client
+run_test "doctor reports syncing consensus client" test_doctor_reports_syncing_consensus_client
+run_test "doctor reports synced client endpoints" test_doctor_reports_synced_client_endpoints
 
 print_summary

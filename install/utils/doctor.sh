@@ -322,9 +322,9 @@ fi
 
 # Run both connectivity probes concurrently so an unreachable host costs one
 # connect timeout instead of two.
-exec 3< <(if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+exec 3< <(if curl -sf --connect-timeout 5 --max-time 5 https://api.github.com >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
 checkpoint_probe_url="${PRYSM_CPURL:-https://mainnet-checkpoint-sync.attestant.io}"
-exec 4< <(if curl -sf --connect-timeout 5 "$checkpoint_probe_url" >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+exec 4< <(if curl -sf --connect-timeout 5 --max-time 5 "$checkpoint_probe_url" >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
 github_probe=""
 checkpoint_probe=""
 IFS= read -r github_probe <&3 || true
@@ -346,9 +346,14 @@ else
 fi
 
 # Check DNS resolution
-if host eth.llamarpc.com >/dev/null 2>&1; then
+if command -v timeout >/dev/null 2>&1; then
+    DNS_TIMEOUT=(timeout 5s)
+else
+    DNS_TIMEOUT=()
+fi
+if "${DNS_TIMEOUT[@]}" host eth.llamarpc.com >/dev/null 2>&1; then
     record_pass "DNS resolution working"
-elif nslookup eth.llamarpc.com >/dev/null 2>&1; then
+elif "${DNS_TIMEOUT[@]}" nslookup eth.llamarpc.com >/dev/null 2>&1; then
     record_pass "DNS resolution working"
 else
     record_warn "DNS resolution" "Could not verify DNS"
@@ -373,6 +378,45 @@ record_service_health "validator" "Validator" "true"
 record_service_health "mev" "MEV-Boost (mev)" "true"
 record_service_health "commit-boost-pbs" "Commit-Boost PBS" "true"
 record_service_health "commit-boost-signer" "Commit-Boost Signer" "true"
+
+# A service unit can be active while its client RPC is dead or still syncing.
+# Probe the local client endpoints so doctor does not report such a node healthy.
+probe_execution_sync() {
+    local status="$1"
+    local response
+    [[ "$status" == "running" ]] || return 0
+    response="$(curl -sf --max-time 5 -H 'Content-Type: application/json' \
+        --data '{"jsonrpc":"2.0","method":"eth_syncing","params":[],"id":1}' \
+        "http://127.0.0.1:8545" 2>/dev/null || true)"
+    if [[ -z "$response" ]]; then
+        record_fail "Execution client (eth1): RPC unreachable" "Service is active but http://127.0.0.1:8545 did not respond"
+    elif grep -Eq '"result"[[:space:]]*:[[:space:]]*false' <<< "$response"; then
+        record_pass "Execution client (eth1): Synced"
+    elif grep -Eq '"result"[[:space:]]*:[[:space:]]*\{' <<< "$response"; then
+        record_warn "Execution client (eth1): Syncing" "eth_syncing returned a sync progress object"
+    else
+        record_warn "Execution client (eth1): Sync status unknown" "Unexpected eth_syncing response"
+    fi
+}
+
+probe_consensus_sync() {
+    local status="$1"
+    local response
+    [[ "$status" == "running" ]] || return 0
+    response="$(curl -sf --max-time 5 "http://127.0.0.1:5052/eth/v1/node/syncing" 2>/dev/null || true)"
+    if [[ -z "$response" ]]; then
+        record_fail "Consensus client (cl): Beacon API unreachable" "Service is active but http://127.0.0.1:5052 did not respond"
+    elif grep -Eq '"is_syncing"[[:space:]]*:[[:space:]]*false' <<< "$response"; then
+        record_pass "Consensus client (cl): Synced"
+    elif grep -Eq '"is_syncing"[[:space:]]*:[[:space:]]*true' <<< "$response"; then
+        record_warn "Consensus client (cl): Syncing" "Beacon node reports is_syncing=true"
+    else
+        record_warn "Consensus client (cl): Sync status unknown" "Unexpected /eth/v1/node/syncing response"
+    fi
+}
+
+probe_execution_sync "$(check_service eth1)"
+probe_consensus_sync "$(check_service cl)"
 
 if [[ "$JSON_OUTPUT" == "false" ]]; then
     echo ""
