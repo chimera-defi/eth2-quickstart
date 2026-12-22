@@ -106,6 +106,13 @@ fi
 
 ensure_jwt_secret "$HOME/secrets/jwt.hex"
 
+# The signer exits at startup when CB_SIGNER_ADMIN_JWT is unset (upstream marks
+# it required: it is the HMAC secret behind admin JWTs for /reload and
+# /revoke_jwt). Generate it once into a 0600 EnvironmentFile rather than
+# inlining the secret in the world-readable unit file.
+CB_SIGNER_ENV_FILE="$HOME/secrets/commit-boost-signer.env"
+ensure_secret_env_var "$CB_SIGNER_ENV_FILE" "CB_SIGNER_ADMIN_JWT"
+
 # Detect consensus client and validator key paths for signer auto-configuration.
 # Checks the cl.service ExecStart to determine which client is installed, then
 # maps to the correct Commit-Boost keystore format and paths.
@@ -275,6 +282,7 @@ SIGNER_EXEC_START="$COMMIT_BOOST_DIR/commit-boost signer"
 create_systemd_service "commit-boost-signer" "Commit-Boost Signer" "$SIGNER_EXEC_START" "$(whoami)" "always" "600" "5" "300"
 sudo sed -i '/^\[Service\]/a Environment="CB_CONFIG='"$CONFIG_DIR"'/cb-config.toml"' /etc/systemd/system/commit-boost-signer.service
 sudo sed -i '/^\[Service\]/a Environment="CB_JWTS=ETHGAS_COMMIT='"$HOME"'/secrets/jwt.hex"' /etc/systemd/system/commit-boost-signer.service
+sudo sed -i '/^\[Service\]/a EnvironmentFile='"$CB_SIGNER_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
 
 # PBS: start immediately (drop-in replacement for MEV-Boost)
 enable_and_start_systemd_service "commit-boost-pbs"
