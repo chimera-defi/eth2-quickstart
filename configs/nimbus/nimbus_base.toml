@@ -28,7 +28,7 @@ max-peers = 100
 
 # Builder/MEV
 payload-builder = false
-payload-builder-url = "http://$MEV_HOST:$MEV_PORT"
+payload-builder-url = ["http://$MEV_HOST:$MEV_PORT"]
 
 # Safety
 doppelganger-detection = true

@@ -167,11 +167,11 @@ if [[ -n "$SIGNER_DETECTED" ]]; then
     fi
     if [[ "$keys_ready" == "true" && "$secrets_ready" == "true" ]]; then
         SIGNER_READY=true
-        log_info "Validator keys and secrets found — signer will be auto-configured"
+        log_info "Validator keys and secrets found — signer loader configured"
     else
         [[ "$keys_ready" != "true" ]] && log_warn "Validator keys not yet imported at $SIGNER_KEYS"
         [[ "$secrets_ready" != "true" ]] && log_warn "Validator secrets not found at $SIGNER_SECRETS"
-        log_warn "Signer is pre-configured but will start after you import keys"
+        log_warn "Signer is pre-configured; import keys before starting it"
     fi
 else
     log_warn "No consensus client detected — signer config requires manual setup"
@@ -275,17 +275,13 @@ sudo sed -i '/^\[Service\]/a EnvironmentFile='"$CB_SIGNER_ENV_FILE" /etc/systemd
 # PBS: start immediately (drop-in replacement for MEV-Boost)
 enable_and_start_systemd_service "commit-boost-pbs"
 
-# Signer: start only when key material exists.
-# If keys are absent, keep signer registered but stopped to avoid restart loops.
-if [[ "$SIGNER_READY" == "true" ]]; then
-    enable_and_start_systemd_service "commit-boost-signer"
-else
-    # Keep unit installed but not running until validator keys are present.
-    sudo systemctl stop commit-boost-signer 2>/dev/null || true
-    sudo systemctl disable commit-boost-signer 2>/dev/null || true
-    sudo systemctl reset-failed commit-boost-signer 2>/dev/null || true
-    sudo systemctl daemon-reload 2>/dev/null || true
-fi
+# Signer: registered but never started here. The generated config has no
+# [[modules]] entry, and the signer exits at startup without one (it would
+# restart-loop under systemd).
+sudo systemctl stop commit-boost-signer 2>/dev/null || true
+sudo systemctl disable commit-boost-signer 2>/dev/null || true
+sudo systemctl reset-failed commit-boost-signer 2>/dev/null || true
+sudo systemctl daemon-reload 2>/dev/null || true
 
 patch_consensus_mev_builder
 
@@ -296,16 +292,12 @@ echo ""
 log_info "Commit-Boost ${LATEST_VERSION} is running on $COMMIT_BOOST_HOST:$COMMIT_BOOST_PORT"
 log_info "Your consensus client already points here via \$MEV_HOST:\$MEV_PORT — no config changes needed."
 
-if [[ "$SIGNER_READY" == "true" ]]; then
-    log_info "Signer auto-configured for $SIGNER_FORMAT and started."
-elif [[ -n "$SIGNER_FORMAT" ]]; then
-    echo ""
-    log_warn "Signer pre-configured for $SIGNER_FORMAT but NOT started (keys not found at $SIGNER_KEYS)."
-    log_warn "After importing validator keys, start signer with:"
-    log_warn "  sudo systemctl enable --now commit-boost-signer"
-else
-    echo ""
-    log_warn "Signer requires manual configuration (no consensus client detected)."
-    log_warn "Edit $CONFIG_DIR/cb-config.toml, add [signer] section, then:"
-    log_warn "  sudo systemctl enable --now commit-boost-signer"
+echo ""
+log_warn "Signer installed but NOT started: it needs at least one [[modules]] entry (and its secret in CB_JWTS)."
+if [[ -z "$SIGNER_FORMAT" ]]; then
+    log_warn "No consensus client detected — also add a [signer] section."
+elif [[ "$SIGNER_READY" != "true" ]]; then
+    log_warn "Also import validator keys into $SIGNER_KEYS first."
 fi
+log_warn "Edit $CONFIG_DIR/cb-config.toml, then:"
+log_warn "  sudo systemctl enable --now commit-boost-signer"

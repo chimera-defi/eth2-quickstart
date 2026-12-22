@@ -67,7 +67,7 @@ LODESTAR_DATA_DIR="$HOME/.local/share/lodestar"
 ensure_directory "$LODESTAR_DATA_DIR"
 
 # Create validator data directory
-VALIDATOR_DATA_DIR="$LODESTAR_DATA_DIR/validators"
+VALIDATOR_DATA_DIR="$LODESTAR_DATA_DIR/validator"
 ensure_directory "$VALIDATOR_DATA_DIR"
 
 # Create temporary directory for custom configuration
