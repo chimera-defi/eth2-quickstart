@@ -530,7 +530,7 @@ if not isinstance(d, dict) or 'error' in d:
     sys.exit(1)
 result = d.get('result')
 if not isinstance(result, str) or not re.fullmatch(r'0x[0-9a-fA-F]+', result):
-    sys.exit(1)
+    sys.exit(2)
 print(result)
 "
 }
@@ -760,9 +760,14 @@ EOF
     # EIP-7251 fee getter is selected by zero-length calldata. Fail closed when
     # the RPC/errors are unusable: a zero-value fallback only produces a reverting
     # consolidation transaction while still charging the sender gas.
-    local fee_hex
-    if ! fee_hex=$(query_consolidation_fee_hex "$el_rpc" "$consolidation_contract"); then
-        log_error "Could not query the consolidation fee from the execution layer. Refusing to submit an underpaid consolidation transaction."
+    local fee_hex fee_rc=0
+    fee_hex=$(query_consolidation_fee_hex "$el_rpc" "$consolidation_contract") || fee_rc=$?
+    if [[ "$fee_rc" -ne 0 ]]; then
+        if [[ "$fee_rc" -eq 2 ]]; then
+            log_error "Execution layer returned an invalid consolidation fee. Refusing to submit an underpaid consolidation transaction."
+        else
+            log_error "Could not query the consolidation fee from the execution layer. Refusing to submit an underpaid consolidation transaction."
+        fi
         return 1
     fi
 
