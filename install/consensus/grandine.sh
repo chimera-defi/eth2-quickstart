@@ -24,7 +24,7 @@ log_installation_start "Grandine"
 check_system_requirements 16 1000
 
 # Setup firewall rules for Grandine
-setup_firewall_rules 9000 5052
+setup_firewall_rules 9000
 
 # Create Grandine directory
 GRANDINE_DIR="$HOME/grandine"

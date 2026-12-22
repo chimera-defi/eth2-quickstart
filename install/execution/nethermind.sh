@@ -39,7 +39,7 @@ check_system_requirements 16 "$NETHERMIND_REQUIRED_DISK_GB"
 
 
 # Setup firewall rules for Nethermind
-setup_firewall_rules 30303 8545 8546 8551
+setup_firewall_rules 30303
 
 # Create Nethermind directory
 NETHERMIND_DIR="$HOME/nethermind"

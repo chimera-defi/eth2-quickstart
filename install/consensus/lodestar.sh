@@ -24,7 +24,7 @@ log_installation_start "Lodestar"
 check_system_requirements 16 1000
 
 # Setup firewall rules for Lodestar
-setup_firewall_rules 9000 9596
+setup_firewall_rules 9000
 
 # Create Lodestar directory
 LODESTAR_DIR="$HOME/lodestar"

@@ -20,7 +20,7 @@ log_installation_start "Nimbus-eth1"
 check_system_requirements 4 500
 
 # Setup firewall rules for Nimbus execution client
-setup_firewall_rules 30303 8545 8546 8551
+setup_firewall_rules 30303
 
 # Create Nimbus execution client directory
 NIMBUS_ETH1_DIR="$HOME/nimbus-eth1"
