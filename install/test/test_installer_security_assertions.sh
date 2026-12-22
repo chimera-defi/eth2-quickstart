@@ -432,6 +432,41 @@ test_geth_no_wildcard_rpc_defaults() {
 # ---------------------------------------------------------------------------
 
 # G1: setup_firewall_rules calls in execution/consensus installers only allow P2P ports
+test_geth_defaults_follow_user_server_name() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/config"
+    cp "$PROJECT_ROOT/exports.sh" "$tmp/exports.sh"
+    cat > "$tmp/config/user_config.env" <<'EOF'
+export SERVER_NAME="validator.example.test"
+EOF
+    (
+        unset GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS SERVER_NAME LH
+        # shellcheck source=/dev/null
+        source "$tmp/exports.sh"
+        [[ "$SERVER_NAME" == "validator.example.test" ]]
+        [[ "$GETH_HTTP_VHOSTS" == *",validator.example.test" ]]
+        [[ "$GETH_HTTP_CORS_DOMAINS" == *"https://validator.example.test"* ]]
+        [[ "$GETH_WS_ORIGINS" == *"https://validator.example.test"* ]]
+        [[ "$GETH_HTTP_CORS_DOMAINS" != *"rpc.sharedtools.org"* ]]
+    ) || { log_error "exports.sh computed geth defaults before user config was loaded"; return 1; }
+    cat > "$tmp/config/user_config.env" <<'EOF'
+export SERVER_NAME="validator.example.test"
+export GETH_HTTP_CORS_DOMAINS="https://custom.example.test"
+export GETH_HTTP_VHOSTS="custom.example.test"
+export GETH_WS_ORIGINS="https://ws.example.test"
+EOF
+    (
+        unset GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS SERVER_NAME LH
+        # shellcheck source=/dev/null
+        source "$tmp/exports.sh"
+        [[ "$GETH_HTTP_CORS_DOMAINS" == "https://custom.example.test" ]]
+        [[ "$GETH_HTTP_VHOSTS" == "custom.example.test" ]]
+        [[ "$GETH_WS_ORIGINS" == "https://ws.example.test" ]]
+    ) || { log_error "exports.sh overwrote explicit geth HTTP/WS overrides"; return 1; }
+}
+
 test_installers_allow_no_api_ports() {
     local ok=0
     local installer line
@@ -559,6 +594,12 @@ if test_geth_no_wildcard_rpc_defaults; then
     record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "PASS"
 else
     record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "FAIL"
+fi
+
+if test_geth_defaults_follow_user_server_name; then
+    record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "PASS"
+else
+    record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "FAIL"
 fi
 
 if test_installers_allow_no_api_ports; then

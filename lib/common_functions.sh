@@ -584,6 +584,7 @@ if path.endswith((".tar.gz", ".tgz")):
 elif path.endswith(".zip"):
     with zipfile.ZipFile(path) as zf:
         symlinks = {}
+        members = []
         for info in zf.infolist():
             extracted_name = info.filename
             if bad_name(extracted_name):
@@ -598,21 +599,35 @@ elif path.endswith(".zip"):
                     or bad_target(extracted_name, linkname, True)
                 ):
                     fail(f"unsafe symlink in zip archive: {info.filename!r} -> {linkname!r}")
-                parent = _resolve_path(os.path.dirname(extracted_name), symlinks)
-                if parent is None:
-                    fail(f"unsafe symlink parent in zip archive: {info.filename!r}")
-                target = _resolve_parts(parent, _link_parts(linkname), symlinks)
-                if target is None:
-                    fail(f"symlink escapes archive root in zip archive: {info.filename!r} -> {linkname!r}")
-                base = os.path.basename(extracted_name)
-                if not base or base in (".", ".."):
+                name_parts = [
+                    p for p in extracted_name.replace("\\", "/").split("/") if p not in ("", ".")
+                ]
+                if extracted_name.endswith("/") or not name_parts or name_parts[-1] in (".", ".."):
                     fail(f"unsafe symlink name in zip archive: {info.filename!r}")
-                symlinks["/".join(parent + [base])] = _link_parts(linkname)
+                key = "/".join(name_parts)
+                # Reject symlinks whose path traverses another symlink.
+                for i in range(1, len(name_parts)):
+                    if "/".join(name_parts[:i]) in symlinks:
+                        fail(f"unsafe symlink path in zip archive: {info.filename!r}")
+                symlinks[key] = _link_parts(linkname)
             else:
-                if _resolve_path(extracted_name, symlinks) is None:
-                    fail(f"archive member escapes archive root in zip archive: {info.filename!r}")
                 if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
                     fail(f"unsupported special file in zip archive: {info.filename!r}")
+                members.append(extracted_name)
+        # Validate every path against the complete link map so a later symlink
+        # that changes an earlier link's meaning is still caught.
+        for key, target_parts in symlinks.items():
+            parent_key = key.rsplit("/", 1)[0] if "/" in key else ""
+            parent = _resolve_path(parent_key, symlinks)
+            if parent is None:
+                fail(f"unsafe symlink parent in zip archive: {key!r}")
+            if _resolve_parts(parent, target_parts, symlinks) is None:
+                fail(f"symlink escapes archive root in zip archive: {key!r}")
+            if _resolve_path(key, symlinks) is None:
+                fail(f"symlink escapes archive root in zip archive: {key!r}")
+        for extracted_name in members:
+            if _resolve_path(extracted_name, symlinks) is None:
+                fail(f"archive member escapes archive root in zip archive: {extracted_name!r}")
 PYEOF
 }
 

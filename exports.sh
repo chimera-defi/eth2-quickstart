@@ -65,12 +65,6 @@ export MEV_HOST='127.0.0.1'  # Host for MEV-Boost
 
 # GETH opts
 export GETH_CACHE=8192
-# Geth HTTP/WS host and origin filtering. Defaults are loopback plus the
-# configured proxy SERVER_NAME (nginx/Caddy forwards Host and browser Origin),
-# never a wildcard. Override with comma-separated lists to add other origins.
-export GETH_HTTP_CORS_DOMAINS="${GETH_HTTP_CORS_DOMAINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
-export GETH_HTTP_VHOSTS="${GETH_HTTP_VHOSTS:-localhost,$LH,$SERVER_NAME}"
-export GETH_WS_ORIGINS="${GETH_WS_ORIGINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
 
 # Client-specific configuration
 # Execution clients
@@ -258,5 +252,12 @@ if [[ -f "$SCRIPT_SOURCE_DIR/config/user_config.env" ]]; then
     source "$SCRIPT_SOURCE_DIR/config/user_config.env"
 fi
 unset SCRIPT_SOURCE_DIR
+
+# Geth HTTP/WS host and origin filtering. Defaults are computed after user
+# config is loaded so a custom SERVER_NAME is honored; explicit overrides are
+# preserved. Loopback plus the configured proxy host, never a wildcard.
+export GETH_HTTP_CORS_DOMAINS="${GETH_HTTP_CORS_DOMAINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
+export GETH_HTTP_VHOSTS="${GETH_HTTP_VHOSTS:-localhost,$LH,$SERVER_NAME}"
+export GETH_WS_ORIGINS="${GETH_WS_ORIGINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
 
 set +o allexport
