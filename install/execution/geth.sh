@@ -26,7 +26,7 @@ log_installation_start "Geth"
 check_system_requirements 16 2000
 
 # Setup firewall rules for Geth
-setup_firewall_rules 30303 8545 8546 8551
+setup_firewall_rules 30303
 
 # Add Ethereum PPA and install geth
 log_info "Adding Ethereum PPA repository..."

@@ -24,7 +24,7 @@ check_system_requirements 16 1000
 
 
 # Setup firewall rules for Teku
-setup_firewall_rules 9000 5051
+setup_firewall_rules 9000
 
 # Teku requires Java runtime.
 if ! command -v java >/dev/null 2>&1; then

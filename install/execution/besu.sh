@@ -31,7 +31,7 @@ if ! java -version 2>&1 | grep -q '"25\.'; then
 fi
 
 # Setup firewall rules for Besu
-setup_firewall_rules 30303 8545 8546 8551
+setup_firewall_rules 30303
 
 # Create Besu directory
 BESU_DIR="$HOME/besu"
