@@ -3,6 +3,40 @@
 # Shared helper for MEV installers: enable the MEV builder in deployed
 # consensus client configs once a relay is running, then restart CL/validator.
 
+# Verify a downloaded release asset against the release's checksums.txt.
+# Usage: verify_asset_checksum <archive> <checksums_file> <asset_name>
+# Accepts both "<hash>  <name>" and "<hash> *<name>" lines (binary marker).
+verify_asset_checksum() {
+    local archive="$1"
+    local checksums_file="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local expected actual
+
+    if [[ ! -f "$archive" ]]; then
+        log_error "Cannot verify checksum: archive not found: $archive"
+        return 1
+    fi
+    if [[ ! -f "$checksums_file" ]]; then
+        log_error "Cannot verify checksum: checksums file not found: $checksums_file"
+        return 1
+    fi
+
+    expected="$(awk -v f="$asset_name" '$2 == f || $2 == "*" f {print $1; exit}' "$checksums_file")"
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        log_error "No valid checksum entry for $asset_name in $checksums_file"
+        return 1
+    fi
+
+    actual="$(sha256sum "$archive" | awk '{print $1}')"
+    if [[ "$actual" != "$expected" ]]; then
+        log_error "Checksum mismatch for $asset_name (expected $expected, got $actual)"
+        return 1
+    fi
+
+    log_info "Checksum verified for $asset_name"
+    return 0
+}
+
 # Patch deployed consensus client configs: the base configs disable the MEV builder
 # by default. Uncomment/update the relevant lines and restart any running consensus
 # service so it picks up the builder endpoint.

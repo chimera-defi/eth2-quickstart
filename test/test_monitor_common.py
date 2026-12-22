@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -182,6 +183,42 @@ class SystemctlShowTest(unittest.TestCase):
             run_mock.assert_not_called()
         with patch.object(monitor_common, "run", return_value=completed("", returncode=1)):
             self.assertEqual(monitor_common.systemctl_show("cl", "LoadState"), {})
+
+
+class RunTimeoutTest(unittest.TestCase):
+    def test_timeout_returns_bounded_result_instead_of_raising(self):
+        expired = subprocess.TimeoutExpired(cmd=["systemctl", "show", "cl"], timeout=30)
+        with patch.object(monitor_common.subprocess, "run", side_effect=expired):
+            result = monitor_common.run(["systemctl", "show", "cl"])
+        self.assertEqual(result.returncode, 124)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("timed out", result.stderr)
+
+    def test_timeout_is_passed_to_subprocess(self):
+        with patch.object(monitor_common.subprocess, "run", return_value=completed("ok")) as run_mock:
+            monitor_common.run(["ss", "-ltnpH"], timeout=7)
+        self.assertEqual(run_mock.call_args.kwargs["timeout"], 7)
+
+    def test_default_timeout_is_finite(self):
+        self.assertGreater(monitor_common.DEFAULT_COMMAND_TIMEOUT_SECONDS, 0)
+
+    def test_missing_command_returns_127_instead_of_raising(self):
+        with patch.object(
+            monitor_common.subprocess,
+            "run",
+            side_effect=FileNotFoundError(2, "No such file or directory", "systemctl"),
+        ):
+            result = monitor_common.run(["systemctl", "show", "cl"])
+        self.assertEqual(result.returncode, 127)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("not found", result.stderr)
+
+    def test_missing_binary_does_not_break_stats_json(self):
+        with patch.object(monitor_common, "run", return_value=completed("", returncode=127)):
+            self.assertEqual(
+                monitor_common.service_statuses(["cl"]),
+                {"cl": "not_installed"},
+            )
 
 
 class BatchedServiceStatusTest(unittest.TestCase):

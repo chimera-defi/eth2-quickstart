@@ -48,18 +48,19 @@ const RECOMMENDED_SPECS = [
 const CONFIG_EXAMPLES = [
   {
     title: 'Basic Setup',
-    code: `# exports.sh
+    code: `# config/user_config.env (sourced by exports.sh)
 export ETH_NETWORK='mainnet'
 export FEE_RECIPIENT='0xYourAddress'`,
   },
   {
     title: 'Client Selection',
-    code: `export EXEC_CLIENT='geth'
-export CONS_CLIENT='prysm'`,
+    code: `# run_2.sh flags (or run ./run_2.sh for the interactive picker)
+./run_2.sh --execution=geth --consensus=prysm --mev=mev-boost`,
   },
   {
     title: 'MEV Configuration',
-    code: `export MEV_RELAYS='https://relay1,https://relay2'
+    code: `# exports.sh
+export MEV_RELAYS='https://relay1,https://relay2'
 export MIN_BID=0.002`,
   },
 ]
@@ -361,7 +362,7 @@ export default async function QuickstartPage() {
             Configuration Examples
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            For manual install, edit exports.sh before running run_2.sh.
+            For manual install, pass client flags to run_2.sh (or run it interactively); config overrides live in config/user_config.env.
           </p>
           <div className="mt-4 sm:mt-6 space-y-5 sm:space-y-6">
             {CONFIG_EXAMPLES.map((example) => (
