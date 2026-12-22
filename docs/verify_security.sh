@@ -44,17 +44,20 @@ passed_checks=0
 failed_checks=0
 warnings=0
 
-# Return success only if every regular file under a directory has mode 600.
+# Return success only if at least one regular file under a directory matches
+# the optional extra find predicates (after the dir) and every match has mode 600.
 # The previous find -exec test $(stat ...) form always passed: the command
 # substitution ran before find and the pipeline status came from head.
 check_files_mode_600() {
-    local dir="$1" file mode
+    local dir="$1" file mode count=0
+    shift
     [[ -d "$dir" ]] || return 1
     while IFS= read -r -d '' file; do
+        count=$((count + 1))
         mode="$(stat -c %a "$file" 2>/dev/null || echo unknown)"
         [[ "$mode" == "600" ]] || return 1
-    done < <(find "$dir" -type f -print0 2>/dev/null)
-    return 0
+    done < <(find "$dir" -type f "$@" -print0 2>/dev/null)
+    [[ $count -gt 0 ]]
 }
 
 # Return success only if no config file is world-writable. Normal checkouts
@@ -122,7 +125,7 @@ log_section "File Security Verification"
 
 run_check "Configuration files are not world-writable" "config_files_not_writable"
 run_check "SSH directory has secure permissions" "test -d ~/.ssh && test $(stat -c %a ~/.ssh) = 700"
-run_check "SSH keys have secure permissions" "check_files_mode_600 ~/.ssh"
+run_check "SSH keys have secure permissions" "check_files_mode_600 ~/.ssh ! -name '*.pub' ! -name 'known_hosts*' ! -name config"
 
 # Check secrets directory
 if [[ -d "$HOME/secrets" ]]; then
