@@ -1934,6 +1934,9 @@ merge_client_config() {
     local custom_config="$4"
     local output_config="$5"
     local tmp_output
+    local target_config
+    local target_mode
+    local target_owner
     
     log_info "Merging $client_name $config_type configuration..."
     
@@ -1955,7 +1958,18 @@ merge_client_config() {
     case "$base_config" in
         *.json|*.cfg)
             if command_exists jq; then
-                if ! tmp_output="$(mktemp "${output_config}.tmp.XXXXXX" 2>/dev/null)"; then
+                # Follow symlinks so the real config is updated instead of the link
+                # being replaced, and remember the target metadata to restore it.
+                if ! target_config="$(readlink -f "$output_config" 2>/dev/null)"; then
+                    target_config="$output_config"
+                fi
+                target_mode=""
+                target_owner=""
+                if [[ -e "$target_config" ]]; then
+                    target_mode="$(stat -c '%a' "$target_config" 2>/dev/null || true)"
+                    target_owner="$(stat -c '%u:%g' "$target_config" 2>/dev/null || true)"
+                fi
+                if ! tmp_output="$(mktemp "${target_config}.tmp.XXXXXX" 2>/dev/null)"; then
                     log_error "Failed to create temporary merge file: $output_config"
                     return 1
                 fi
@@ -1964,7 +1978,19 @@ merge_client_config() {
                     log_error "Failed to merge JSON configuration: $output_config"
                     return 1
                 fi
-                if ! mv -f "$tmp_output" "$output_config"; then
+                if [[ -n "$target_mode" ]] && ! chmod "$target_mode" "$tmp_output"; then
+                    rm -f "$tmp_output" 2>/dev/null || true
+                    log_error "Failed to preserve mode on merged JSON configuration: $output_config"
+                    return 1
+                fi
+                if [[ -n "$target_owner" ]] && \
+                   [[ "$(stat -c '%u:%g' "$tmp_output" 2>/dev/null || true)" != "$target_owner" ]] && \
+                   ! chown "$target_owner" "$tmp_output" 2>/dev/null; then
+                    rm -f "$tmp_output" 2>/dev/null || true
+                    log_error "Failed to preserve owner on merged JSON configuration: $output_config"
+                    return 1
+                fi
+                if ! mv -f "$tmp_output" "$target_config"; then
                     rm -f "$tmp_output" 2>/dev/null || true
                     log_error "Failed to move merged JSON configuration into place: $output_config"
                     return 1
