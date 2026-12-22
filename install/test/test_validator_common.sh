@@ -59,5 +59,12 @@ if [[ "$(cat "$UNIT_LOG")" == "cl" ]]; then
 else
     echo "FAIL: detect_beacon_url read unit '$(cat "$UNIT_LOG")'"; FAIL=$((FAIL+1))
 fi
+# Shared ExecStart lookup feeds both detect_client and get_client_binary.
+: > "$UNIT_LOG"; STUB_STATUS=0; STUB_EXEC_START="{ path=/home/eth/lighthouse/lighthouse ; argv[]=/home/eth/lighthouse/lighthouse vc }"
+if [[ "$(get_validator_exec_start)" == "$STUB_EXEC_START" && "$(cat "$UNIT_LOG")" == "validator" && "$(get_client_binary)" == "/home/eth/lighthouse/lighthouse" ]]; then
+    echo "PASS: shared validator ExecStart lookup"; PASS=$((PASS+1))
+else
+    echo "FAIL: shared validator ExecStart lookup"; FAIL=$((FAIL+1))
+fi
 echo "=== validator_common: $PASS passed, $FAIL failed ==="
 [[ "$FAIL" -eq 0 ]]
