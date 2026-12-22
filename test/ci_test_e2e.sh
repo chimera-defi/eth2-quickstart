@@ -231,7 +231,7 @@ if [[ "$PHASE" == "2" ]]; then
                 _verify_service_active "mev" 30
                 ;;
             commit-boost)
-                verify_installed "Commit-Boost" test -f "$HOME/commit-boost/commit-boost-pbs"
+                verify_installed "Commit-Boost" test -f "$HOME/commit-boost/commit-boost"
                 # shellcheck disable=SC2016
                 verify_installed "commit-boost-pbs service registered" bash -c 'systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk "{print \$1}" | grep -Fxq "commit-boost-pbs.service"'
                 # shellcheck disable=SC2016
