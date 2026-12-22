@@ -138,6 +138,16 @@ is_positive_integer() {
     [[ "$value" =~ ^[0-9]+$ ]] && [[ "$value" -gt 0 ]]
 }
 
+validate_server_name() {
+    local server_name="$1"
+    if [[ -z "$server_name" || ${#server_name} -gt 253 ]] \
+        || [[ ! "$server_name" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$ ]]; then
+        echo "Error: invalid server name '$server_name' (must be a DNS hostname)" >&2
+        return 1
+    fi
+    return 0
+}
+
 validate_edge_policy_numeric_inputs() {
     local name
     for name in \
@@ -272,6 +282,8 @@ render_nginx_site_config() {
     local metrics_location_block=""
     local compression_block=""
     local upstream_blocks=""
+
+    validate_server_name "$server_name" || return 1
 
     if [[ "$use_ssl" == "true" ]]; then
         redirect_block=$'# HTTP to HTTPS redirect\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name '"$server_name"$';\n    return 301 https://$server_name$request_uri;\n}\n\n'
@@ -457,6 +469,7 @@ render_caddy_site_config() {
     local caddy_rpc_upstreams=""
     local caddy_ws_upstreams=""
 
+    validate_server_name "$server_name" || return 1
     validate_edge_policy_numeric_inputs || return 1
 
     if [[ "${CI_E2E:-}" == "true" ]]; then

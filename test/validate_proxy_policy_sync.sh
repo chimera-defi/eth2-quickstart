@@ -75,4 +75,51 @@ assert_contains "$tmp_caddy" 'encode zstd gzip' "caddy response compression"
 assert_contains "$tmp_nginx" 'm3u8\|m3u\|php' "nginx spam path block list"
 assert_contains "$tmp_caddy" 'm3u8\|m3u\|php' "caddy spam path block list"
 
+echo "Server name validation"
+valid_caddy="$(mktemp)"
+guard_nginx="$(mktemp)"
+guard_caddy="$(mktemp)"
+trap 'rm -f "$tmp_nginx" "$tmp_caddy" "$valid_caddy" "$guard_nginx" "$guard_caddy"' EXIT
+
+# Valid hostnames and single-label names still render.
+render_nginx_site_config "rpc.sharedtools.org" "$valid_caddy" "false"
+render_nginx_site_config "localhost" "$valid_caddy" "false"
+render_caddy_site_config "rpc.sharedtools.org" "$valid_caddy" "auto"
+render_caddy_site_config "localhost" "$valid_caddy" "auto"
+echo "✓ valid server names render"
+
+bad_names=(
+    'evil.example; include /etc/passwd'
+    $'evil.example\n}'
+    $'evil.example\n    location / { return 200; } #'
+    'bad..example.com'
+    '-bad.example.com'
+    'bad-.example.com'
+    'bad name.example'
+    'bad_name.example'
+    "$(printf 'a%.0s' {1..64}).example.com"
+)
+for bad in "${bad_names[@]}"; do
+    printf 'sentinel\n' > "$guard_nginx"
+    if render_nginx_site_config "$bad" "$guard_nginx" "false" 2>/dev/null; then
+        echo "✗ nginx accepted invalid server name: $bad" >&2
+        exit 1
+    fi
+    if ! grep -qx 'sentinel' "$guard_nginx"; then
+        echo "✗ nginx overwrote config on invalid server name: $bad" >&2
+        exit 1
+    fi
+
+    printf 'sentinel\n' > "$guard_caddy"
+    if render_caddy_site_config "$bad" "$guard_caddy" "auto" 2>/dev/null; then
+        echo "✗ caddy accepted invalid server name: $bad" >&2
+        exit 1
+    fi
+    if ! grep -qx 'sentinel' "$guard_caddy"; then
+        echo "✗ caddy overwrote config on invalid server name: $bad" >&2
+        exit 1
+    fi
+done
+echo "✓ invalid server names rejected without touching existing config"
+
 echo "✓ Shared proxy policy rendering looks consistent"
