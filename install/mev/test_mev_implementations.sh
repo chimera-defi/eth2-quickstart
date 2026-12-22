@@ -9,6 +9,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT" || exit 1
 source "$PROJECT_ROOT/exports.sh"
 source "$PROJECT_ROOT/lib/common_functions.sh"
+source "$PROJECT_ROOT/install/mev/mev_builder_common.sh"
 
 # Get script directories
 get_script_directories
@@ -47,6 +48,49 @@ echo "MEV Implementations Testing Suite"
 echo "========================================="
 echo "Date: $(date)"
 echo "Host: $(hostname)"
+echo ""
+
+# ============================================================================
+# Shared Helper Tests (offline, temp-dir only)
+# ============================================================================
+
+echo -e "${BLUE}=== Shared Helper Tests ===${NC}"
+echo ""
+
+HELPER_TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$HELPER_TMP_DIR"' EXIT
+printf 'mev-boost archive payload\n' > "$HELPER_TMP_DIR/mev-boost_1.12_linux_amd64.tar.gz"
+HELPER_ASSET="mev-boost_1.12_linux_amd64.tar.gz"
+HELPER_SUM="$(sha256sum "$HELPER_TMP_DIR/$HELPER_ASSET" | awk '{print $1}')"
+
+printf '%s  %s\n' "$HELPER_SUM" "$HELPER_ASSET" > "$HELPER_TMP_DIR/checksums.txt"
+if verify_asset_checksum "$HELPER_TMP_DIR/$HELPER_ASSET" "$HELPER_TMP_DIR/checksums.txt" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Checksum: Matching Asset" "PASS" "verify_asset_checksum accepted a matching sha256"
+else
+    record_test "Checksum: Matching Asset" "FAIL" "verify_asset_checksum rejected a matching sha256"
+fi
+
+printf '%s *%s\n' "$HELPER_SUM" "$HELPER_ASSET" > "$HELPER_TMP_DIR/checksums.txt"
+if verify_asset_checksum "$HELPER_TMP_DIR/$HELPER_ASSET" "$HELPER_TMP_DIR/checksums.txt" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Checksum: Binary Marker" "PASS" "verify_asset_checksum accepted the '*name' checksum format"
+else
+    record_test "Checksum: Binary Marker" "FAIL" "verify_asset_checksum rejected the '*name' checksum format"
+fi
+
+printf 'deadbeef  %s\n' "$HELPER_ASSET" > "$HELPER_TMP_DIR/checksums.txt"
+if verify_asset_checksum "$HELPER_TMP_DIR/$HELPER_ASSET" "$HELPER_TMP_DIR/checksums.txt" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Checksum: Mismatch Rejected" "FAIL" "verify_asset_checksum accepted a wrong sha256"
+else
+    record_test "Checksum: Mismatch Rejected" "PASS" "verify_asset_checksum rejected a wrong sha256"
+fi
+
+printf '%s  other-asset.tar.gz\n' "$HELPER_SUM" > "$HELPER_TMP_DIR/checksums.txt"
+if verify_asset_checksum "$HELPER_TMP_DIR/$HELPER_ASSET" "$HELPER_TMP_DIR/checksums.txt" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Checksum: Missing Entry Rejected" "FAIL" "verify_asset_checksum accepted a checksums file without the asset"
+else
+    record_test "Checksum: Missing Entry Rejected" "PASS" "verify_asset_checksum rejected a checksums file without the asset"
+fi
+
 echo ""
 
 # ============================================================================

@@ -65,6 +65,22 @@ if ! download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
     exit 1
 fi
 
+# Verify the archive against the release checksums.txt before extracting.
+# The release publishes checksums.txt next to the archives; extracting an
+# unverified tarball would execute whatever GitHub served.
+CHECKSUMS_FILE="checksums.txt"
+if ! download_file "${DOWNLOAD_URL%/*}/${CHECKSUMS_FILE}" "$CHECKSUMS_FILE"; then
+    log_error "Failed to download MEV-Boost ${CHECKSUMS_FILE}; refusing to install an unverified archive"
+    rm -f "$ARCHIVE_FILE"
+    exit 1
+fi
+if ! verify_asset_checksum "$ARCHIVE_FILE" "$CHECKSUMS_FILE" "$ARCHIVE_FILE"; then
+    log_error "Refusing to extract unverified MEV-Boost archive"
+    rm -f "$ARCHIVE_FILE" "$CHECKSUMS_FILE"
+    exit 1
+fi
+rm -f "$CHECKSUMS_FILE"
+
 log_info "Extracting MEV-Boost..."
 if ! extract_archive "$ARCHIVE_FILE" "$MEV_BOOST_DIR" 0; then
     log_error "Failed to extract MEV-Boost archive"

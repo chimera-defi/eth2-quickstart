@@ -73,14 +73,33 @@ def write_json(payload: Any, handle: Any = None, *, indent: int | None = 2) -> N
     handle.write("\n")
 
 
-def run(command: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        command,
-        cwd=str(cwd or ROOT_DIR),
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+DEFAULT_COMMAND_TIMEOUT_SECONDS = 30
+
+
+def run(
+    command: list[str],
+    *,
+    cwd: Path | None = None,
+    timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
+) -> subprocess.CompletedProcess[str]:
+    # Every probe (systemctl, journalctl, ss, client --version) must be bounded:
+    # a wedged unit, binary, or journal can otherwise block doctor/stats forever.
+    try:
+        return subprocess.run(
+            command,
+            cwd=str(cwd or ROOT_DIR),
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            command,
+            returncode=124,
+            stdout="",
+            stderr=f"command timed out after {timeout}s: {' '.join(command)}",
+        )
 
 
 def run_text(command: list[str], *, cwd: Path | None = None) -> str:
