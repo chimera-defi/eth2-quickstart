@@ -91,16 +91,15 @@ else
     record_test "Checksum: Missing Entry Rejected" "PASS" "verify_asset_checksum rejected a checksums file without the asset"
 fi
 
-# Both release installers must verify the downloaded archive against checksums.txt
-# before extracting it (mock check: source assertions, no network or systemd).
+# MEV-Boost must verify the downloaded archive against checksums.txt before
+# extracting it (mock check: source assertions, no network or systemd).
 # Commit-Boost publishes no checksum manifest, so only MEV-Boost can be checked.
-for installer in install/mev/install_mev_boost.sh; do
-    if grep -Fq 'verify_asset_checksum' "$installer" && grep -Fq 'checksums.txt' "$installer"; then
-        record_test "Checksum: $installer" "PASS" "installer verifies release archive checksum"
-    else
-        record_test "Checksum: $installer" "FAIL" "installer does not verify release archive checksum"
-    fi
-done
+installer=install/mev/install_mev_boost.sh
+if grep -Fq 'verify_asset_checksum' "$installer" && grep -Fq 'checksums.txt' "$installer"; then
+    record_test "Checksum: $installer" "PASS" "installer verifies release archive checksum"
+else
+    record_test "Checksum: $installer" "FAIL" "installer does not verify release archive checksum"
+fi
 
 echo ""
 
