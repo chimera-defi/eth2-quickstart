@@ -583,12 +583,36 @@ if path.endswith((".tar.gz", ".tgz")):
                 fail(f"unsupported special file in archive: {member.name!r}")
 elif path.endswith(".zip"):
     with zipfile.ZipFile(path) as zf:
+        symlinks = {}
         for info in zf.infolist():
-            if bad_name(info.filename):
+            extracted_name = info.filename
+            if bad_name(extracted_name):
                 fail(f"unsafe archive member name: {info.filename!r}")
             mode = (info.external_attr >> 16) & 0o170000
             if stat.S_ISLNK(mode):
-                fail(f"symlink entries are not allowed in zip archive: {info.filename!r}")
+                linkname = zf.read(info).decode("utf-8", "surrogateescape")
+                if (
+                    not linkname
+                    or "\x00" in linkname
+                    or linkname.startswith(("/", "\\"))
+                    or bad_target(extracted_name, linkname, True)
+                ):
+                    fail(f"unsafe symlink in zip archive: {info.filename!r} -> {linkname!r}")
+                parent = _resolve_path(os.path.dirname(extracted_name), symlinks)
+                if parent is None:
+                    fail(f"unsafe symlink parent in zip archive: {info.filename!r}")
+                target = _resolve_parts(parent, _link_parts(linkname), symlinks)
+                if target is None:
+                    fail(f"symlink escapes archive root in zip archive: {info.filename!r} -> {linkname!r}")
+                base = os.path.basename(extracted_name)
+                if not base or base in (".", ".."):
+                    fail(f"unsafe symlink name in zip archive: {info.filename!r}")
+                symlinks["/".join(parent + [base])] = _link_parts(linkname)
+            else:
+                if _resolve_path(extracted_name, symlinks) is None:
+                    fail(f"archive member escapes archive root in zip archive: {info.filename!r}")
+                if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    fail(f"unsupported special file in zip archive: {info.filename!r}")
 PYEOF
 }
 

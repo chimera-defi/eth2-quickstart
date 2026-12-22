@@ -53,7 +53,7 @@ export SERVER_NAME="rpc.sharedtools.org"
 export FEE_RECIPIENT=0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e
 export GRAFITTI="SharedStake.org!"
 export MAX_PEERS=100 # You may want to reduce this if you have banwidth restrictions
-export PRYSM_CPURL="https://beaconstate.ethstaker.cc"
+export PRYSM_CPURL="https://mainnet-checkpoint-sync.attestant.io"
 # Goerli link if needed for checkpoint sync https://goerli.checkpoint-sync.ethpandaops.io/
 export USE_PRYSM_MODERN=true
 export PRYSM_ALLOW_UNVERIFIED_BINARIES=1
@@ -165,11 +165,11 @@ export LODESTAR_REST_PORT=9596
 export GRANDINE_REST_PORT=5052
 
 # Client-specific checkpoint URLs (fallbacks if main fails)
-export TEKU_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export LODESTAR_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export LIGHTHOUSE_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export NIMBUS_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export GRANDINE_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
+export TEKU_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export LODESTAR_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export LIGHTHOUSE_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export NIMBUS_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export GRANDINE_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
 
 # ============================================================================
 # MEV Configuration
