@@ -460,6 +460,85 @@ EOF
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_load_local_validators_propagates_client_failure() {
+    local temp_root runner output rc
+    temp_root="$(mktemp -d)"
+    runner="$temp_root/run.sh"
+
+    cat > "$temp_root/validator_list.sh" <<'EOF'
+#!/bin/bash
+echo "inventory client failed" >&2
+exit 3
+EOF
+    chmod +x "$temp_root/validator_list.sh"
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_manage.sh"
+SCRIPT_DIR="$temp_root"
+detect_client() { echo prysm; }
+detect_beacon_url() { echo http://127.0.0.1:3500; }
+get_client_binary() { echo /bin/true; }
+cmd_exit
+EOF
+    chmod +x "$runner"
+
+    rc=0
+    output="$(bash "$runner" </dev/null 2>&1)" || rc=$?
+    rm -rf "$temp_root"
+
+    [[ "$rc" -ne 0 ]]
+    [[ "$output" == *"validator_list.sh failed while loading local validators"* ]]
+    [[ "$output" != *"No local validators found"* ]]
+}
+
+# shellcheck disable=SC2317
+test_do_exit_uses_client_data_dirs() {
+    local temp_root lodestar_log nimbus_log pubkey_csv runner output
+    temp_root="$(mktemp -d)"
+    mkdir -p "$temp_root/bin" "$temp_root/nimbus/build"
+    lodestar_log="$temp_root/lodestar.log"
+    nimbus_log="$temp_root/nimbus.log"
+    pubkey_csv="0x$(printf 'a%.0s' {1..96})"
+
+    cat > "$temp_root/bin/lodestar" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+printf '%s
+' "$*" >> "$LODESTAR_LOG_FILE"
+EOF
+    chmod +x "$temp_root/bin/lodestar"
+
+    cat > "$temp_root/nimbus/build/nimbus_beacon_node" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+printf '%s
+' "$*" >> "$NIMBUS_LOG_FILE"
+EOF
+    chmod +x "$temp_root/nimbus/build/nimbus_beacon_node"
+    cp "$temp_root/nimbus/build/nimbus_beacon_node" "$temp_root/nimbus/build/nimbus_validator_client"
+
+    cat > "$temp_root/run.sh" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_manage.sh"
+_do_exit lodestar "http://127.0.0.1:9596" "$temp_root/bin/lodestar" "$pubkey_csv"
+_do_exit nimbus "http://127.0.0.1:5052" "$temp_root/nimbus/build/nimbus_validator_client" "$pubkey_csv"
+EOF
+    chmod +x "$temp_root/run.sh"
+
+    output="$(HOME="$temp_root" LODESTAR_LOG_FILE="$lodestar_log" NIMBUS_LOG_FILE="$nimbus_log" bash "$temp_root/run.sh" 2>&1)"
+
+    grep -Fq -- "--dataDir=$temp_root/.local/share/lodestar/validator" "$lodestar_log"
+    grep -Fq -- "--data-dir=$temp_root/.local/share/nimbus" "$nimbus_log"
+    grep -Fq -- "--validator=$pubkey_csv" "$nimbus_log"
+    [[ -n "$output" ]]
+
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Validator Manage Test Suite"
 echo "=========================================="
@@ -475,6 +554,8 @@ run_test "use Prysm RPC provider in exit flow" test_do_exit_uses_prysm_rpc_provi
 run_test "dry-run skips signing and send" test_cmd_consolidate_dry_run_skips_signing_and_send
 run_test "use temp keystore for consolidation" test_cmd_consolidate_uses_temp_keystore
 run_test "parse binary path from systemd ExecStart" test_get_client_binary_parses_systemd_execstart
+run_test "propagate validator_list failure instead of success" test_load_local_validators_propagates_client_failure
+run_test "use per-client data dirs in exit flows" test_do_exit_uses_client_data_dirs
 run_test "treat malicious consolidation RPC hex as data" test_cmd_consolidate_treats_malicious_rpc_hex_as_data
 
 print_summary

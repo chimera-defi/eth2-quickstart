@@ -115,7 +115,12 @@ find_prysm_pubkeys_via_cli() {
     [[ -d "$wallet_dir" ]] || return 0
     [[ -f "$password_file" ]] || return 0
 
-    "$prysm_cli" validator accounts list         --wallet-dir "$wallet_dir"         --wallet-password-file "$password_file"         --accept-terms-of-use 2>/dev/null         | grep -oE '0x[0-9a-fA-F]{96}'         | sed 's/^0x//'         | sort -u
+    local list_output
+    if ! list_output=$("$prysm_cli" validator accounts list         --wallet-dir "$wallet_dir"         --wallet-password-file "$password_file"         --accept-terms-of-use 2>/dev/null); then
+        return 1
+    fi
+
+    printf '%s\n' "$list_output"         | grep -oE '0x[0-9a-fA-F]{96}'         | sed 's/^0x//'         | sort -u || true
 }
 
 # Searches well-known client keystore directories for EIP-2335 keystore files.
@@ -508,7 +513,19 @@ main() {
         log_info "Scanning for validator keystores..."
     fi
 
-    mapfile -t pubkeys < <(find_pubkeys "$client")
+    local pubkeys_file
+    pubkeys_file=$(mktemp /tmp/vlist_pubkeys_XXXXXX.txt)
+    if ! find_pubkeys "$client" > "$pubkeys_file"; then
+        rm -f "$pubkeys_file"
+        if [[ "$JSON_OUTPUT" == "true" ]]; then
+            echo '{"client":"'"$client"'","beacon_url":"'"$beacon_url"'","generated_at_utc":"'"$generated_at_utc"'","beacon_query_status":"failed","validators":[],"error":"keystore_discovery_failed"}'
+        else
+            log_error "Failed to discover validator keystores for client '${client}'."
+        fi
+        return 1
+    fi
+    mapfile -t pubkeys < "$pubkeys_file"
+    rm -f "$pubkeys_file"
 
     if [[ ${#pubkeys[@]} -eq 0 ]]; then
         if [[ "$JSON_OUTPUT" == "true" ]]; then

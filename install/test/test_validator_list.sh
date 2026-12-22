@@ -382,6 +382,76 @@ EOF
     [[ "$output" == "$pubkey_a"$'\n'"$pubkey_b" ]]
 }
 
+# shellcheck disable=SC2317
+test_main_fails_when_prysm_cli_fails() {
+    local temp_root runner output rc
+    temp_root="$(mktemp -d)"
+    runner="$temp_root/run.sh"
+    mkdir -p "$temp_root/prysm" "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts" "$temp_root/secrets"
+    printf '{}\n' > "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts/all-accounts.keystore.json"
+    printf 'pass\n' > "$temp_root/secrets/pass.txt"
+
+    cat > "$temp_root/prysm/prysm.sh" <<'EOF'
+#!/bin/bash
+echo "prysm cli failed" >&2
+exit 9
+EOF
+    chmod +x "$temp_root/prysm/prysm.sh"
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_list.sh"
+detect_client() { echo prysm; }
+detect_beacon_url() { echo http://127.0.0.1:3500; }
+JSON_OUTPUT=true
+main
+EOF
+    chmod +x "$runner"
+
+    rc=0
+    output="$(HOME="$temp_root" bash "$runner" 2>&1)" || rc=$?
+    rm -rf "$temp_root"
+
+    [[ "$rc" -ne 0 ]]
+    [[ "$output" == *'"error": "keystore_discovery_failed"'* || "$output" == *'"error":"keystore_discovery_failed"'* ]]
+}
+
+# shellcheck disable=SC2317
+test_main_allows_prysm_cli_with_no_accounts() {
+    local temp_root runner output rc
+    temp_root="$(mktemp -d)"
+    runner="$temp_root/run.sh"
+    mkdir -p "$temp_root/prysm" "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts" "$temp_root/secrets"
+    printf '{}\n' > "$temp_root/.eth2validators/prysm-wallet-v2/direct/accounts/all-accounts.keystore.json"
+    printf 'pass\n' > "$temp_root/secrets/pass.txt"
+
+    cat > "$temp_root/prysm/prysm.sh" <<'EOF'
+#!/bin/bash
+echo "No accounts found"
+exit 0
+EOF
+    chmod +x "$temp_root/prysm/prysm.sh"
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_list.sh"
+detect_client() { echo prysm; }
+detect_beacon_url() { echo http://127.0.0.1:3500; }
+JSON_OUTPUT=true
+main
+EOF
+    chmod +x "$runner"
+
+    rc=0
+    output="$(HOME="$temp_root" bash "$runner" 2>&1)" || rc=$?
+    rm -rf "$temp_root"
+
+    [[ "$rc" -eq 0 ]]
+    [[ "$output" == *'"error": "no_keystores_found"'* || "$output" == *'"error":"no_keystores_found"'* ]]
+}
+
 echo "=========================================="
 echo "Validator List Test Suite"
 echo "=========================================="
@@ -395,5 +465,7 @@ run_test "malformed rows display and concurrent filter" test_malformed_rows_disp
 run_test "prysm pubkey discovery uses cli fallback" test_prysm_pubkey_discovery_uses_cli_fallback
 run_test "find_pubkeys scans multiple keystores" test_find_pubkeys_scans_multiple_keystores
 run_test "find_pubkeys tolerates empty pubkey and keeps cli fallback" test_find_pubkeys_tolerates_empty_pubkey_and_keeps_cli_fallback
+run_test "main fails when prysm cli fails" test_main_fails_when_prysm_cli_fails
+run_test "main allows prysm cli with no accounts" test_main_allows_prysm_cli_with_no_accounts
 
 print_summary

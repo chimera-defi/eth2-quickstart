@@ -25,7 +25,7 @@ check_system_requirements 16 1000
 
 
 # Setup firewall rules for Lighthouse
-setup_firewall_rules 9000 5052
+setup_firewall_rules 9000
 
 # Create Lighthouse directory
 LIGHTHOUSE_DIR="$HOME/lighthouse"

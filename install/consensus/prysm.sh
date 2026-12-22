@@ -24,7 +24,7 @@ check_system_requirements 16 1000
 
 
 # Setup firewall rules for Prysm
-setup_firewall_rules 13000 12000 5051
+setup_firewall_rules 13000 12000
 
 # Create Prysm directory
 PRYSM_DIR="$HOME/prysm"

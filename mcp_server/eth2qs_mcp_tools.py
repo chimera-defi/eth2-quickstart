@@ -79,7 +79,7 @@ def _validate_chain(chain: Optional[str]) -> List[str]:
         return []
     if chain not in ALLOWED_CHAINS:
         raise ValueError(f"Unsupported chain: {chain}")
-    return [f"--chain={chain}"]
+    return ["--chain", chain]
 
 
 def _validate_log_target(target: str) -> str:
