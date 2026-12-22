@@ -54,7 +54,7 @@ get_client_keystore_dir() {
             echo "$HOME/.lighthouse/mainnet/validators"
             ;;
         prysm)
-            echo "$HOME/prysm"
+            echo "$HOME/.eth2validators/prysm-wallet-v2"
             ;;
         teku)
             echo "$HOME/.local/share/teku/validator/keys"
@@ -288,24 +288,31 @@ import_keys_to_client() {
     printf "\n  Run the import for %s (it prompts for the keystore password):\n\n" "$client"
     case "$client" in
         lighthouse)
-            printf "    lighthouse account validator import --network mainnet --directory %s\n" "$keystore_dir"
+            printf "    %q account validator import --network mainnet --directory %q\n" "$HOME/lighthouse/lighthouse" "$keystore_dir"
             ;;
         prysm)
-            printf "    prysm.sh validator accounts import --mainnet --keys-dir=%s\n" "$keystore_dir"
+            local prysm_wallet_dir prysm_pass_file
+            prysm_wallet_dir=$(get_client_keystore_dir prysm)
+            prysm_pass_file="$HOME/secrets/pass.txt"
+            printf "    %q validator accounts import --keys-dir=%q --wallet-dir=%q --wallet-password-file=%q --accept-terms-of-use\n" \
+                "$HOME/prysm/prysm.sh" "$keystore_dir" "$prysm_wallet_dir" "$prysm_pass_file"
             ;;
         teku)
             printf "    # Teku loads keystore/password-file pairs from its keys dir:\n"
-            printf "    cp %s/keystore-*.json %s/\n" "$keystore_dir" "$(get_client_keystore_dir teku)"
+            printf "    cp %q/keystore-*.json %q/\n" "$keystore_dir" "$(get_client_keystore_dir teku)"
             printf "    # then create a matching <keystore-name>.txt password file per keystore\n"
             ;;
         lodestar)
-            printf "    lodestar validator import --dataDir \$HOME/.local/share/lodestar --importKeystores %s\n" "$keystore_dir"
+            local lodestar_keys_dir lodestar_secrets_dir
+            lodestar_keys_dir=$(get_client_keystore_dir lodestar)
+            lodestar_secrets_dir="$(dirname "$lodestar_keys_dir")/secrets"
+            printf "    lodestar validator import --keystoresDir %q --secretsDir %q\n" "$keystore_dir" "$lodestar_secrets_dir"
             ;;
         nimbus)
-            printf "    nimbus_beacon_node deposits import --data-dir=\$HOME/.local/share/nimbus %s\n" "$keystore_dir"
+            printf "    %q deposits import --data-dir=%q %q\n" "$HOME/nimbus/build/nimbus_beacon_node" "$HOME/.local/share/nimbus" "$keystore_dir"
             ;;
         grandine)
-            printf "    cp %s/keystore-*.json %s/\n" "$keystore_dir" "$(get_client_keystore_dir grandine)"
+            printf "    cp %q/keystore-*.json %q/\n" "$keystore_dir" "$(get_client_keystore_dir grandine)"
             ;;
         *)
             printf "    # See your client's documentation for keystore import.\n"
@@ -552,4 +559,6 @@ main() {
     log_warn "Back up the mnemonic OFFLINE now, then delete generation.log. Never share the mnemonic or password."
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
