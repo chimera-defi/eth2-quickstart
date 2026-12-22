@@ -100,6 +100,27 @@ def run(
             stdout="",
             stderr=f"command timed out after {timeout}s: {' '.join(command)}",
         )
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(
+            command,
+            returncode=127,
+            stdout="",
+            stderr=f"command not found: {command[0] if command else ''}",
+        )
+    except PermissionError:
+        return subprocess.CompletedProcess(
+            command,
+            returncode=126,
+            stdout="",
+            stderr=f"command not executable: {command[0] if command else ''}",
+        )
+    except OSError as exc:
+        return subprocess.CompletedProcess(
+            command,
+            returncode=1,
+            stdout="",
+            stderr=str(exc),
+        )
 
 
 def run_text(command: list[str], *, cwd: Path | None = None) -> str:
@@ -284,15 +305,14 @@ def current_prysm_version() -> tuple[str, str | None]:
 
 
 def get_versions() -> dict[str, str]:
+    mev_boost, _ = current_mev_boost_version()
+    geth, _ = current_geth_version()
     versions = {
-        "mev_boost": "not_installed",
+        "mev_boost": mev_boost,
         "prysm_beacon": "not_installed",
         "prysm_validator": "not_installed",
-        "geth": "not_installed",
+        "geth": geth,
     }
-    mev_boost = Path.home() / "mev-boost" / "mev-boost"
-    if mev_boost.exists():
-        versions["mev_boost"] = version_or_unavailable([str(mev_boost), "-version"])
     beacon = find_prysm_binary("beacon-chain")
     if beacon:
         versions["prysm_beacon"] = version_or_unavailable([str(beacon), "--version"])
@@ -303,8 +323,6 @@ def get_versions() -> dict[str, str]:
         versions["prysm_validator"] = version_or_unavailable([str(validator), "--version"])
     elif (Path.home() / "prysm" / "prysm.sh").exists():
         versions["prysm_validator"] = "unavailable (bootstrap script present, local binary not downloaded)"
-    if run(["bash", "-lc", "command -v geth >/dev/null 2>&1"]).returncode == 0:
-        versions["geth"] = version_or_unavailable(["geth", "version"])
     return versions
 
 

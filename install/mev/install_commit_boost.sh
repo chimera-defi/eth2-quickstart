@@ -68,11 +68,26 @@ log_info "Using Commit-Boost artifact architecture: $COMMIT_BOOST_ARCH"
 # `signer` and `init`. The old per-service URLs now 404, so this installer downloaded
 # nothing and failed for every user until this was fixed.
 log_info "Downloading Commit-Boost..."
-COMMIT_BOOST_URL="https://github.com/Commit-Boost/commit-boost-client/releases/download/${LATEST_VERSION}/commit-boost-${LATEST_VERSION}-${COMMIT_BOOST_ARCH}.tar.gz"
+COMMIT_BOOST_ASSET="commit-boost-${LATEST_VERSION}-${COMMIT_BOOST_ARCH}.tar.gz"
+COMMIT_BOOST_URL="https://github.com/Commit-Boost/commit-boost-client/releases/download/${LATEST_VERSION}/${COMMIT_BOOST_ASSET}"
 if ! download_file "$COMMIT_BOOST_URL" "commit-boost.tar.gz"; then
     log_error "Failed to download Commit-Boost"
     exit 1
 fi
+
+# Verify the archive against the release checksums.txt before extracting.
+CHECKSUMS_FILE="checksums.txt"
+if ! download_file "${COMMIT_BOOST_URL%/*}/${CHECKSUMS_FILE}" "$CHECKSUMS_FILE"; then
+    log_error "Failed to download Commit-Boost ${CHECKSUMS_FILE}; refusing to install an unverified archive"
+    rm -f commit-boost.tar.gz
+    exit 1
+fi
+if ! verify_asset_checksum "commit-boost.tar.gz" "$CHECKSUMS_FILE" "$COMMIT_BOOST_ASSET"; then
+    log_error "Refusing to extract unverified Commit-Boost archive"
+    rm -f commit-boost.tar.gz "$CHECKSUMS_FILE"
+    exit 1
+fi
+rm -f "$CHECKSUMS_FILE"
 
 # Extract the binary from the tarball
 log_info "Extracting Commit-Boost binary..."

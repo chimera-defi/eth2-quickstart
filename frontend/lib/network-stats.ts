@@ -7,8 +7,9 @@ const HEADERS: Record<string, string> = { Accept: 'application/json', 'User-Agen
 const GH_HEADERS: Record<string, string> = process.env.GITHUB_TOKEN ? { ...HEADERS, Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : HEADERS
 const REPOS: ReadonlyArray<readonly [string, string]> = [
   ['ethereum/go-ethereum', 'Geth'], ['paradigmxyz/reth', 'Reth'],
-  ['ledgerwatch/erigon', 'Erigon'], ['NethermindEth/nethermind', 'Nethermind'],
-  ['hyperledger/besu', 'Besu'], ['status-im/nimbus-eth1', 'Nimbus-EL'],
+  ['erigontech/erigon', 'Erigon'], ['NethermindEth/nethermind', 'Nethermind'],
+  ['besu-eth/besu', 'Besu'], ['status-im/nimbus-eth1', 'Nimbus-EL'],
+  ['lambdaclass/ethrex', 'Ethrex'],
   ['prysmaticlabs/prysm', 'Prysm'], ['sigp/lighthouse', 'Lighthouse'],
   ['ConsenSys/teku', 'Teku'], ['status-im/nimbus-eth2', 'Nimbus-CL'],
   ['ChainSafe/lodestar', 'Lodestar'], ['grandinetech/grandine', 'Grandine'],

@@ -202,6 +202,24 @@ class RunTimeoutTest(unittest.TestCase):
     def test_default_timeout_is_finite(self):
         self.assertGreater(monitor_common.DEFAULT_COMMAND_TIMEOUT_SECONDS, 0)
 
+    def test_missing_command_returns_127_instead_of_raising(self):
+        with patch.object(
+            monitor_common.subprocess,
+            "run",
+            side_effect=FileNotFoundError(2, "No such file or directory", "systemctl"),
+        ):
+            result = monitor_common.run(["systemctl", "show", "cl"])
+        self.assertEqual(result.returncode, 127)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("not found", result.stderr)
+
+    def test_missing_binary_does_not_break_stats_json(self):
+        with patch.object(monitor_common, "run", return_value=completed("", returncode=127)):
+            self.assertEqual(
+                monitor_common.service_statuses(["cl"]),
+                {"cl": "not_installed"},
+            )
+
 
 class BatchedServiceStatusTest(unittest.TestCase):
     def test_map_unit_state(self):

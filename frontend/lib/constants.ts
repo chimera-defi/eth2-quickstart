@@ -245,10 +245,10 @@ cd eth2-quickstart && chmod +x run_1.sh`,
   {
     step: 4,
     title: 'Install Clients with run_2.sh (as new user)',
-    description: 'Edit exports.sh with your settings, then run run_2.sh. Use install/utils/select_clients.sh for client recommendations.',
-    code: `nano exports.sh  # Edit settings
+    description: 'Set overrides in config/user_config.env if needed, then pass client flags to run_2.sh (or run it interactively). Use install/utils/select_clients.sh for client recommendations.',
+    code: `nano config/user_config.env  # Optional overrides
 ./install/utils/select_clients.sh  # Optional: get recommendations
-./run_2.sh           # Install clients`,
+./run_2.sh --execution=geth --consensus=prysm --mev=mev-boost`,
   },
   {
     step: 5,
