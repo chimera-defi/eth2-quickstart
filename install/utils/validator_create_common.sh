@@ -124,6 +124,23 @@ launch_deposit_tool() {
     local launcher
     launcher=$(find_deposit_launcher) || return 1
 
+    # The deposit CLI writes encrypted validator keystores and other key
+    # material into FOLDER. Run the CLI under umask 077 so a default umask
+    # (022) cannot leave those files (or a newly created folder) world-readable,
+    # and tighten an existing folder before writing into it.
+    if [[ -L "$FOLDER" ]]; then
+        log_error "Refusing to write validator keys through a symlinked folder: $FOLDER"
+        return 1
+    fi
+    if [[ -e "$FOLDER" && ! -d "$FOLDER" ]]; then
+        log_error "Validator key output path is not a directory: $FOLDER"
+        return 1
+    fi
+    if [[ -d "$FOLDER" ]] && ! chmod 700 "$FOLDER"; then
+        log_error "Failed to restrict permissions on output folder: $FOLDER"
+        return 1
+    fi
+
     local args=()
     args+=("$MODE")
     if [[ "$CRED_TYPE" == "0x02" ]]; then
@@ -138,7 +155,7 @@ launch_deposit_tool() {
     fi
 
     log_info "Launching local deposit CLI: $launcher $MODE"
-    exec "$launcher" "${args[@]}"
+    ( umask 077; exec "$launcher" "${args[@]}" )
 }
 
 main() {
