@@ -73,11 +73,24 @@ chmod +x "$ERIGON_DIR/erigon"
 # Create Erigon configuration (Erigon 3 — snapshots/prune flags changed)
 # snapshots removed (no such flag in Erigon 3; snapshot sync is default)
 # prune: hrtc -> prune.mode: full (hrtc was Erigon 2 format)
+# HTTP JSON-RPC namespaces: mirror the other execution clients (eth,net,web3).
+# Override with a comma-separated ERIGON_HTTP_API if a tool needs more.
+ERIGON_HTTP_API="${ERIGON_HTTP_API:-eth,net,web3}"
+IFS=',' read -ra ERIGON_HTTP_API_LIST <<< "$ERIGON_HTTP_API"
+ERIGON_HTTP_API_YAML="["
+for _erigon_api in "${ERIGON_HTTP_API_LIST[@]}"; do
+    _erigon_api="${_erigon_api//[[:space:]]/}"
+    [[ -z "$_erigon_api" ]] && continue
+    ERIGON_HTTP_API_YAML+="\"$_erigon_api\","
+done
+ERIGON_HTTP_API_YAML="${ERIGON_HTTP_API_YAML%,}]"
+unset _erigon_api
+
 log_info "Creating Erigon configuration..."
 cat > "$ERIGON_DIR/config.yaml" << EOF
 chain: "mainnet"
 http: true
-http.api: ["admin","engine","eth","erigon","web3","net","debug","db","trace","txpool","personal"]
+http.api: $ERIGON_HTTP_API_YAML
 authrpc.jwtsecret: '$HOME/secrets/jwt.hex'
 externalcl: true
 nat: any

@@ -53,7 +53,7 @@ export SERVER_NAME="rpc.sharedtools.org"
 export FEE_RECIPIENT=0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e
 export GRAFITTI="SharedStake.org!"
 export MAX_PEERS=100 # You may want to reduce this if you have banwidth restrictions
-export PRYSM_CPURL="https://beaconstate.ethstaker.cc"
+export PRYSM_CPURL="https://mainnet-checkpoint-sync.attestant.io"
 # Goerli link if needed for checkpoint sync https://goerli.checkpoint-sync.ethpandaops.io/
 export USE_PRYSM_MODERN=true
 export PRYSM_ALLOW_UNVERIFIED_BINARIES=1
@@ -87,6 +87,8 @@ export NETHERMIND_FULL_PRUNING_THRESHOLD_MB="${NETHERMIND_FULL_PRUNING_THRESHOLD
 export NETHERMIND_ALLOW_HISTORY_DOWNGRADE=false
 export BESU_CACHE=8192
 export ERIGON_CACHE=8192
+# JSON-RPC namespaces exposed by Erigon's HTTP endpoint (comma-separated).
+export ERIGON_HTTP_API="${ERIGON_HTTP_API:-eth,net,web3}"
 export RETH_CACHE=8192
 export NIMBUS_ETH1_CACHE=4096  # Lighter client
 export ETHREX_CACHE=4096  # Minimalist client by Lambda Class
@@ -165,11 +167,11 @@ export LODESTAR_REST_PORT=9596
 export GRANDINE_REST_PORT=5052
 
 # Client-specific checkpoint URLs (fallbacks if main fails)
-export TEKU_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export LODESTAR_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export LIGHTHOUSE_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export NIMBUS_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
-export GRANDINE_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
+export TEKU_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export LODESTAR_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export LIGHTHOUSE_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export NIMBUS_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
+export GRANDINE_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
 
 # ============================================================================
 # MEV Configuration
@@ -250,5 +252,12 @@ if [[ -f "$SCRIPT_SOURCE_DIR/config/user_config.env" ]]; then
     source "$SCRIPT_SOURCE_DIR/config/user_config.env"
 fi
 unset SCRIPT_SOURCE_DIR
+
+# Geth HTTP/WS host and origin filtering. Defaults are computed after user
+# config is loaded so a custom SERVER_NAME is honored; explicit overrides are
+# preserved. Loopback plus the configured proxy host, never a wildcard.
+export GETH_HTTP_CORS_DOMAINS="${GETH_HTTP_CORS_DOMAINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
+export GETH_HTTP_VHOSTS="${GETH_HTTP_VHOSTS:-localhost,$LH,$SERVER_NAME}"
+export GETH_WS_ORIGINS="${GETH_WS_ORIGINS:-http://localhost,http://$LH,https://localhost,https://$LH,http://$SERVER_NAME,https://$SERVER_NAME}"
 
 set +o allexport

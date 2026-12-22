@@ -323,7 +323,8 @@ fi
 # Run both connectivity probes concurrently so an unreachable host costs one
 # connect timeout instead of two.
 exec 3< <(if curl -sf --connect-timeout 5 https://api.github.com >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
-exec 4< <(if curl -sf --connect-timeout 5 https://beaconstate.ethstaker.cc >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
+checkpoint_probe_url="${PRYSM_CPURL:-https://mainnet-checkpoint-sync.attestant.io}"
+exec 4< <(if curl -sf --connect-timeout 5 "$checkpoint_probe_url" >/dev/null 2>&1; then printf 'ok\n'; else printf 'fail\n'; fi)
 github_probe=""
 checkpoint_probe=""
 IFS= read -r github_probe <&3 || true

@@ -378,10 +378,95 @@ test_consensus_rest_local_bind() {
 }
 
 # ---------------------------------------------------------------------------
+# F. Geth HTTP/WS wildcard defaults must be replaced by scoped env defaults
+# ---------------------------------------------------------------------------
+
+test_geth_no_wildcard_rpc_defaults() {
+    local geth="$PROJECT_ROOT/install/execution/geth.sh"
+    local exports="$PROJECT_ROOT/exports.sh"
+    local ok=0
+    # No literal wildcard values on geth's HTTP/WS flags
+    if grep -Eq -- '--http\.corsdomain[[:space:]]+"?\*"?([[:space:]]|$)' "$geth"; then
+        log_error "geth.sh: --http.corsdomain still defaults to wildcard"
+        ok=1
+    fi
+    if grep -Eq -- '--http\.vhosts(=[[:space:]]*|\"?)?\*' "$geth"; then
+        log_error "geth.sh: --http.vhosts still defaults to wildcard"
+        ok=1
+    fi
+    if grep -Eq -- '--ws\.origins[[:space:]]+"?\*"?([[:space:]]|$)' "$geth"; then
+        log_error "geth.sh: --ws.origins still defaults to wildcard"
+        ok=1
+    fi
+    # Flags must reference exports.sh variables
+    grep -q 'GETH_HTTP_CORS_DOMAINS' "$geth" || { log_error "geth.sh: --http.corsdomain does not use GETH_HTTP_CORS_DOMAINS"; ok=1; }
+    grep -q 'GETH_HTTP_VHOSTS' "$geth" || { log_error "geth.sh: --http.vhosts does not use GETH_HTTP_VHOSTS"; ok=1; }
+    grep -q 'GETH_WS_ORIGINS' "$geth" || { log_error "geth.sh: --ws.origins does not use GETH_WS_ORIGINS"; ok=1; }
+    # exports.sh defaults exist, are overridable, and are not wildcards
+    for var in GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS; do
+        if ! grep -Fq "export ${var}=\"\${${var}:-" "$exports"; then
+            log_error "exports.sh: ${var} missing or not an overridable default"
+            ok=1
+        fi
+        local default_line
+        default_line="$(grep -F "export ${var}=" "$exports" | head -1)"
+        if [[ "$default_line" == *'*'* ]]; then
+            log_error "exports.sh: ${var} default contains wildcard: $default_line"
+            ok=1
+        fi
+        if [[ "$default_line" != *'}'* ]]; then
+            log_error "exports.sh: ${var} default is malformed: $default_line"
+            ok=1
+        fi
+    done
+    # Proxy host is allowed so RPC/WS behind nginx/Caddy keeps working
+    if ! grep -q 'GETH_HTTP_VHOSTS.*SERVER_NAME' "$exports"; then
+        log_error "exports.sh: GETH_HTTP_VHOSTS default does not allow SERVER_NAME for reverse proxy"
+        ok=1
+    fi
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # G. Installers must not open RPC, Engine, or Beacon API ports in UFW
 # ---------------------------------------------------------------------------
 
 # G1: setup_firewall_rules calls in execution/consensus installers only allow P2P ports
+test_geth_defaults_follow_user_server_name() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/config"
+    cp "$PROJECT_ROOT/exports.sh" "$tmp/exports.sh"
+    cat > "$tmp/config/user_config.env" <<'EOF'
+export SERVER_NAME="validator.example.test"
+EOF
+    (
+        unset GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS SERVER_NAME LH
+        # shellcheck source=/dev/null
+        source "$tmp/exports.sh"
+        [[ "$SERVER_NAME" == "validator.example.test" ]]
+        [[ "$GETH_HTTP_VHOSTS" == *",validator.example.test" ]]
+        [[ "$GETH_HTTP_CORS_DOMAINS" == *"https://validator.example.test"* ]]
+        [[ "$GETH_WS_ORIGINS" == *"https://validator.example.test"* ]]
+        [[ "$GETH_HTTP_CORS_DOMAINS" != *"rpc.sharedtools.org"* ]]
+    ) || { log_error "exports.sh computed geth defaults before user config was loaded"; return 1; }
+    cat > "$tmp/config/user_config.env" <<'EOF'
+export SERVER_NAME="validator.example.test"
+export GETH_HTTP_CORS_DOMAINS="https://custom.example.test"
+export GETH_HTTP_VHOSTS="custom.example.test"
+export GETH_WS_ORIGINS="https://ws.example.test"
+EOF
+    (
+        unset GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS SERVER_NAME LH
+        # shellcheck source=/dev/null
+        source "$tmp/exports.sh"
+        [[ "$GETH_HTTP_CORS_DOMAINS" == "https://custom.example.test" ]]
+        [[ "$GETH_HTTP_VHOSTS" == "custom.example.test" ]]
+        [[ "$GETH_WS_ORIGINS" == "https://ws.example.test" ]]
+    ) || { log_error "exports.sh overwrote explicit geth HTTP/WS overrides"; return 1; }
+}
+
 test_installers_allow_no_api_ports() {
     local ok=0
     local installer line
@@ -503,6 +588,18 @@ if test_consensus_rest_local_bind; then
     record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "PASS"
 else
     record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "FAIL"
+fi
+
+if test_geth_no_wildcard_rpc_defaults; then
+    record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "PASS"
+else
+    record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "FAIL"
+fi
+
+if test_geth_defaults_follow_user_server_name; then
+    record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "PASS"
+else
+    record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "FAIL"
 fi
 
 if test_installers_allow_no_api_ports; then

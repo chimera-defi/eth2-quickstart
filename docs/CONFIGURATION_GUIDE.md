@@ -62,7 +62,7 @@ configs/
 # Define client-specific variables
 export TEKU_CACHE=8192
 export TEKU_REST_PORT=5051
-export TEKU_CHECKPOINT_URL="https://beaconstate.ethstaker.cc"
+export TEKU_CHECKPOINT_URL="https://mainnet-checkpoint-sync.attestant.io"
 ```
 
 ### 2. Template Creation (install scripts)
