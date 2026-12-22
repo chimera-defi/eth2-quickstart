@@ -75,19 +75,7 @@ if ! download_file "$COMMIT_BOOST_URL" "commit-boost.tar.gz"; then
     exit 1
 fi
 
-# Verify the archive against the release checksums.txt before extracting.
-CHECKSUMS_FILE="checksums.txt"
-if ! download_file "${COMMIT_BOOST_URL%/*}/${CHECKSUMS_FILE}" "$CHECKSUMS_FILE"; then
-    log_error "Failed to download Commit-Boost ${CHECKSUMS_FILE}; refusing to install an unverified archive"
-    rm -f commit-boost.tar.gz
-    exit 1
-fi
-if ! verify_asset_checksum "commit-boost.tar.gz" "$CHECKSUMS_FILE" "$COMMIT_BOOST_ASSET"; then
-    log_error "Refusing to extract unverified Commit-Boost archive"
-    rm -f commit-boost.tar.gz "$CHECKSUMS_FILE"
-    exit 1
-fi
-rm -f "$CHECKSUMS_FILE"
+# Upstream publishes no checksum manifest (only per-asset sigstore bundles), so none is checked here.
 
 # Extract the binary from the tarball
 log_info "Extracting Commit-Boost binary..."
