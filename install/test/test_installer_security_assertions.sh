@@ -485,6 +485,12 @@ test_installers_allow_no_api_ports() {
 }
 
 # ---------------------------------------------------------------------------
+# Installers must not open RPC, Engine, or Beacon API ports in UFW
+# ---------------------------------------------------------------------------
+
+
+
+# ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 
@@ -600,6 +606,12 @@ if test_geth_defaults_follow_user_server_name; then
     record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "PASS"
 else
     record_test "geth HTTP/WS defaults honor user SERVER_NAME and explicit overrides" "FAIL"
+fi
+
+if test_installers_allow_no_api_ports; then
+    record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "PASS"
+else
+    record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "FAIL"
 fi
 
 if test_installers_allow_no_api_ports; then
