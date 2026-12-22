@@ -223,6 +223,6 @@ create_nginx_config() {
     local key_path="${5:-}"
 
     log_info "Creating Nginx configuration for $server_name..."
-    render_nginx_site_config "$server_name" "$config_path" "$use_ssl" "$cert_path" "$key_path"
+    render_nginx_site_config "$server_name" "$config_path" "$use_ssl" "$cert_path" "$key_path" || return 1
     log_info "Nginx configuration created: $config_path"
 }

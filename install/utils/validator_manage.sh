@@ -99,24 +99,6 @@ resolve_prysm_beacon_rpc_provider() {
     printf '%s:4000\n' "$host"
 }
 
-# Returns the validator client binary path from the validator systemd service.
-get_client_binary() {
-    local exec_start path
-    exec_start=$(systemctl show validator --property=ExecStart --value 2>/dev/null || true)
-    [[ -n "$exec_start" ]] || return 0
-    # systemd prints ExecStart as a structured value:
-    #   { path=/usr/bin/lighthouse ; argv[]=/usr/bin/lighthouse vc ... ; ... }
-    # Extract the path field instead of taking the leading "{" as the binary.
-    if [[ "$exec_start" =~ path=([^[:space:];}]+) ]]; then
-        printf '%s\n' "${BASH_REMATCH[1]}"
-        return 0
-    fi
-    # Fallback for plain "ExecStart=/path --flag" or a raw path line.
-    path=$(printf '%s\n' "$exec_start" | awk '{print $1}')
-    path="${path#ExecStart=}"
-    printf '%s\n' "$path"
-}
-
 # =============================================================================
 # LOCAL VALIDATOR LIST (delegates to validator_list.sh for correct discovery)
 # =============================================================================
@@ -131,8 +113,13 @@ load_local_validators() {
         return 1
     fi
 
-    local json
-    json=$("$SCRIPT_DIR/validator_list.sh" --json 2>/dev/null) || true
+    local json rc=0
+    json=$("$SCRIPT_DIR/validator_list.sh" --json 2>/dev/null) || rc=$?
+
+    if [[ "$rc" -ne 0 ]]; then
+        log_error "validator_list.sh failed while loading local validators (exit ${rc})."
+        return 2
+    fi
 
     if [[ -z "$json" ]]; then
         log_warn "No local validators found. Import keys and ensure the beacon node is synced."
@@ -142,12 +129,15 @@ load_local_validators() {
     # Write to file before counting — avoids argv length limits with large validator sets.
     echo "$json" > "$out_file"
 
-    local count=0
-    count=$(python3 -c "
+    local count
+    if ! count=$(python3 -c "
 import json, sys
 d = json.load(open(sys.argv[1]))
 print(len(d.get('validators', [])))
-" "$out_file" 2>/dev/null || echo 0)
+" "$out_file" 2>/dev/null); then
+        log_error "validator_list.sh returned invalid JSON while loading local validators."
+        return 2
+    fi
 
     if [[ "$count" -eq 0 ]]; then
         log_warn "No local validators found. Import keys and ensure the beacon node is synced."
@@ -339,7 +329,13 @@ cmd_exit() {
     # shellcheck disable=SC2064
     trap "rm -f '$tmpfile'" EXIT
 
-    load_local_validators "$tmpfile" || return 0
+    local load_rc=0
+    load_local_validators "$tmpfile" || load_rc=$?
+    if [[ "$load_rc" -eq 2 ]]; then
+        return 1
+    elif [[ "$load_rc" -ne 0 ]]; then
+        return 0
+    fi
     print_local_validators "$tmpfile"
 
     printf "  Enter the validator index or pubkey to exit.\n"
@@ -428,7 +424,7 @@ _do_exit() {
             fi
             log_info "Running Lodestar voluntary exit..."
             # shellcheck disable=SC2086
-            "$bin" validator voluntary-exit                 --beaconNodes="$beacon_url"                 --dataDir="$HOME/.local/share/lodestar"                 --pubkeys="$pubkey_csv"
+            "$bin" validator voluntary-exit                 --beaconNodes="$beacon_url"                 --dataDir="$HOME/.local/share/lodestar/validator"                 --pubkeys="$pubkey_csv"
             ;;
 
         nimbus)
@@ -454,7 +450,7 @@ _do_exit() {
             IFS=',' read -r -a pubkeys <<< "$pubkey_csv"
             for sel in "${pubkeys[@]}"; do
                 [[ -n "$sel" ]] || continue
-                "$nimbus_bin" deposits exit                     --rest-url="$beacon_url"                     --validator="$sel"
+                "$nimbus_bin" deposits exit                     --data-dir="$HOME/.local/share/nimbus"                     --rest-url="$beacon_url"                     --validator="$sel"
             done
             ;;
 
@@ -707,7 +703,13 @@ EOF
     # shellcheck disable=SC2064
     trap "rm -f '$tmpfile'" EXIT
 
-    load_local_validators "$tmpfile" || return 0
+    local load_rc=0
+    load_local_validators "$tmpfile" || load_rc=$?
+    if [[ "$load_rc" -eq 2 ]]; then
+        return 1
+    elif [[ "$load_rc" -ne 0 ]]; then
+        return 0
+    fi
     print_local_validators "$tmpfile"
 
     local src_pubkey="${SRC_PUBKEY:-}"

@@ -24,7 +24,7 @@ check_system_requirements 4 500
 
 
 # Setup firewall rules for Nimbus
-setup_firewall_rules 9000 5052
+setup_firewall_rules 9000
 
 # Create Nimbus directory
 NIMBUS_DIR="$HOME/nimbus"

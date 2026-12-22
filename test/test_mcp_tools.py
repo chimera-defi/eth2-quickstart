@@ -82,6 +82,22 @@ class McpToolsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             tools.monitor_history_json(limit=0)
 
+    def test_chain_is_passed_as_two_argv_tokens_accepted_by_wrapper(self):
+        # ensure.sh and plan.sh only accept "--chain VALUE" (two tokens);
+        # "--chain=VALUE" is rejected as an unknown option.
+        self.assertEqual(tools._validate_chain("ethereum"), ["--chain", "ethereum"])
+        self.assertEqual(tools._validate_chain(None), [])
+        wrapper = Path(tools.ROOT_DIR) / "scripts" / "eth2qs.sh"
+        completed = subprocess.run(
+            [str(wrapper), "plan", "--json", "--chain", "monad"],
+            cwd=str(tools.ROOT_DIR),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotIn("Unknown option", completed.stderr)
+        self.assertEqual(json.loads(completed.stdout)["chain"], "monad")
+
     def test_debug_rejects_unknown_service(self):
         with self.assertRaises(ValueError):
             tools.debug_json(service="unknown")

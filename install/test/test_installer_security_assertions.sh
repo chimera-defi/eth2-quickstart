@@ -428,6 +428,28 @@ test_geth_no_wildcard_rpc_defaults() {
 }
 
 # ---------------------------------------------------------------------------
+# G. Installers must not open RPC, Engine, or Beacon API ports in UFW
+# ---------------------------------------------------------------------------
+
+# G1: setup_firewall_rules calls in execution/consensus installers only allow P2P ports
+test_installers_allow_no_api_ports() {
+    local ok=0
+    local installer line
+    local api_port_re='(^|[[:space:]"'"'"'])(3500|4000/tcp|8545|8546|8551|5051|5052|9596)([[:space:]/"'"'"']|$)'
+    local api_var_re='ETHREX_(HTTP|WS|ENGINE|METRICS)_PORT|ENGINE_PORT|RPC_PORT|REST_PORT'
+    while IFS= read -r installer; do
+        while IFS= read -r line; do
+            [[ "$line" =~ ^[[:space:]]*# ]] && continue
+            if [[ "$line" =~ $api_port_re ]] || [[ "$line" =~ $api_var_re ]]; then
+                log_error "$(basename "$installer"): setup_firewall_rules allows API port: $line"
+                ok=1
+            fi
+        done < <(grep -E 'setup_firewall_rules' "$installer" || true)
+    done < <(find "$PROJECT_ROOT/install/execution" "$PROJECT_ROOT/install/consensus" -maxdepth 1 -type f -name '*.sh' | sort)
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 
@@ -537,6 +559,12 @@ if test_geth_no_wildcard_rpc_defaults; then
     record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "PASS"
 else
     record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "FAIL"
+fi
+
+if test_installers_allow_no_api_ports; then
+    record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "PASS"
+else
+    record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "FAIL"
 fi
 
 print_test_summary

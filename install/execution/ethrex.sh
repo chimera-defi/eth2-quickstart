@@ -26,7 +26,7 @@ check_system_requirements 8 1000
 
 # Setup firewall rules for Ethrex
 # P2P, HTTP RPC, WS RPC, Engine API, Metrics (using variables from exports.sh)
-setup_firewall_rules "$ETHREX_P2P_PORT" "$ETHREX_HTTP_PORT" "$ETHREX_WS_PORT" "$ETHREX_ENGINE_PORT" "$ETHREX_METRICS_PORT"
+setup_firewall_rules "$ETHREX_P2P_PORT"
 
 # Determine system architecture
 ARCH=$(uname -m)
