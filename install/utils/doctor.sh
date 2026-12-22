@@ -403,9 +403,15 @@ probe_consensus_sync() {
     local status="$1"
     local response
     [[ "$status" == "running" ]] || return 0
-    response="$(curl -sf --max-time 5 "http://127.0.0.1:5052/eth/v1/node/syncing" 2>/dev/null || true)"
+    # The beacon REST port depends on the client (exports.sh), and Prysm serves 3500.
+    local ports=(5052 "${TEKU_REST_PORT:-5051}" "${LODESTAR_REST_PORT:-9596}" 3500) port
+    response=""
+    for port in "${ports[@]}"; do
+        response="$(curl -sf --max-time 5 "http://127.0.0.1:${port}/eth/v1/node/syncing" 2>/dev/null || true)"
+        [[ -n "$response" ]] && break
+    done
     if [[ -z "$response" ]]; then
-        record_fail "Consensus client (cl): Beacon API unreachable" "Service is active but http://127.0.0.1:5052 did not respond"
+        record_fail "Consensus client (cl): Beacon API unreachable" "Service is active but no beacon REST port (${ports[*]}) responded"
     elif grep -Eq '"is_syncing"[[:space:]]*:[[:space:]]*false' <<< "$response"; then
         record_pass "Consensus client (cl): Synced"
     elif grep -Eq '"is_syncing"[[:space:]]*:[[:space:]]*true' <<< "$response"; then

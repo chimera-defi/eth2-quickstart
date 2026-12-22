@@ -93,7 +93,8 @@ fi
 
 # Both release installers must verify the downloaded archive against checksums.txt
 # before extracting it (mock check: source assertions, no network or systemd).
-for installer in install/mev/install_mev_boost.sh install/mev/install_commit_boost.sh; do
+# Commit-Boost publishes no checksum manifest, so only MEV-Boost can be checked.
+for installer in install/mev/install_mev_boost.sh; do
     if grep -Fq 'verify_asset_checksum' "$installer" && grep -Fq 'checksums.txt' "$installer"; then
         record_test "Checksum: $installer" "PASS" "installer verifies release archive checksum"
     else
