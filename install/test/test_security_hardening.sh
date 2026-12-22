@@ -56,6 +56,70 @@ PY
     fi
 }
 
+test_extract_archive_rejects_zip_symlink_escape() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp" <<'PY'
+import stat, sys, zipfile
+root = sys.argv[1]
+for name, target in (("evil-rel.zip", "../../escaped_zip_link"), ("evil-abs.zip", "/etc/passwd")):
+    with zipfile.ZipFile(root + "/" + name, "w") as zf:
+        info = zipfile.ZipInfo("pkg/link")
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, target)
+PY
+    for archive in "$tmp/evil-rel.zip" "$tmp/evil-abs.zip"; do
+        if extract_archive "$archive" "$tmp/dest" >/dev/null 2>&1; then
+            echo "extract_archive accepted an unsafe zip symlink: $archive"
+            return 1
+        fi
+    done
+    [[ ! -L "$tmp/dest/pkg/link" ]]
+}
+
+test_extract_archive_rejects_zip_chained_symlink_escape() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/evil.zip" <<'PY'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    for name, target in (("pkg/b", ".."), ("pkg/a", "b/..")):
+        info = zipfile.ZipInfo(name)
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, target)
+PY
+    if extract_archive "$tmp/evil.zip" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted chained zip symlinks escaping the destination"
+        return 1
+    fi
+    [[ ! -L "$tmp/dest/pkg/a" ]]
+}
+
+test_extract_archive_allows_safe_zip_symlink() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/safe-link.zip" <<'PY'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    zf.writestr("nethermind", "binary\n")
+    info = zipfile.ZipInfo("Nethermind.Runner")
+    info.create_system = 3
+    info.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(info, "nethermind")
+PY
+    extract_archive "$tmp/safe-link.zip" "$tmp/dest" >/dev/null 2>&1
+    [[ -L "$tmp/dest/Nethermind.Runner" ]]
+    [[ "$(readlink "$tmp/dest/Nethermind.Runner")" == "nethermind" ]]
+}
+
 test_extract_archive_rejects_strip_components_symlink_escape() {
     local tmp
     tmp="$(mktemp -d)"
@@ -530,6 +594,9 @@ echo "=========================================="
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
 run_test "installers use validated extract_archive" test_installers_use_validated_extract_archive
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
+run_test "extract_archive rejects zip symlink escape" test_extract_archive_rejects_zip_symlink_escape
+run_test "extract_archive rejects chained zip symlink escape" test_extract_archive_rejects_zip_chained_symlink_escape
+run_test "extract_archive allows safe zip symlink" test_extract_archive_allows_safe_zip_symlink
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
 run_test "extract_archive rejects chains of symlinks escaping destination" test_extract_archive_rejects_chained_symlink_escape
 run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal
