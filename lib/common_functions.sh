@@ -591,7 +591,10 @@ elif path.endswith(".zip"):
                 fail(f"unsafe archive member name: {info.filename!r}")
             mode = (info.external_attr >> 16) & 0o170000
             if stat.S_ISLNK(mode):
-                linkname = zf.read(info).decode("utf-8", "surrogateescape")
+                try:
+                    linkname = zf.read(info).decode("utf-8", "surrogateescape")
+                except Exception:
+                    fail(f"unreadable symlink entry in zip archive: {info.filename!r}")
                 if (
                     not linkname
                     or "\x00" in linkname
