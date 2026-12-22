@@ -36,16 +36,16 @@ test_prysm_import_uses_wallet_and_password_files() {
 }
 
 # shellcheck disable=SC2317
-test_lodestar_import_uses_repo_keystore_flags() {
+test_lodestar_import_uses_import_keystores_flag() {
     local temp_root output
     temp_root="$(mktemp -d)"
 
     output="$(HOME="$temp_root" bash -c 'source "$1"; import_keys_to_client lodestar "$2"' _ "$PROJECT_ROOT/install/utils/validator_deploy.sh" "$temp_root/keys")"
 
-    [[ "$output" == *"lodestar validator import --keystoresDir $temp_root/keys"* ]]
-    [[ "$output" == *"--secretsDir $temp_root/.local/share/lodestar/validators/secrets"* ]]
-    [[ "$output" != *"--importKeystores"* ]]
-    [[ "$output" != *"--dataDir"* ]]
+    [[ "$output" == *"$temp_root/lodestar/lodestar validator import"* ]]
+    [[ "$output" == *"--importKeystores $temp_root/keys"* ]]
+    [[ "$output" == *"--dataDir $temp_root/.local/share/lodestar/validator"* ]]
+    [[ "$output" != *"--keystoresDir $temp_root/keys"* ]]
 
     rm -rf "$temp_root"
 }
@@ -69,7 +69,7 @@ echo "=========================================="
 
 run_test "prysm keystore dir uses wallet dir" test_prysm_keystore_dir_uses_wallet_dir
 run_test "prysm import includes wallet dir and password file" test_prysm_import_uses_wallet_and_password_files
-run_test "lodestar import uses keystoresDir and secretsDir" test_lodestar_import_uses_repo_keystore_flags
+run_test "lodestar import uses importKeystores and validator dataDir" test_lodestar_import_uses_import_keystores_flag
 run_test "import commands quote paths with spaces" test_import_commands_quote_paths_with_spaces
 
 print_summary

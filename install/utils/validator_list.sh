@@ -152,8 +152,9 @@ find_pubkeys() {
             )
             ;;
         lodestar)
-            # Path set by lodestar.sh: $HOME/.local/share/lodestar/validators/keystores
+            # Validator service uses dataDir=$HOME/.local/share/lodestar/validator
             search_dirs=(
+                "$HOME/.local/share/lodestar/validator/keystores"
                 "$HOME/.local/share/lodestar/validators/keystores"
                 "$HOME/lodestar/keystores"
             )
@@ -178,6 +179,7 @@ find_pubkeys() {
                 "$HOME/.lighthouse/validators"
                 "$HOME/lighthouse/validators"
                 "$HOME/.local/share/teku/validator/keys"
+                "$HOME/.local/share/lodestar/validator/keystores"
                 "$HOME/.local/share/lodestar/validators/keystores"
                 "$HOME/.local/share/nimbus/validators"
                 "$HOME/.local/share/grandine/validator/keystores"

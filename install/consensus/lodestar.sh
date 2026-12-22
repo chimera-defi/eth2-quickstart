@@ -175,6 +175,6 @@ Lodestar version: $($LODESTAR_BIN --version 2>/dev/null || echo "unknown")
 
 Useful commands:
 - Check Lodestar version: $LODESTAR_BIN --version
-- Import validator keys: $LODESTAR_BIN validator import --keystoresDir $VALIDATOR_DATA_DIR/keystores --secretsDir $VALIDATOR_DATA_DIR/secrets
+- Import validator keys: $LODESTAR_BIN validator import --network mainnet --dataDir $LODESTAR_DATA_DIR/validator --importKeystores <your keystore dir>
 
 EOF
