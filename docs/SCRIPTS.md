@@ -267,8 +267,6 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 - Modular sidecar with MEV-Boost relay compatibility
 - Supports preconfirmations and inclusion lists
 - Creates systemd units: `commit-boost-pbs.service`, `commit-boost-signer.service`
-- Generates the required signer admin JWT secret once at `~/secrets/commit-boost-signer.env` (mode 0600) and loads it via systemd `EnvironmentFile`
-- Signer is installed but left disabled: it exits without a `[[modules]]` entry
 - Ports: PBS (18550, same as MEV-Boost), Signer (20000), Metrics (10000+)
 
 #### install_ethgas.sh

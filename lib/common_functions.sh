@@ -627,10 +627,7 @@ elif path.endswith(".zip"):
                 fail(f"unsafe archive member name: {info.filename!r}")
             mode = (info.external_attr >> 16) & 0o170000
             if stat.S_ISLNK(mode):
-                try:
-                    linkname = zf.read(info).decode("utf-8", "surrogateescape")
-                except Exception:
-                    fail(f"unreadable symlink entry in zip archive: {info.filename!r}")
+                linkname = zf.read(info).decode("utf-8", "surrogateescape")
                 if (
                     not linkname
                     or "\x00" in linkname
@@ -1281,51 +1278,6 @@ ensure_jwt_secret() {
 
     if ! chmod 600 "$jwt_path"; then
         log_error "Failed to set permissions on JWT secret: $jwt_path"
-        return 1
-    fi
-}
-
-# Ensure a systemd EnvironmentFile holds a single secret variable.
-# Generates a random 32-byte hex secret on first run and reuses it afterwards,
-# so reruns are idempotent. The secret value is never logged or echoed; only
-# the variable name and file path appear in output.
-ensure_secret_env_var() {
-    local env_file="$1"
-    local var_name="$2"
-    local env_dir
-
-    env_dir="$(dirname "$env_file")"
-
-    if [[ -L "$env_file" ]]; then
-        log_error "Refusing to use a symlink as secret file: $env_file"
-        return 1
-    fi
-    if [[ -e "$env_file" && ! -f "$env_file" ]]; then
-        log_error "Refusing to use a non-regular file as secret file: $env_file"
-        return 1
-    fi
-
-    mkdir -p "$env_dir"
-    if ! chmod 700 "$env_dir"; then
-        log_error "Failed to set permissions on secret directory: $env_dir"
-        return 1
-    fi
-
-    if [[ ! -s "$env_file" ]] || ! grep -Eq "^${var_name}=.+" "$env_file"; then
-        local secret
-        secret="$(openssl rand -hex 32)"
-        if ! (umask 077 && printf '%s=%s\n' "$var_name" "$secret" > "$env_file"); then
-            log_error "Failed to write $var_name to $env_file"
-            return 1
-        fi
-        unset secret
-        log_info "Generated $var_name at $env_file"
-    else
-        log_info "$var_name already configured at $env_file"
-    fi
-
-    if ! chmod 600 "$env_file"; then
-        log_error "Failed to set permissions on secret file: $env_file"
         return 1
     fi
 }

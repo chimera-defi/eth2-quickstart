@@ -66,7 +66,7 @@ MEVREGVALT=6000
 - **Teku**: `builder-endpoint: "http://127.0.0.1:18550"`
 - **Lighthouse**: `--builder http://127.0.0.1:18550`
 - **Lodestar**: `builder.urls: ["http://127.0.0.1:18550"]`
-- **Nimbus**: `payload-builder-url = ["http://127.0.0.1:18550"]`
+- **Nimbus**: `payload-builder-url = "http://127.0.0.1:18550"`
 - **Grandine**: `builder_endpoint = "http://127.0.0.1:18550"`
 
 **Verification**:
@@ -127,13 +127,9 @@ COMMIT_BOOST_METRICS_PORT=10000
 
 Consensus client configs already point to `$MEV_HOST:$MEV_PORT` — no changes needed when switching.
 
-The signer requires `CB_SIGNER_ADMIN_JWT` (the HMAC secret behind admin JWTs for `/reload` and `/revoke_jwt`). The installer generates it once into `~/secrets/commit-boost-signer.env` (mode 0600) and the signer unit loads that file via systemd `EnvironmentFile`; reruns reuse the existing secret.
-
 **Service Management**:
 ```bash
-sudo systemctl start commit-boost-pbs
-# Signer: left disabled until cb-config.toml has a [[modules]] entry (it exits without one)
-sudo systemctl enable --now commit-boost-signer
+sudo systemctl start commit-boost-pbs commit-boost-signer
 sudo systemctl status commit-boost-pbs commit-boost-signer
 journalctl -u commit-boost-pbs -f
 journalctl -u commit-boost-signer -f
@@ -157,7 +153,7 @@ curl http://127.0.0.1:10000/metrics
 - **Teku**: `builder-endpoint: "http://127.0.0.1:18551"`
 - **Lighthouse**: `--builder http://127.0.0.1:18551`
 - **Lodestar**: `builder.urls: ["http://127.0.0.1:18551"]`
-- **Nimbus**: `payload-builder-url = ["http://127.0.0.1:18551"]`
+- **Nimbus**: `payload-builder-url = "http://127.0.0.1:18551"`
 - **Grandine**: `builder_endpoint = "http://127.0.0.1:18551"`
 
 ⚠️ **IMPORTANT**: If using Commit-Boost, stop MEV-Boost first:

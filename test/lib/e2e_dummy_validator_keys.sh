@@ -149,8 +149,8 @@ create_dummy_validator_keys() {
         return 1
     fi
 
-    if ! "$lh_bin" validator-manager import --network mainnet --vc-url http://127.0.0.1:5062 \
-        --vc-token "$vc_token" --validators-file "$_e2e_tmp_keys/validators.json"; then
+    if ! "$lh_bin" validator-manager import --network mainnet --vc-token "$vc_token" \
+        --validators-file "$_e2e_tmp_keys/validators.json"; then
         log_warn "lighthouse validator-manager import failed"
         return 1
     fi
