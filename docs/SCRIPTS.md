@@ -163,16 +163,17 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 - Adds `ppa:ethereum/ethereum` and installs Geth
 - Builds `GETH_CMD` with flags:
   - `--syncmode snap`, `--cache $GETH_CACHE`
-  - HTTP/WS: `--http`, `--http.corsdomain "*"`, `--http.vhosts=*`, `--http.api "admin, eth, net, web3, engine"`
-  - WS: `--ws`, `--ws.origins "*"`, `--ws.api "web3, eth, net, engine"`
+  - HTTP/WS: `--http`, `--http.corsdomain "$GETH_HTTP_CORS_DOMAINS"`, `--http.vhosts="$GETH_HTTP_VHOSTS"`, `--http.api "eth,net,web3"`
+  - WS: `--ws`, `--ws.origins "$GETH_WS_ORIGINS"`, `--ws.api "web3,eth,net"`
   - Auth RPC: `--authrpc.jwtsecret=$HOME/secrets/jwt.hex`
-  - Miner: `--miner.etherbase=$FEE_RECIPIENT`, `--miner.extradata=$GRAFITTI`
 - Creates systemd unit `eth1.service`
 
 #### erigon.sh
 - **Language: Go**
 - Downloads and installs Erigon
-- Configures with typical flags
+- Writes `config.yaml` with `http.api` limited to `eth,net,web3` by default (no
+  `admin`/`debug`/`personal`/`engine`); override with the comma-separated
+  `ERIGON_HTTP_API` environment variable.
 - Creates systemd unit `eth1.service`
 
 #### reth.sh
