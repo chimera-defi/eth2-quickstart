@@ -116,7 +116,7 @@ rm -rf ./tmp/
 # Create validator client configuration (diagnostic/reference only).
 cat > "$NIMBUS_DIR/validator.toml" << EOF
 # Nimbus Validator Client Configuration (reference)
-beacon-node = "http://127.0.0.1:5052"
+beacon-node = ["http://127.0.0.1:5052"]
 validators-dir = "$VALIDATOR_DATA_DIR"
 secrets-dir = "$VALIDATOR_DATA_DIR/secrets"
 suggested-fee-recipient = "$FEE_RECIPIENT"

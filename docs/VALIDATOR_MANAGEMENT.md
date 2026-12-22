@@ -69,7 +69,7 @@ keystore files exist on this machine are shown.
 | Lighthouse | `~/.lighthouse/mainnet/validators/`                     |
 | Prysm      | `~/prysm/` and `~/.eth2validators/prysm-wallet-v2/direct/accounts/` |
 | Teku       | `~/.local/share/teku/validator/keys/`                   |
-| Lodestar   | `~/.local/share/lodestar/validators/keystores/`         |
+| Lodestar   | `~/.local/share/lodestar/validator/keystores/`          |
 | Nimbus     | `~/.local/share/nimbus/validators/`                     |
 | Grandine   | `~/.local/share/grandine/validator/keystores/`          |
 
