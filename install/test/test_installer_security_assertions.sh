@@ -378,6 +378,56 @@ test_consensus_rest_local_bind() {
 }
 
 # ---------------------------------------------------------------------------
+# F. Geth HTTP/WS wildcard defaults must be replaced by scoped env defaults
+# ---------------------------------------------------------------------------
+
+test_geth_no_wildcard_rpc_defaults() {
+    local geth="$PROJECT_ROOT/install/execution/geth.sh"
+    local exports="$PROJECT_ROOT/exports.sh"
+    local ok=0
+    # No literal wildcard values on geth's HTTP/WS flags
+    if grep -Eq -- '--http\.corsdomain[[:space:]]+"?\*"?([[:space:]]|$)' "$geth"; then
+        log_error "geth.sh: --http.corsdomain still defaults to wildcard"
+        ok=1
+    fi
+    if grep -Eq -- '--http\.vhosts(=[[:space:]]*|\"?)?\*' "$geth"; then
+        log_error "geth.sh: --http.vhosts still defaults to wildcard"
+        ok=1
+    fi
+    if grep -Eq -- '--ws\.origins[[:space:]]+"?\*"?([[:space:]]|$)' "$geth"; then
+        log_error "geth.sh: --ws.origins still defaults to wildcard"
+        ok=1
+    fi
+    # Flags must reference exports.sh variables
+    grep -q 'GETH_HTTP_CORS_DOMAINS' "$geth" || { log_error "geth.sh: --http.corsdomain does not use GETH_HTTP_CORS_DOMAINS"; ok=1; }
+    grep -q 'GETH_HTTP_VHOSTS' "$geth" || { log_error "geth.sh: --http.vhosts does not use GETH_HTTP_VHOSTS"; ok=1; }
+    grep -q 'GETH_WS_ORIGINS' "$geth" || { log_error "geth.sh: --ws.origins does not use GETH_WS_ORIGINS"; ok=1; }
+    # exports.sh defaults exist, are overridable, and are not wildcards
+    for var in GETH_HTTP_CORS_DOMAINS GETH_HTTP_VHOSTS GETH_WS_ORIGINS; do
+        if ! grep -Fq "export ${var}=\"\${${var}:-" "$exports"; then
+            log_error "exports.sh: ${var} missing or not an overridable default"
+            ok=1
+        fi
+        local default_line
+        default_line="$(grep -F "export ${var}=" "$exports" | head -1)"
+        if [[ "$default_line" == *'*'* ]]; then
+            log_error "exports.sh: ${var} default contains wildcard: $default_line"
+            ok=1
+        fi
+        if [[ "$default_line" != *'}'* ]]; then
+            log_error "exports.sh: ${var} default is malformed: $default_line"
+            ok=1
+        fi
+    done
+    # Proxy host is allowed so RPC/WS behind nginx/Caddy keeps working
+    if ! grep -q 'GETH_HTTP_VHOSTS.*SERVER_NAME' "$exports"; then
+        log_error "exports.sh: GETH_HTTP_VHOSTS default does not allow SERVER_NAME for reverse proxy"
+        ok=1
+    fi
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 
@@ -481,6 +531,12 @@ if test_consensus_rest_local_bind; then
     record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "PASS"
 else
     record_test "Lighthouse beacon REST API: local-bound, not 0.0.0.0" "FAIL"
+fi
+
+if test_geth_no_wildcard_rpc_defaults; then
+    record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "PASS"
+else
+    record_test "geth: HTTP/WS CORS/vhosts scoped defaults, no wildcard, proxy-safe" "FAIL"
 fi
 
 print_test_summary
