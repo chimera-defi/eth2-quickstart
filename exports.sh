@@ -87,6 +87,8 @@ export NETHERMIND_FULL_PRUNING_THRESHOLD_MB="${NETHERMIND_FULL_PRUNING_THRESHOLD
 export NETHERMIND_ALLOW_HISTORY_DOWNGRADE=false
 export BESU_CACHE=8192
 export ERIGON_CACHE=8192
+# JSON-RPC namespaces exposed by Erigon's HTTP endpoint (comma-separated).
+export ERIGON_HTTP_API="${ERIGON_HTTP_API:-eth,net,web3}"
 export RETH_CACHE=8192
 export NIMBUS_ETH1_CACHE=4096  # Lighter client
 export ETHREX_CACHE=4096  # Minimalist client by Lambda Class

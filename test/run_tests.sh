@@ -494,7 +494,8 @@ run_unit_tests() {
         test/bakeoff/test_data_dirs_sync.sh \
         install/test/test_installer_security_assertions.sh \
         install/test/test_security_hardening.sh \
-        test/ci_test_mcp_server.sh; do
+        test/ci_test_mcp_server.sh \
+        test/test_execution_api_namespaces.sh; do
         local test_name
         test_name="$(basename "$unit_test_script")"
         if [[ -f "$PROJECT_ROOT/$unit_test_script" ]]; then
