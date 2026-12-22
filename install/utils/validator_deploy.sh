@@ -60,7 +60,7 @@ get_client_keystore_dir() {
             echo "$HOME/.local/share/teku/validator/keys"
             ;;
         lodestar)
-            echo "$HOME/.local/share/lodestar/validators/keystores"
+            echo "$HOME/.local/share/lodestar/validator/keystores"
             ;;
         nimbus)
             echo "$HOME/.local/share/nimbus/validators"
@@ -303,10 +303,8 @@ import_keys_to_client() {
             printf "    # then create a matching <keystore-name>.txt password file per keystore\n"
             ;;
         lodestar)
-            local lodestar_keys_dir lodestar_secrets_dir
-            lodestar_keys_dir=$(get_client_keystore_dir lodestar)
-            lodestar_secrets_dir="$(dirname "$lodestar_keys_dir")/secrets"
-            printf "    lodestar validator import --keystoresDir %q --secretsDir %q\n" "$keystore_dir" "$lodestar_secrets_dir"
+            printf "    %q validator import --network mainnet --dataDir %q --importKeystores %q\n" \
+                "$HOME/lodestar/lodestar" "$HOME/.local/share/lodestar/validator" "$keystore_dir"
             ;;
         nimbus)
             printf "    %q deposits import --data-dir=%q %q\n" "$HOME/nimbus/build/nimbus_beacon_node" "$HOME/.local/share/nimbus" "$keystore_dir"

@@ -123,8 +123,8 @@ detect_signer_config() {
         secrets_path="$HOME/.local/share/nimbus/validators/secrets"
     elif echo "$cl_exec" | grep -q "lodestar" || [[ -d "$HOME/lodestar" ]]; then
         format="lodestar"
-        keys_path="$HOME/.local/share/lodestar/validators/keystores"
-        secrets_path="$HOME/.local/share/lodestar/validators/secrets"
+        keys_path="$HOME/.local/share/lodestar/validator/keystores"
+        secrets_path="$HOME/.local/share/lodestar/validator/secrets"
     elif echo "$cl_exec" | grep -q "grandine" || [[ -d "$HOME/grandine" ]]; then
         format="lighthouse"
         keys_path="$HOME/.local/share/grandine/validators"

@@ -398,6 +398,69 @@ EOF
 }
 
 # shellcheck disable=SC2317
+test_cmd_consolidate_treats_malicious_rpc_hex_as_data() {
+    local temp_root temp_bin cast_log fixture ok_fixture source_pubkey target_pubkey runner marker mode inject_chain output
+    temp_root="$(mktemp -d)"
+    temp_bin="$temp_root/bin"
+    mkdir -p "$temp_bin"
+    cast_log="$temp_root/cast.log"
+    fixture="$PROJECT_ROOT/install/test/fixtures/validator_withdrawal_changes_inventory.json"
+    ok_fixture="$temp_root/validators_ok.json"
+    write_all_0x01_fixture "$fixture" "$ok_fixture"
+    source_pubkey="0xaaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111"
+    target_pubkey="0xbbbbccccddddeeeeffff0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff000011112222"
+    runner="$temp_root/run.sh"
+
+    cat > "$temp_bin/cast" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+log_file="${CAST_LOG_FILE:?}"
+echo "$*" >> "$log_file"
+exit 1
+EOF
+    chmod +x "$temp_bin/cast"
+
+    cat > "$temp_root/inject_curl.py" <<'PYINJECT'
+import json, os, sys
+arg = " ".join(sys.argv[1:])
+malicious = "eth_call" in arg or ("eth_chainId" in arg and os.environ.get("INJECT_CHAIN") == "1")
+payload = "0x1' + str(__import__('os').system('touch " + os.environ["MARKER"] + "')) + '0x1" if malicious else "0x1"
+print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": payload}))
+PYINJECT
+
+    cat > "$runner" <<EOF
+#!/bin/bash
+set -euo pipefail
+source "$PROJECT_ROOT/install/utils/validator_manage.sh"
+load_local_validators() { cp "$ok_fixture" "\$1"; }
+print_local_validators() { :; }
+curl() { python3 "$temp_root/inject_curl.py" "\$@"; }
+CONSOLIDATE_DRY_RUN=true SRC_PUBKEY="$source_pubkey" TGT_PUBKEY="$target_pubkey" cmd_consolidate
+EOF
+    chmod +x "$runner"
+
+    for mode in chain fee; do
+        marker="$temp_root/injected_$mode"
+        rm -f "$marker"
+        inject_chain=""
+        [[ "$mode" == "chain" ]] && inject_chain=1
+        if output="$(PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" MARKER="$marker" INJECT_CHAIN="$inject_chain" bash "$runner" 2>&1)"; then
+            rm -rf "$temp_root"
+            return 1
+        fi
+        [[ ! -e "$marker" ]]
+        [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
+        if [[ "$mode" == "chain" ]]; then
+            grep -Fq "invalid chainId" <<< "$output"
+        else
+            grep -Fq "invalid consolidation fee" <<< "$output"
+        fi
+    done
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_load_local_validators_propagates_client_failure() {
     local temp_root runner output rc
     temp_root="$(mktemp -d)"
@@ -493,5 +556,6 @@ run_test "use temp keystore for consolidation" test_cmd_consolidate_uses_temp_ke
 run_test "parse binary path from systemd ExecStart" test_get_client_binary_parses_systemd_execstart
 run_test "propagate validator_list failure instead of success" test_load_local_validators_propagates_client_failure
 run_test "use per-client data dirs in exit flows" test_do_exit_uses_client_data_dirs
+run_test "treat malicious consolidation RPC hex as data" test_cmd_consolidate_treats_malicious_rpc_hex_as_data
 
 print_summary
