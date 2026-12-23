@@ -163,7 +163,9 @@ check_port() {
         grep -q ":$port " <<< "$_ETH2QS_SS_LISTING" && return 0
     # Fall back to netstat
     elif command_exists netstat; then
-        netstat -tlnp 2>/dev/null | grep -q ":$port " && return 0
+        local netstat_listing=""
+        netstat_listing="$(netstat -tlnp 2>/dev/null || true)"
+        grep -q ":$port " <<< "$netstat_listing" && return 0
     # Last resort: check /proc/net/tcp
     elif [[ -f /proc/net/tcp ]]; then
         local hex_port
