@@ -487,6 +487,7 @@ run_unit_tests() {
         install/test/test_stats_json_contract.sh \
         install/test/test_monitor_contracts.sh \
         install/test/test_host_cleanup.sh \
+        install/test/test_update_git.sh \
         install/test/test_doctor_service_drift.sh \
         install/test/test_ensure_dispatch.sh \
         install/test/test_plan_json.sh \
