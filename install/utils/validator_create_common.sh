@@ -128,15 +128,19 @@ launch_deposit_tool() {
     # material into FOLDER. Run the CLI under umask 077 so a default umask
     # (022) cannot leave those files (or a newly created folder) world-readable,
     # and tighten an existing folder before writing into it.
-    if [[ -L "$FOLDER" ]]; then
+    local folder_check="$FOLDER"
+    while [[ "$folder_check" == */ && "$folder_check" != "/" ]]; do
+        folder_check="${folder_check%/}"
+    done
+    if [[ -L "$folder_check" ]]; then
         log_error "Refusing to write validator keys through a symlinked folder: $FOLDER"
         return 1
     fi
-    if [[ -e "$FOLDER" && ! -d "$FOLDER" ]]; then
+    if [[ -e "$folder_check" && ! -d "$folder_check" ]]; then
         log_error "Validator key output path is not a directory: $FOLDER"
         return 1
     fi
-    if [[ -d "$FOLDER" ]] && ! chmod 700 "$FOLDER"; then
+    if [[ -d "$folder_check" ]] && ! chmod 700 "$folder_check"; then
         log_error "Failed to restrict permissions on output folder: $FOLDER"
         return 1
     fi
