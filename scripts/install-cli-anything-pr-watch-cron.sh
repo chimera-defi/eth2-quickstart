@@ -121,7 +121,10 @@ if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
   echo "Error: --pr must be a positive integer: $pr_number" >&2
   exit 2
 fi
-if [[ "$schedule" == *$'\n'* || "$schedule" == *$'\r'* || ! "$schedule" =~ ^[A-Za-z0-9*,/[:space:]-]+$ ]]; then
+# Only space and tab may separate fields: some cron parsers also split on
+# vertical tab and form feed, which the field count below would not see.
+schedule_chars=$'^[A-Za-z0-9*,/ \t-]+$'
+if [[ ! "$schedule" =~ $schedule_chars ]]; then
   echo "Error: --schedule contains unsupported characters: $schedule" >&2
   exit 2
 fi

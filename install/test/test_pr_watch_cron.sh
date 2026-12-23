@@ -43,7 +43,30 @@ test_wrong_field_count_is_rejected() {
     done
 }
 
+test_other_whitespace_is_rejected() {
+    local work schedule rc
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    for schedule in $'0 0 * * *\vreboot' $'0 0 * * *\freboot' $'0 0 * * *\nreboot' $'0 0 * * *\rreboot'; do
+        rc=0
+        install_with_schedule "$work" "$schedule" >"$work/out" 2>&1 || rc=$?
+        [[ "$rc" -eq 2 ]]
+        grep -Fq "unsupported characters" "$work/out"
+        [[ ! -e "$work/installed" ]]
+    done
+}
+
+test_tab_separated_schedule_is_installed() {
+    local work
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    install_with_schedule "$work" $'0\t0\t*\t*\t*' >/dev/null
+    grep -Fq $'0\t0\t*\t*\t* ' "$work/installed"
+}
+
 run_test "five-field schedule is installed" test_five_field_schedule_is_installed
 run_test "schedule with a wrong field count is rejected" test_wrong_field_count_is_rejected
+run_test "vertical tab, form feed and line breaks are rejected" test_other_whitespace_is_rejected
+run_test "tab-separated schedule is installed" test_tab_separated_schedule_is_installed
 
 print_summary
