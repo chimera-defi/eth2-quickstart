@@ -76,6 +76,7 @@ EOF
     cat > "$temp_root/mnemonic.txt" <<'EOF'
 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
 EOF
+    chmod 600 "$temp_root/mnemonic.txt"
     cat > "$temp_root/password.txt" <<'EOF'
 correct horse battery staple
 EOF
