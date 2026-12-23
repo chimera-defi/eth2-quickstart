@@ -479,12 +479,20 @@ def bad_name(name: str) -> bool:
     return ".." in parts
 
 
+def _norm(name: str) -> str:
+    # zip tooling has historically been given Windows-style names, so treat
+    # backslash as a separator there. tar on Linux treats it as a literal
+    # filename character, and --strip-components only counts "/" components;
+    # normalizing it would make our model diverge from the real extraction.
+    return name.replace("\\", "/") if path.endswith(".zip") else name
+
+
 def bad_target(name: str, target: str, relative_to_member: bool) -> bool:
     if not target or target.startswith(("/", "\\")):
         return True
-    t = target.replace("\\", "/")
+    t = _norm(target)
     if relative_to_member:
-        base = os.path.dirname(name.replace("\\", "/"))
+        base = os.path.dirname(_norm(name))
         norm = os.path.normpath(os.path.join(base, t))
     else:
         norm = os.path.normpath(t)
@@ -492,7 +500,7 @@ def bad_target(name: str, target: str, relative_to_member: bool) -> bool:
 
 
 def stripped_name(name: str) -> str:
-    parts = name.replace("\\", "/").split("/")
+    parts = _norm(name).split("/")
     if len(parts) <= strip_components:
         return ""
     return "/".join(parts[strip_components:])
@@ -523,11 +531,11 @@ def _resolve_parts(base, parts, symlinks):
 
 
 def _resolve_path(name, symlinks):
-    return _resolve_parts([], name.replace("\\", "/").split("/"), symlinks)
+    return _resolve_parts([], _norm(name).split("/"), symlinks)
 
 
 def _link_parts(target):
-    return [p for p in target.replace("\\", "/").split("/") if p not in ("", ".")]
+    return [p for p in _norm(target).split("/") if p not in ("", ".")]
 
 
 def fail(message: str) -> None:
