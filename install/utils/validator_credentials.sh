@@ -369,7 +369,7 @@ print(','.join(k for k in keys if k))
     if [[ -n "$EL_RPC" ]]; then
         local unique_addrs=() addr
         mapfile -t unique_addrs < <(python3 -c "
-import json, sys
+import json, re, sys
 vals = json.loads(sys.argv[1])
 addrs = set()
 if isinstance(vals, list):
@@ -382,8 +382,7 @@ if isinstance(vals, list):
         cred = validator.get('withdrawal_credentials', '') or ''
         if not isinstance(cred, str):
             continue
-        prefix = cred[2:4].lower() if cred.startswith('0x') and len(cred) >= 4 else ''
-        if prefix in ('01', '02'):
+        if re.fullmatch(r'0x(0[12])[0-9a-fA-F]{62}', cred):
             addr = '0x' + cred[-40:]
             addrs.add(addr.lower())
 for addr in sorted(addrs):
@@ -397,7 +396,7 @@ for addr in sorted(addrs):
 
     if [[ "$JSON_OUTPUT" == true ]]; then
         python3 - "$validators_json" "$pending_json" "$addr_type_json" "$beacon_url" <<'PYEOF'
-import json, sys
+import json, re, sys
 from datetime import datetime, timezone
 
 validators_json, pending_json, addr_type_json, beacon_url = sys.argv[1:5]
@@ -434,7 +433,8 @@ for v in validators:
     pubkey = validator.get('pubkey', '?')
     if not isinstance(pubkey, str):
         pubkey = '?'
-    addr = ('0x' + cred[-40:]) if prefix in ('01', '02') else ''
+    valid_cred = re.fullmatch(r'0x(0[12])[0-9a-fA-F]{62}', cred) is not None
+    addr = ('0x' + cred[-40:]) if valid_cred else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
     has_pending = pubkey.lower() in pending
     rows.append({
@@ -458,7 +458,7 @@ print(json.dumps(out, indent=2))
 PYEOF
     else
         python3 - "$validators_json" "$pending_json" "$addr_type_json" <<'PYEOF'
-import json, sys
+import json, re, sys
 
 validators = json.loads(sys.argv[1])
 pending = json.loads(sys.argv[2])
@@ -516,7 +516,8 @@ for v in validators:
         balance = safe_balance_gwei(v) / 1e9
     except OverflowError:
         balance = 0.0
-    addr = ('0x' + cred[-40:]) if prefix in ('0x01', '0x02') else ''
+    valid_cred = re.fullmatch(r'0x(0[12])[0-9a-fA-F]{62}', cred) is not None
+    addr = ('0x' + cred[-40:]) if valid_cred else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
     addr_display = addr if not addr_type else f'{addr} ({addr_type})'
     has_pending = pubkey.lower() in pending

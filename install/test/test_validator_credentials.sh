@@ -436,6 +436,81 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Test: malformed withdrawal credentials do not yield bogus addresses
+# ---------------------------------------------------------------------------
+
+echo ""
+echo "=== Malformed withdrawal credentials ==="
+BAD_CRED_DIR="$FIXTURE_DIR/bad_cred_path"
+mkdir -p "$BAD_CRED_DIR"
+BAD_CRED_VALIDATORS="$BAD_CRED_DIR/validators.json"
+BAD_CRED_PUBKEYS="$BAD_CRED_DIR/pubkeys.txt"
+BAD_CRED_CALLS="$BAD_CRED_DIR/calls.log"
+cat > "$BAD_CRED_VALIDATORS" <<'JSONEOF'
+{"data":[
+  {"index":"1","balance":"32000000000","status":"active_ongoing","validator":{
+    "pubkey":"0xaaa","withdrawal_credentials":"0x01abcd"}},
+  {"index":"2","balance":"32000000000","status":"active_ongoing","validator":{
+    "pubkey":"0xbbb","withdrawal_credentials":"0x02zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+  {"index":"3","balance":"32000000000","status":"active_ongoing","validator":{
+    "pubkey":"0xccc","withdrawal_credentials":"0x0100"}}
+]}
+JSONEOF
+python3 - "$BAD_CRED_VALIDATORS" "$BAD_CRED_PUBKEYS" <<'PYEOF'
+import json, sys
+raw = json.load(open(sys.argv[1]))
+keys = [r["validator"]["pubkey"] for r in raw["data"]]
+open(sys.argv[2], "w").write("\n".join(keys) + "\n")
+PYEOF
+cat > "$BAD_CRED_DIR/curl" <<EOF
+#!/bin/bash
+URL=""
+PAYLOAD=""
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    -d) PAYLOAD="\$2"; shift 2 ;;
+    --max-time|-X|-H) shift 2 ;;
+    -sf) shift ;;
+    *) URL="\$1"; shift ;;
+  esac
+done
+if [[ -n "\$PAYLOAD" ]]; then
+  printf '%s\n' "\$PAYLOAD" >> "$BAD_CRED_CALLS"
+  echo '{"jsonrpc":"2.0","id":1,"result":"0x"}'
+elif [[ "\$URL" == *bls_to_execution* ]]; then
+  echo '{"data":[]}'
+elif [[ "\$URL" == *validators* ]]; then
+  cat "$BAD_CRED_VALIDATORS"
+fi
+EOF
+chmod +x "$BAD_CRED_DIR/curl"
+: > "$BAD_CRED_CALLS"
+
+# shellcheck disable=SC2031
+BAD_CRED_JSON=$(PATH="$BAD_CRED_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$BAD_CRED_PUBKEYS" \
+    --el-rpc "http://fake-el:8545" \
+    --json 2>/dev/null) || BAD_CRED_JSON=""
+
+if python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+addrs = [v.get('withdrawal_address') for v in d.get('validators', [])]
+assert addrs == ['', '', ''], f'expected no addresses for malformed credentials, got: {addrs}'
+" "$BAD_CRED_JSON" 2>/dev/null; then
+    pass "malformed withdrawal_credentials do not produce bogus addresses"
+else
+    fail "malformed withdrawal_credentials do not produce bogus addresses"
+fi
+
+if [[ ! -s "$BAD_CRED_CALLS" ]]; then
+    pass "malformed withdrawal_credentials are not sent to EL RPC"
+else
+    fail "malformed withdrawal_credentials are not sent to EL RPC"
+fi
+
+# ---------------------------------------------------------------------------
 # Test: empty pubkey file exits cleanly
 # ---------------------------------------------------------------------------
 
