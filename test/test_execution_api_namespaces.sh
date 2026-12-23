@@ -73,17 +73,23 @@ check_namespaces "nethermind" "installer http" \
 # Nimbus-eth1 and Ethrex do not emit an explicit RPC namespace allowlist; make sure
 # neither installer nor base config selects a privileged namespace.
 check_no_privileged_api_selection() {
-    local client="$1" file hits
+    local client="$1" file hits selected=0
     shift
     for file in "$@"; do
         hits="$(grep -nEi '(rpc-api|http\.api|http-api|rpc_http_api|enabled.?modules)' "$file" |
             grep -v '^[0-9]*:[[:space:]]*#' || true)"
+        [[ -n "$hits" ]] && selected=1
         if [[ -n "$hits" ]] && printf '%s\n' "$hits" | grep -Eiq 'admin|debug|personal|engine|auth'; then
             record_test "$client api selection" "FAIL"
             log_error "$client selects a privileged RPC namespace in $(basename "$file")"
             return 1
         fi
     done
+    # No namespace allowlist key exists in these files, so nothing was verified.
+    if (( selected == 0 )); then
+        record_test "$client api selection" "SKIP"
+        return 0
+    fi
     record_test "$client api selection" "PASS"
 }
 
