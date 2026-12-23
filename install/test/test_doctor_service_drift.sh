@@ -197,6 +197,17 @@ test_doctor_reports_synced_nethermind_at_tip() {
     rm -rf "$temp_root"
 }
 
+test_doctor_does_not_report_synced_at_block_zero() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CURL_BODY='{"jsonrpc":"2.0","id":1,"result":{"currentBlock":"0x0","highestBlock":"0x0"}}' "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Execution client (eth1): Syncing" and .status == "warn")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Doctor Service Drift Test Suite"
 echo "=========================================="
@@ -207,5 +218,6 @@ run_test "doctor reports syncing execution client" test_doctor_reports_syncing_e
 run_test "doctor reports syncing consensus client" test_doctor_reports_syncing_consensus_client
 run_test "doctor reports synced client endpoints" test_doctor_reports_synced_client_endpoints
 run_test "doctor reports synced nethermind at tip" test_doctor_reports_synced_nethermind_at_tip
+run_test "doctor does not report synced at block zero" test_doctor_does_not_report_synced_at_block_zero
 
 print_summary

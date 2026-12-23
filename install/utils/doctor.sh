@@ -395,10 +395,11 @@ probe_execution_sync() {
     elif grep -Eq '"result"[[:space:]]*:[[:space:]]*\{' <<< "$response"; then
         # Nethermind reports a sync-progress object even at the tip
         # (currentBlock == highestBlock); only warn when blocks remain.
+        # 0 == 0 means no peer has reported a head yet, not synced.
         local current_block highest_block
         current_block="$(sed -nE 's/.*"currentBlock"[[:space:]]*:[[:space:]]*"(0x[0-9a-fA-F]+)".*/\1/p' <<< "$response")"
         highest_block="$(sed -nE 's/.*"highestBlock"[[:space:]]*:[[:space:]]*"(0x[0-9a-fA-F]+)".*/\1/p' <<< "$response")"
-        if [[ -n "$current_block" && -n "$highest_block" ]] && (( 16#${current_block#0x} == 16#${highest_block#0x} )); then
+        if [[ -n "$current_block" && -n "$highest_block" ]] && (( 16#${highest_block#0x} > 0 && 16#${current_block#0x} == 16#${highest_block#0x} )); then
             record_pass "Execution client (eth1): Synced"
         else
             record_warn "Execution client (eth1): Syncing" "eth_syncing returned a sync progress object"

@@ -129,8 +129,13 @@ launch_deposit_tool() {
     # (022) cannot leave those files (or a newly created folder) world-readable,
     # and tighten an existing folder before writing into it.
     local folder_check="$FOLDER"
-    while [[ "$folder_check" == */ && "$folder_check" != "/" ]]; do
-        folder_check="${folder_check%/}"
+    # A trailing "/" or "/." makes -L follow the link, so strip both first.
+    while [[ "$folder_check" == */ || "$folder_check" == */. ]] && [[ "$folder_check" != "/" ]]; do
+        if [[ "$folder_check" == */. ]]; then
+            folder_check="${folder_check%.}"
+        else
+            folder_check="${folder_check%/}"
+        fi
     done
     if [[ -L "$folder_check" ]]; then
         log_error "Refusing to write validator keys through a symlinked folder: $FOLDER"
