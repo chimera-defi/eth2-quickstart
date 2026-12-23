@@ -206,6 +206,82 @@ test_submit_aborts_without_manifest_address() {
 }
 
 # shellcheck disable=SC2317
+test_submit_rejects_record_missing_address_in_multi_record_file() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"},{"message":{"validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --submit \
+        --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Cannot read to_execution_address"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_submit_rejects_file_address_mismatching_manifest() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x2222222222222222222222222222222222222222",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --submit \
+        --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -qi "does not match manifest withdrawal_address"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_generate_and_submit_0x00_changes() {
     local temp_root output deposit_log curl_log out_dir mnemonic_log
     temp_root="$(setup_fake_env)"
@@ -759,6 +835,135 @@ EOF
 }
 
 # shellcheck disable=SC2317
+test_change_submit_rejects_incomplete_manifest_coverage() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    _write_multi_record_fixture "$out_dir" "0x1111111111111111111111111111111111111111"
+    # Drop validator 102 from the generated batch while leaving it in the manifest.
+    python3 - "$out_dir/bls_to_execution_change-1700000000.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+with open(path) as fh:
+    records = json.load(fh)
+records = [r for r in records if r["message"]["validator_index"] != "102"]
+with open(path, "w") as fh:
+    json.dump(records, fh)
+PYEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 \
+        --yes 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "validator_index 102 is missing"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_change_submit_rejects_duplicate_validator_index() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    _write_multi_record_fixture "$out_dir" "0x1111111111111111111111111111111111111111"
+    # Replace validator 102 with a duplicate 101 record.
+    python3 - "$out_dir/bls_to_execution_change-1700000000.json" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+with open(path) as fh:
+    records = json.load(fh)
+records[1]["message"]["validator_index"] = "101"
+with open(path, "w") as fh:
+    json.dump(records, fh)
+PYEOF
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/scripts/eth2qs.sh" credentials change-submit \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 \
+        --yes 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Duplicate validator_index 101"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_generate_fails_on_partial_batch() {
+    local temp_root output deposit_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    out_dir="$temp_root/generated"
+
+    cat > "$temp_root/bin/deposit.sh" <<'EOF'
+#!/bin/bash
+set -Eeuo pipefail
+out_dir=""
+indices=""
+exec_addr=""
+for arg in "$@"; do
+    case "$arg" in
+        --bls_to_execution_changes_folder=*) out_dir="${arg#*=}" ;;
+        --validator_indices=*) indices="${arg#*=}" ;;
+        --execution_address=*) exec_addr="${arg#*=}" ;;
+    esac
+done
+mkdir -p "$out_dir"
+first="${indices%%,*}"
+python3 - "$out_dir" "$first" "$exec_addr" <<'PYEOF'
+import json, os, sys
+out_dir, idx, exec_addr = sys.argv[1:4]
+path = os.path.join(out_dir, 'bls_to_execution_change-1700000000.json')
+with open(path, 'w') as fh:
+    json.dump([{'message': {'to_execution_address': exec_addr, 'validator_index': idx},
+                'signature': '0xdeadbeef'}], fh)
+    fh.write('\n')
+PYEOF
+EOF
+    chmod +x "$temp_root/bin/deposit.sh"
+
+    set +e
+    output="$(MOCK_DEPOSIT_LOG="$deposit_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --generate \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "validator_index 102 is missing"
+    [[ ! -e "$out_dir/.eth2qs-withdrawal-manifest" ]]
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_withdrawal_helper_shellcheck_clean() {
     command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck not installed; skipping"; return 0; }
     run_shellcheck "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"
@@ -773,6 +978,8 @@ run_test "inventory shows withdrawal types" test_inventory_shows_withdrawal_type
 run_test "submit requires generation manifest" test_submit_requires_generation_manifest
 run_test "submit only accepts manifest withdrawal address" test_submit_only_accepts_manifest_withdrawal_address
 run_test "submit aborts without manifest address" test_submit_aborts_without_manifest_address
+run_test "submit rejects record missing address in multi-record file" test_submit_rejects_record_missing_address_in_multi_record_file
+run_test "submit rejects file address mismatching manifest" test_submit_rejects_file_address_mismatching_manifest
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
 run_test "prompted mnemonic keeps prompts off stdout" test_prompted_mnemonic_keeps_prompts_off_stdout
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
@@ -781,6 +988,8 @@ run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemoni
 run_test "change-prepare warns on 0x01 already" test_change_prepare_warns_on_0x01_already
 run_test "change-submit rejects unknown validator index" test_change_submit_rejects_unknown_index
 run_test "change-submit rejects file index outside manifest" test_change_submit_rejects_file_index_outside_manifest
+run_test "change-submit rejects incomplete manifest coverage" test_change_submit_rejects_incomplete_manifest_coverage
+run_test "change-submit rejects duplicate validator index" test_change_submit_rejects_duplicate_validator_index
 run_test "change-submit rejects bad file address checksum" test_change_submit_rejects_bad_file_address_checksum
 run_test "change-submit verifies every message address" test_change_submit_verifies_every_message_address
 run_test "change-submit verifies every record checksum" test_change_submit_verifies_every_record_checksum
@@ -788,6 +997,7 @@ run_test "change-submit rejects closed stdin" test_change_submit_rejects_closed_
 run_test "change-submit declines explicit no" test_change_submit_declines_explicit_no
 run_test "checksum falls back when cast fails" test_checksum_falls_back_when_cast_fails
 run_test "online guard refuses networked generate" test_online_guard_refuses_networked_generate
+run_test "generate fails on partial batch" test_generate_fails_on_partial_batch
 run_test "online guard fails closed when ip lookup errors" test_online_guard_fails_closed_when_ip_lookup_errors
 run_test "--force-online bypasses online guard" test_force_online_bypasses_guard
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
