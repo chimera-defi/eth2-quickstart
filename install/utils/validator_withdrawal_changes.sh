@@ -443,7 +443,17 @@ read_file_or_prompt() {
             log_error "$label file not found: $path" >&2
             return 1
         fi
-        value="$(tr -d '\n' < "$path")"
+        if [[ -L "$path" ]]; then
+            log_error "Refusing to read $label from a symlink: $path" >&2
+            return 1
+        fi
+        local mode
+        mode="$(stat -c '%a' "$path" 2>/dev/null || echo 600)"
+        if [[ $((8#$mode & 8#044)) -ne 0 ]]; then
+            log_error "$label file is readable by group/others (mode $mode); chmod 600 $path first" >&2
+            return 1
+        fi
+        value="$(tr -d '\r\n' < "$path")"
     else
         printf '  %s: ' "$label" >&2
         if [[ "$prompt_hidden" == "true" ]]; then
