@@ -111,6 +111,54 @@ test_dry_run_does_not_prompt_for_confirmation() {
     printf '%s\n' "$output" | grep -Fq "Would delete:"
 }
 
+test_purge_refuses_unset_home() {
+    local work output rc=0
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    output="$(env -u HOME PATH="/usr/bin:/bin" bash "$PURGE_SCRIPT" --dry-run --confirm 2>&1)" || rc=$?
+    [[ "$rc" -ne 0 ]]
+    printf '%s\n' "$output" | grep -Fq "HOME is not set"
+}
+
+test_purge_delete_failure_exits_nonzero() {
+    local work output rc=0
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_purge_env "$work"
+    cat > "$work/bin/rm" <<'SH'
+#!/bin/sh
+exit 1
+SH
+    chmod +x "$work/bin/rm"
+    output="$(HOME="$work/home" PATH="$work/bin:$PATH" SYSTEMCTL_LOG="$work/systemctl.log" \
+        bash "$PURGE_SCRIPT" --confirm 2>&1)" || rc=$?
+    [[ "$rc" -ne 0 ]]
+    [[ -f "$work/home/.ethereum/geth/state" ]]
+    printf '%s\n' "$output" | grep -Fq "Failed to delete"
+    grep -q "disable" "$work/systemctl.log"
+}
+
+test_purge_stop_failure_aborts_before_deleting() {
+    local work output rc=0
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_purge_env "$work"
+    cat > "$work/bin/systemctl" <<'SH'
+#!/bin/sh
+case "$1" in
+    is-active|is-enabled) exit 0 ;;
+    stop) exit 1 ;;
+esac
+exit 0
+SH
+    chmod +x "$work/bin/systemctl"
+    output="$(HOME="$work/home" PATH="$work/bin:$PATH" SYSTEMCTL_LOG="$work/systemctl.log" \
+        bash "$PURGE_SCRIPT" --confirm 2>&1)" || rc=$?
+    [[ "$rc" -ne 0 ]]
+    [[ -f "$work/home/.ethereum/geth/state" ]]
+    printf '%s\n' "$output" | grep -Fq "Failed to stop eth1"
+}
+
 echo "=========================================="
 echo "Host Cleanup Test Suite"
 echo "=========================================="
@@ -121,5 +169,8 @@ run_test "purge does not follow symlinked protected parent" test_purge_does_not_
 run_test "execution scope stops MEV services before purging their dirs" test_execution_scope_stops_mev_services
 run_test "all scope does not stop web services" test_all_scope_does_not_stop_web_services
 run_test "dry-run does not prompt for confirmation" test_dry_run_does_not_prompt_for_confirmation
+run_test "purge refuses unset HOME" test_purge_refuses_unset_home
+run_test "purge delete failure exits nonzero" test_purge_delete_failure_exits_nonzero
+run_test "purge stop failure aborts before deleting" test_purge_stop_failure_aborts_before_deleting
 
 print_summary
