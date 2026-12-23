@@ -561,9 +561,8 @@ for item in items:
     addr = msg.get("to_execution_address", "")
     if not isinstance(addr, str) or not addr:
         sys.exit(1)
-    key = addr.lower()
-    if key not in seen:
-        seen.add(key)
+    if addr not in seen:
+        seen.add(addr)
         addresses.append(addr)
 for addr in addresses:
     print(addr)

@@ -118,6 +118,28 @@ EOF
     rm -rf "$temp_root"
 }
 
+# shellcheck disable=SC2317
+test_launch_refuses_symlinked_folder_with_trailing_slash() {
+    local temp_root output
+    temp_root="$(setup_fake_env)"
+    mkdir -p "$temp_root/real-keys"
+    ln -s "$temp_root/real-keys" "$temp_root/link-keys"
+
+    output="$(PATH="$temp_root/bin:$PATH" bash -c '
+        source "$1"
+        SCRIPT_DIR="$2"
+        ROOT_DIR="$3"
+        main --launch --folder "$4"
+    ' _ "$PROJECT_ROOT/install/utils/validator_create_0x01.sh" "$temp_root" "$PROJECT_ROOT" "$temp_root/link-keys/" 2>&1 || true)"
+
+    printf '%s\n' "$output" | grep -q "Refusing to write validator keys through a symlinked folder"
+    if printf '%s\n' "$output" | grep -q "Launching local deposit CLI"; then
+        return 1
+    fi
+
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Validator 0x01 Creation Test Suite"
 echo "=========================================="
@@ -125,5 +147,6 @@ echo "=========================================="
 run_test "preview mentions standard credentials" test_preview_mentions_standard_credentials
 run_test "launch uses deposit without compounding" test_launch_uses_deposit_without_compounding
 run_test "launch secures generated key permissions" test_launch_secures_generated_key_permissions
+run_test "launch refuses symlinked folder with trailing slash" test_launch_refuses_symlinked_folder_with_trailing_slash
 
 print_summary
