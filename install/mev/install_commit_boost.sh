@@ -276,8 +276,22 @@ sudo sed -i '/^\[Service\]/a Environment="CB_CONFIG='"$CONFIG_DIR"'/cb-config.to
 SIGNER_EXEC_START="$COMMIT_BOOST_DIR/commit-boost signer"
 create_systemd_service "commit-boost-signer" "Commit-Boost Signer" "$SIGNER_EXEC_START" "$(whoami)" "always" "600" "5" "300"
 sudo sed -i '/^\[Service\]/a Environment="CB_CONFIG='"$CONFIG_DIR"'/cb-config.toml"' /etc/systemd/system/commit-boost-signer.service
-sudo sed -i '/^\[Service\]/a Environment="CB_JWTS=ETHGAS_COMMIT='"$HOME"'/secrets/jwt.hex"' /etc/systemd/system/commit-boost-signer.service
 sudo sed -i '/^\[Service\]/a EnvironmentFile='"$CB_SIGNER_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
+
+# Commit-Boost v0.10+ expects CB_JWTS to hold each module's JWT secret itself
+# (a comma-separated <MODULE_ID>=<JWT_SECRET> list), not a path, and the unit
+# file is world-readable: keep the module secret in its own user-private
+# EnvironmentFile next to the admin secret.
+SIGNER_JWTS_ENV_FILE="$HOME/secrets/commit-boost-signer-jwts.env"
+jwt_secret="$(tr -d '\r\n' < "$HOME/secrets/jwt.hex" 2>/dev/null || true)"
+if [[ -n "$jwt_secret" ]]; then
+    (
+        umask 077
+        printf 'CB_JWTS=ETHGAS_COMMIT=%s\n' "$jwt_secret" > "$SIGNER_JWTS_ENV_FILE"
+    )
+    chmod 600 "$SIGNER_JWTS_ENV_FILE" 2>/dev/null || true
+    sudo sed -i '/^\[Service\]/a EnvironmentFile='"$SIGNER_JWTS_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
+fi
 
 # PBS: start immediately (drop-in replacement for MEV-Boost)
 enable_and_start_systemd_service "commit-boost-pbs"
