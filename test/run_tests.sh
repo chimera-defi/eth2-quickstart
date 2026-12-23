@@ -492,6 +492,7 @@ run_unit_tests() {
         install/test/test_ensure_dispatch.sh \
         install/test/test_plan_json.sh \
         install/test/test_install_planner.sh \
+        install/test/test_pr_watch_cron.sh \
         test/bakeoff/test_data_dirs_sync.sh \
         install/test/test_installer_security_assertions.sh \
         install/test/test_security_hardening.sh \
