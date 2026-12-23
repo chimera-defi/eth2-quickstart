@@ -125,6 +125,14 @@ if [[ "$schedule" == *$'\n'* || "$schedule" == *$'\r'* || ! "$schedule" =~ ^[A-Z
   echo "Error: --schedule contains unsupported characters: $schedule" >&2
   exit 2
 fi
+# Cron consumes exactly five fields as the schedule and runs the rest as the
+# command, so a sixth field would silently replace the watcher command.
+schedule_fields=()
+read -r -a schedule_fields <<< "$schedule" || true
+if [[ ${#schedule_fields[@]} -ne 5 ]]; then
+  echo "Error: --schedule must be five cron fields: $schedule" >&2
+  exit 2
+fi
 for value in "$state_dir" "$CRON_MARKER"; do
   if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo "Error: option value must not contain newlines" >&2
