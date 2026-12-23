@@ -216,6 +216,62 @@ PY
     [[ -f "$tmp/dest/pkg/file.txt" ]]
 }
 
+test_extract_archive_accepts_zip_relative_symlink() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/ok.zip" <<'PYTEST'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    zf.writestr("nethermind", "bin\n")
+    link = zipfile.ZipInfo("Nethermind.Runner")
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(link, "nethermind")
+PYTEST
+    extract_archive "$tmp/ok.zip" "$tmp/dest" >/dev/null 2>&1 || return 1
+    [[ -L "$tmp/dest/Nethermind.Runner" && "$(readlink "$tmp/dest/Nethermind.Runner")" == "nethermind" ]]
+}
+
+test_extract_archive_rejects_zip_symlink_escape() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/evil.zip" <<'PYTEST'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    link = zipfile.ZipInfo("pkg/up")
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(link, "../..")
+PYTEST
+    if extract_archive "$tmp/evil.zip" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted a zip symlink escaping the destination"
+        return 1
+    fi
+    [[ ! -e "$tmp/dest/pkg/up" ]]
+}
+
+test_extract_archive_rejects_zip_write_through_symlink() {
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    mkdir -p "$tmp/dest"
+    python3 - "$tmp/evil.zip" <<'PYTEST'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    link = zipfile.ZipInfo("d")
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(link, "../..")
+    zf.writestr("d/escaped_zip", "escaped\n")
+PYTEST
+    if extract_archive "$tmp/evil.zip" "$tmp/dest" >/dev/null 2>&1; then
+        echo "extract_archive accepted a zip member written through an escaping symlink"
+        return 1
+    fi
+    [[ ! -e "$tmp/escaped_zip" ]]
+}
+
 test_ensure_jwt_secret_hardens_existing_permissions() {
     local tmp jwt_dir jwt_file
     tmp="$(mktemp -d)"
@@ -627,6 +683,9 @@ run_test "extract_archive rejects strip-components symlink escape" test_extract_
 run_test "extract_archive rejects chains of symlinks escaping destination" test_extract_archive_rejects_chained_symlink_escape
 run_test "extract_archive rejects stripped hardlink traversal" test_extract_archive_rejects_stripped_hardlink_traversal
 run_test "extract_archive still extracts safe zip archives" test_extract_archive_still_extracts_safe_archives
+run_test "extract_archive accepts zip relative symlink inside root" test_extract_archive_accepts_zip_relative_symlink
+run_test "extract_archive rejects zip symlink escaping destination" test_extract_archive_rejects_zip_symlink_escape
+run_test "extract_archive rejects zip member written through escaping symlink" test_extract_archive_rejects_zip_write_through_symlink
 run_test "ensure_jwt_secret hardens existing JWT permissions" test_ensure_jwt_secret_hardens_existing_permissions
 run_test "ensure_jwt_secret creates private JWT secret" test_ensure_jwt_secret_creates_private_secret
 run_test "ensure_jwt_secret rejects symlink JWT path" test_ensure_jwt_secret_rejects_symlink

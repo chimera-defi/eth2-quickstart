@@ -133,6 +133,30 @@ test_extract_archive_strip() {
     fi
 }
 
+# Test: strip-components must not let a backslash-named symlink escape
+test_extract_archive_backslash_symlink_escape() {
+    local test_dir="/tmp/test_extract_bslash_$$"
+    local extract_dir="/tmp/test_extract_bslash_dest_$$"
+    mkdir -p "$test_dir/top\\x" "$extract_dir"
+    ln -s ../evil "$test_dir/top\\x/link"
+
+    (cd "$test_dir" && tar -czf test.tar.gz 'top\x')
+
+    if extract_archive "$test_dir/test.tar.gz" "$extract_dir" 1; then
+        echo "  ERROR: extract_archive accepted an escaping symlink"
+        rm -rf "$test_dir" "$extract_dir"
+        return 1
+    fi
+    if [[ -e "$extract_dir/link" || -L "$extract_dir/link" ]]; then
+        echo "  ERROR: escaping symlink was extracted"
+        rm -rf "$test_dir" "$extract_dir"
+        return 1
+    fi
+    echo "  Rejected backslash symlink escape after strip-components"
+    rm -rf "$test_dir" "$extract_dir"
+    return 0
+}
+
 # Test 5: validate_menu_choice with valid input
 test_validate_menu_choice_valid() {
     if validate_menu_choice "3" 5; then
@@ -637,6 +661,7 @@ main() {
     run_test "get_latest_release with invalid repo" test_get_latest_release_invalid
     run_test "extract_archive with tar.gz" test_extract_archive_targz
     run_test "extract_archive with strip-components" test_extract_archive_strip
+    run_test "extract_archive rejects backslash symlink escape" test_extract_archive_backslash_symlink_escape
     run_test "validate_menu_choice with valid input" test_validate_menu_choice_valid
     run_test "validate_menu_choice with invalid input" test_validate_menu_choice_invalid
     run_test "validate_menu_choice with non-numeric input" test_validate_menu_choice_nonnumeric
