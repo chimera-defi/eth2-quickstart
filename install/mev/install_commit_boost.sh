@@ -75,7 +75,14 @@ if ! download_file "$COMMIT_BOOST_URL" "commit-boost.tar.gz"; then
     exit 1
 fi
 
-# Upstream publishes no checksum manifest (only per-asset sigstore bundles), so none is checked here.
+# Upstream publishes no checksum manifest (only per-asset sigstore bundles), so
+# verify the archive against the sha256 digest GitHub publishes for the release
+# asset before extracting.
+if ! verify_github_release_asset_digest "commit-boost.tar.gz" "Commit-Boost/commit-boost-client" "$COMMIT_BOOST_ASSET"; then
+    log_error "Refusing to extract unverified Commit-Boost archive"
+    rm -f commit-boost.tar.gz
+    exit 1
+fi
 
 # Extract the binary from the tarball
 log_info "Extracting Commit-Boost binary..."
@@ -269,8 +276,22 @@ sudo sed -i '/^\[Service\]/a Environment="CB_CONFIG='"$CONFIG_DIR"'/cb-config.to
 SIGNER_EXEC_START="$COMMIT_BOOST_DIR/commit-boost signer"
 create_systemd_service "commit-boost-signer" "Commit-Boost Signer" "$SIGNER_EXEC_START" "$(whoami)" "always" "600" "5" "300"
 sudo sed -i '/^\[Service\]/a Environment="CB_CONFIG='"$CONFIG_DIR"'/cb-config.toml"' /etc/systemd/system/commit-boost-signer.service
-sudo sed -i '/^\[Service\]/a Environment="CB_JWTS=ETHGAS_COMMIT='"$HOME"'/secrets/jwt.hex"' /etc/systemd/system/commit-boost-signer.service
 sudo sed -i '/^\[Service\]/a EnvironmentFile='"$CB_SIGNER_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
+
+# Commit-Boost v0.10+ expects CB_JWTS to hold each module's JWT secret itself
+# (a comma-separated <MODULE_ID>=<JWT_SECRET> list), not a path, and the unit
+# file is world-readable: keep the module secret in its own user-private
+# EnvironmentFile next to the admin secret.
+SIGNER_JWTS_ENV_FILE="$HOME/secrets/commit-boost-signer-jwts.env"
+jwt_secret="$(tr -d '\r\n' < "$HOME/secrets/jwt.hex" 2>/dev/null || true)"
+if [[ -n "$jwt_secret" ]]; then
+    (
+        umask 077
+        printf 'CB_JWTS=ETHGAS_COMMIT=%s\n' "$jwt_secret" > "$SIGNER_JWTS_ENV_FILE"
+    )
+    chmod 600 "$SIGNER_JWTS_ENV_FILE" 2>/dev/null || true
+    sudo sed -i '/^\[Service\]/a EnvironmentFile='"$SIGNER_JWTS_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
+fi
 
 # PBS: start immediately (drop-in replacement for MEV-Boost)
 enable_and_start_systemd_service "commit-boost-pbs"

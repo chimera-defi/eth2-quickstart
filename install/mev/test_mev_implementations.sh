@@ -91,14 +91,51 @@ else
     record_test "Checksum: Missing Entry Rejected" "PASS" "verify_asset_checksum rejected a checksums file without the asset"
 fi
 
+if verify_asset_sha256 "$HELPER_TMP_DIR/$HELPER_ASSET" "$HELPER_SUM" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Digest: Matching Asset" "PASS" "verify_asset_sha256 accepted a matching sha256"
+else
+    record_test "Digest: Matching Asset" "FAIL" "verify_asset_sha256 rejected a matching sha256"
+fi
+if verify_asset_sha256 "$HELPER_TMP_DIR/$HELPER_ASSET" "deadbeef" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Digest: Mismatch Rejected" "FAIL" "verify_asset_sha256 accepted a wrong sha256"
+else
+    record_test "Digest: Mismatch Rejected" "PASS" "verify_asset_sha256 rejected a wrong sha256"
+fi
+if verify_asset_sha256 "$HELPER_TMP_DIR/$HELPER_ASSET" "not-a-digest" "$HELPER_ASSET" >/dev/null 2>&1; then
+    record_test "Digest: Invalid Digest Rejected" "FAIL" "verify_asset_sha256 accepted a malformed digest"
+else
+    record_test "Digest: Invalid Digest Rejected" "PASS" "verify_asset_sha256 rejected a malformed digest"
+fi
+
 # MEV-Boost must verify the downloaded archive against checksums.txt before
 # extracting it (mock check: source assertions, no network or systemd).
-# Commit-Boost publishes no checksum manifest, so only MEV-Boost can be checked.
 installer=install/mev/install_mev_boost.sh
 if grep -Fq 'verify_asset_checksum' "$installer" && grep -Fq 'checksums.txt' "$installer"; then
     record_test "Checksum: $installer" "PASS" "installer verifies release archive checksum"
 else
     record_test "Checksum: $installer" "FAIL" "installer does not verify release archive checksum"
+fi
+
+# Commit-Boost publishes no checksum manifest, so its archive must be verified
+# against the sha256 digest GitHub publishes for the release asset instead.
+installer=install/mev/install_commit_boost.sh
+if grep -Fq 'verify_github_release_asset_digest' "$installer"; then
+    record_test "Checksum: $installer" "PASS" "installer verifies release archive digest"
+else
+    record_test "Checksum: $installer" "FAIL" "installer does not verify release archive digest"
+fi
+
+# The signer's CB_JWTS must hold each module's JWT secret itself, not a path,
+# and must stay out of the world-readable unit file (source assertions).
+if grep -Fq 'Environment="CB_JWTS=ETHGAS_COMMIT=' "$installer"; then
+    record_test "Signer JWT: unit-file secret" "FAIL" "installer still inlines CB_JWTS in the unit file"
+else
+    record_test "Signer JWT: unit-file secret" "PASS" "installer keeps CB_JWTS out of the unit file"
+fi
+if grep -Fq 'CB_JWTS=ETHGAS_COMMIT=%s' "$installer"; then
+    record_test "Signer JWT: private env file" "PASS" "installer writes the module secret into a private EnvironmentFile"
+else
+    record_test "Signer JWT: private env file" "FAIL" "installer does not write the module secret into a private EnvironmentFile"
 fi
 
 echo ""
