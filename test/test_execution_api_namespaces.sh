@@ -13,6 +13,8 @@ source "$SCRIPT_DIR/lib/test_utils.sh"
 EXEC_DIR="$PROJECT_ROOT/install/execution"
 BESU_CONFIG="$PROJECT_ROOT/configs/besu/besu_base.toml"
 NETHERMIND_CONFIG="$PROJECT_ROOT/configs/nethermind/nethermind_base.cfg"
+NIMBUS_ETH1_CONFIG="$PROJECT_ROOT/configs/nimbus/nimbus_eth1_base.toml"
+ETHREX_CONFIG="$PROJECT_ROOT/configs/ethrex/ethrex_base.toml"
 
 ALLOWED=" eth net web3 "
 
@@ -67,6 +69,28 @@ check_namespaces "nethermind" "base http" \
     "$(sed -n 's/.*"EnabledModules"[[:space:]]*:[[:space:]]*\[//p' "$NETHERMIND_CONFIG" | head -n1 | sed 's/\].*//')"
 check_namespaces "nethermind" "installer http" \
     "$(sed -n 's/.*"EnabledModules"[[:space:]]*:[[:space:]]*\[//p' "$EXEC_DIR/nethermind.sh" | head -n1 | sed 's/\].*//')"
+
+# Nimbus-eth1 and Ethrex do not emit an explicit RPC namespace allowlist; make sure
+# neither installer nor base config selects a privileged namespace.
+check_no_privileged_api_selection() {
+    local client="$1" file hits
+    shift
+    for file in "$@"; do
+        hits="$(grep -nEi '(rpc-api|http\.api|http-api|rpc_http_api|enabled.?modules)' "$file" |
+            grep -v '^[0-9]*:[[:space:]]*#' || true)"
+        if [[ -n "$hits" ]] && printf '%s\n' "$hits" | grep -Eiq 'admin|debug|personal|engine|auth'; then
+            record_test "$client api selection" "FAIL"
+            log_error "$client selects a privileged RPC namespace in $(basename "$file")"
+            return 1
+        fi
+    done
+    record_test "$client api selection" "PASS"
+}
+
+check_no_privileged_api_selection "nimbus_eth1" \
+    "$EXEC_DIR/nimbus_eth1.sh" "$NIMBUS_ETH1_CONFIG"
+check_no_privileged_api_selection "ethrex" \
+    "$EXEC_DIR/ethrex.sh" "$ETHREX_CONFIG"
 
 # Erigon: render the generated config block with the real installer code, then
 # verify both the default and an explicit override.

@@ -148,6 +148,12 @@ rm -rf ./tmp/
   state, remove all `--full` and `--prune.*` flags; note this requires significantly more disk
   (~2.8 TiB vs ~1 TiB for pruned-full as of mid-2026).
 
+#### Erigon (YAML)
+- **Generated config**: `erigon.sh` writes `~/erigon/config.yaml`.
+- **HTTP RPC namespaces**: `http.api` defaults to `eth,net,web3` (no `admin`, `debug`,
+  `personal`, or `engine`). Override with the comma-separated `ERIGON_HTTP_API`
+  environment variable when a tool needs additional namespaces.
+
 ### Consensus Clients
 
 #### Teku (YAML)

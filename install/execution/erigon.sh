@@ -81,10 +81,18 @@ ERIGON_HTTP_API_YAML="["
 for _erigon_api in "${ERIGON_HTTP_API_LIST[@]}"; do
     _erigon_api="${_erigon_api//[[:space:]]/}"
     [[ -z "$_erigon_api" ]] && continue
+    if [[ ! "$_erigon_api" =~ ^[A-Za-z0-9_]+$ ]]; then
+        log_error "Invalid Erigon JSON-RPC namespace in ERIGON_HTTP_API: '$_erigon_api'"
+        exit 1
+    fi
     ERIGON_HTTP_API_YAML+="\"$_erigon_api\","
 done
 ERIGON_HTTP_API_YAML="${ERIGON_HTTP_API_YAML%,}]"
 unset _erigon_api
+if [[ "$ERIGON_HTTP_API_YAML" == "[]" ]]; then
+    log_error "ERIGON_HTTP_API must enable at least one JSON-RPC namespace"
+    exit 1
+fi
 
 log_info "Creating Erigon configuration..."
 cat > "$ERIGON_DIR/config.yaml" << EOF
