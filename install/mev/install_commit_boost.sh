@@ -283,13 +283,24 @@ sudo sed -i '/^\[Service\]/a EnvironmentFile='"$CB_SIGNER_ENV_FILE" /etc/systemd
 # file is world-readable: keep the module secret in its own user-private
 # EnvironmentFile next to the admin secret.
 SIGNER_JWTS_ENV_FILE="$HOME/secrets/commit-boost-signer-jwts.env"
+if [[ -L "$SIGNER_JWTS_ENV_FILE" ]]; then
+    log_error "Refusing to use a symlink as secret file: $SIGNER_JWTS_ENV_FILE"
+    exit 1
+fi
+if [[ -e "$SIGNER_JWTS_ENV_FILE" && ! -f "$SIGNER_JWTS_ENV_FILE" ]]; then
+    log_error "Refusing to use a non-regular file as secret file: $SIGNER_JWTS_ENV_FILE"
+    exit 1
+fi
 jwt_secret="$(tr -d '\r\n' < "$HOME/secrets/jwt.hex" 2>/dev/null || true)"
 if [[ -n "$jwt_secret" ]]; then
-    (
-        umask 077
-        printf 'CB_JWTS=ETHGAS_COMMIT=%s\n' "$jwt_secret" > "$SIGNER_JWTS_ENV_FILE"
-    )
-    chmod 600 "$SIGNER_JWTS_ENV_FILE" 2>/dev/null || true
+    if ! ( umask 077 && printf 'CB_JWTS=ETHGAS_COMMIT=%s\n' "$jwt_secret" > "$SIGNER_JWTS_ENV_FILE" ); then
+        log_error "Failed to write secret file: $SIGNER_JWTS_ENV_FILE"
+        exit 1
+    fi
+    if ! chmod 600 "$SIGNER_JWTS_ENV_FILE"; then
+        log_error "Failed to secure secret file: $SIGNER_JWTS_ENV_FILE"
+        exit 1
+    fi
     sudo sed -i '/^\[Service\]/a EnvironmentFile='"$SIGNER_JWTS_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
 fi
 
