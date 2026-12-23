@@ -37,7 +37,14 @@ SH
 printf 'timedatectl %s\n' "$*" >> "${CALL_LOG:?}"
 exit 0
 SH
-    chmod +x "$work/bin/sudo" "$work/bin/curl" "$work/bin/timedatectl"
+    # Stub go too: otherwise install_ethdo runs a real `go install` on hosts that
+    # have go (e.g. CI runners), which is slow, needs the network, and leaves a
+    # read-only module cache under $HOME that the RETURN cleanup cannot remove.
+    cat > "$work/bin/go" <<'SH'
+#!/bin/sh
+exit 0
+SH
+    chmod +x "$work/bin/sudo" "$work/bin/curl" "$work/bin/timedatectl" "$work/bin/go"
     chmod 755 "$work"
     if [[ $(id -u) -eq 0 ]]; then
         chown -R nobody:nogroup "$work/home" "$work/bin"
@@ -61,7 +68,9 @@ run_deps() {
 test_production_runs_phase1_and_phase2_once() {
     local work output
     work="$(mktemp -d)"
-    trap 'rm -rf "$work"' RETURN
+    # Read-only caches (e.g. a Go module cache) defeat a plain rm; make the tree
+    # writable first so the RETURN cleanup cannot turn a passing test into a failure.
+    trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work" 2>/dev/null || true' RETURN
     setup_deps_sandbox "$work"
     output="$(run_deps "$work" 2>&1)"
     printf '%s\n' "$output" | grep -Fq "Installing Phase 1 system packages"
@@ -74,7 +83,9 @@ test_production_runs_phase1_and_phase2_once() {
 test_production_uses_phase2_cargo_skip() {
     local work output
     work="$(mktemp -d)"
-    trap 'rm -rf "$work"' RETURN
+    # Read-only caches (e.g. a Go module cache) defeat a plain rm; make the tree
+    # writable first so the RETURN cleanup cannot turn a passing test into a failure.
+    trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work" 2>/dev/null || true' RETURN
     setup_deps_sandbox "$work"
     cat > "$work/bin/cargo" <<'SH'
 #!/bin/sh
