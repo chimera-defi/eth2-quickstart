@@ -12,6 +12,11 @@ cd "$PROJECT_ROOT" || exit 1
 source "$PROJECT_ROOT/lib/common_functions.sh"
 get_script_directories
 
+if [[ -z "${HOME:-}" ]]; then
+    log_error "HOME is not set; refusing to purge unknown data directories"
+    exit 1
+fi
+
 # Source exports for configuration
 if [[ -f "$PROJECT_ROOT/exports.sh" ]]; then
     source "$PROJECT_ROOT/exports.sh"
@@ -273,42 +278,61 @@ confirm_deletion() {
 # Stop services
 stop_services() {
     log_info "Stopping Ethereum services..."
-    
+    local failed=0
+
     for service in "${SERVICES[@]}"; do
         if systemctl is-active --quiet "$service" 2>/dev/null; then
             log_info "Stopping $service service..."
             if [[ "$DRY_RUN" == "false" ]]; then
-                sudo systemctl stop "$service" || log_warn "Failed to stop $service"
+                if ! sudo systemctl stop "$service"; then
+                    log_error "Failed to stop $service"
+                    failed=1
+                fi
             else
                 log_info "[DRY RUN] Would stop: $service"
             fi
         fi
     done
+    return "$failed"
 }
 
 # Disable services
 disable_services() {
     log_info "Disabling Ethereum services..."
-    
+    local failed=0
+
     for service in "${SERVICES[@]}"; do
         if systemctl is-enabled "$service" >/dev/null 2>&1; then
             log_info "Disabling $service service..."
             if [[ "$DRY_RUN" == "false" ]]; then
-                sudo systemctl disable "$service" || log_warn "Failed to disable $service"
+                if ! sudo systemctl disable "$service"; then
+                    log_error "Failed to disable $service"
+                    failed=1
+                fi
             else
                 log_info "[DRY RUN] Would disable: $service"
             fi
         fi
     done
+    return "$failed"
 }
 
 # Delete directories
 delete_directory_contents_safely() {
-    local dir="$1"
+    local dir="${1:-}"
     local item
     local base
+    local failed=0
+    local had_dotglob=false had_nullglob=false
+
+    if [[ -z "$dir" || "$dir" == "/" ]]; then
+        log_error "Refusing to purge invalid directory: ${dir:-<empty>}"
+        return 1
+    fi
 
     # Include dotfiles and skip . and ..
+    shopt -q dotglob && had_dotglob=true
+    shopt -q nullglob && had_nullglob=true
     shopt -s dotglob nullglob
     for item in "$dir"/*; do
         base="$(basename "$item")"
@@ -323,13 +347,16 @@ delete_directory_contents_safely() {
 
         if [[ ! -L "$item" && -d "$item" ]] && has_preserved_descendant "$item"; then
             log_info "Descending into protected parent directory: $item"
-            delete_directory_contents_safely "$item"
+            if ! delete_directory_contents_safely "$item"; then
+                failed=1
+            fi
             continue
         fi
 
         if [[ "$DRY_RUN" == "false" ]]; then
-            if ! rm -rf "$item" 2>/dev/null; then
+            if ! rm -rf -- "$item" 2>/dev/null; then
                 log_error "Failed to delete $item"
+                failed=1
             else
                 log_info "Deleted: $item"
             fi
@@ -337,10 +364,14 @@ delete_directory_contents_safely() {
             log_info "[DRY RUN] Would delete: $item"
         fi
     done
-    shopt -u dotglob nullglob
+    [[ "$had_dotglob" == "true" ]] || shopt -u dotglob
+    [[ "$had_nullglob" == "true" ]] || shopt -u nullglob
+    return "$failed"
 }
 
 delete_directories() {
+    local failed=0
+
     for dir in "${DATA_DIRS[@]}"; do
         if [[ -L "$dir" ]]; then
             log_warn "Skipping symlinked data directory: $dir"
@@ -353,10 +384,13 @@ delete_directories() {
             fi
             if [[ -n "$(find "$dir" -mindepth 1 -print -quit 2>/dev/null)" ]]; then
                 log_info "Purging contents in: $dir"
-                delete_directory_contents_safely "$dir"
+                if ! delete_directory_contents_safely "$dir"; then
+                    failed=1
+                fi
             fi
         fi
     done
+    return "$failed"
 }
 
 # Main execution
@@ -383,18 +417,36 @@ main() {
     confirm_deletion
     
     # Stop services
-    stop_services
-    
-    # Delete directories
-    delete_directories
-    
-    # Disable services
-    disable_services
-    
-    if [[ "$DRY_RUN" == "false" ]]; then
-        sudo systemctl daemon-reload
+    if ! stop_services; then
+        log_error "Failed to stop one or more services; aborting purge before deleting data"
+        exit 1
     fi
     
+    # Delete directories. Services are already stopped, so a failed delete still
+    # disables them below: they must not restart on half-purged data.
+    local delete_failed=false
+    if ! delete_directories; then
+        delete_failed=true
+    fi
+    
+    # Disable services
+    if ! disable_services; then
+        log_error "One or more services could not be disabled"
+        exit 1
+    fi
+    
+    if [[ "$DRY_RUN" == "false" ]]; then
+        if ! sudo systemctl daemon-reload; then
+            log_error "Failed to reload systemd after purge"
+            exit 1
+        fi
+    fi
+    
+    if [[ "$delete_failed" == "true" ]]; then
+        log_error "One or more data directories could not be deleted"
+        exit 1
+    fi
+
     log_info "Ethereum data purge completed!"
     log_info "You can now install new clients with a clean slate."
 }
