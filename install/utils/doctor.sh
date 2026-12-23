@@ -414,9 +414,9 @@ probe_consensus_sync() {
     local response
     [[ "$status" == "running" ]] || return 0
     # The beacon REST port depends on the client (exports.sh), and Prysm serves 3500.
-    local ports=() candidate port
+    local ports=() port candidate
     for candidate in 5052 "${TEKU_REST_PORT:-5051}" "${LODESTAR_REST_PORT:-9596}" "${NIMBUS_REST_PORT:-5052}" "${GRANDINE_REST_PORT:-5052}" 3500; do
-        [[ " ${ports[*]-} " == *" $candidate "* ]] || ports+=("$candidate")
+        [[ " ${ports[*]} " == *" $candidate "* ]] || ports+=("$candidate")
     done
     response=""
     for port in "${ports[@]}"; do
