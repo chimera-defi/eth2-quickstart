@@ -614,7 +614,7 @@ if path.endswith((".tar.gz", ".tgz")):
         for name, target in list(symlinks.items()):
             parent = name.split("/")[:-1]
             if _resolve_parts(parent, list(target), symlinks) is None:
-                fail(f"symlink escapes archive root after extraction: {name!r} -> {'/'.join(target)!r}")
+                fail(f"symlink leaves archive root or never ends: {name!r} -> {'/'.join(target)!r}")
 elif path.endswith(".zip"):
     with zipfile.ZipFile(path) as zf:
         symlinks = {}

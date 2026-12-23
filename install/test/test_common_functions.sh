@@ -162,22 +162,36 @@ test_extract_archive_rejects_forward_symlink_chain_escape() {
     local test_dir="/tmp/test_extract_fwd_$$"
     local extract_dir="/tmp/test_extract_fwd_dest_$$"
     mkdir -p "$test_dir" "$extract_dir"
-    python3 - "$test_dir/evil.tar.gz" <<'PY'
+    python3 - "$test_dir" <<'PY'
 import sys, tarfile
-with tarfile.open(sys.argv[1], "w:gz") as tf:
-    for name, target in (("sub/b", "x"), ("sub/a", "b/../y"), ("sub/x", "..")):
-        link = tarfile.TarInfo(name)
-        link.type = tarfile.SYMTYPE
-        link.linkname = target
-        tf.addfile(link)
+SYM, HARD = tarfile.SYMTYPE, tarfile.LNKTYPE
+archives = {
+    "symlink": (("sub/b", SYM, "x"), ("sub/a", SYM, "b/../y"), ("sub/x", SYM, "..")),
+    "hardlink": (("sub/b", SYM, "x"), ("sub/h", HARD, "sub/b"), ("sub/a", SYM, "h/../y"), ("sub/x", SYM, "..")),
+}
+for label, members in archives.items():
+    with tarfile.open(f"{sys.argv[1]}/{label}.tar.gz", "w:gz") as tf:
+        for name, kind, target in members:
+            link = tarfile.TarInfo(name)
+            link.type = kind
+            link.linkname = target
+            tf.addfile(link)
 PY
 
-    if extract_archive "$test_dir/evil.tar.gz" "$extract_dir" >/dev/null 2>&1; then
-        echo "  ERROR: extract_archive accepted a forward-referenced symlink chain escape"
-        rm -rf "$test_dir" "$extract_dir"
-        return 1
-    fi
-    echo "  Rejected forward-referenced symlink chain escape"
+    local label output
+    for label in symlink hardlink; do
+        if output=$(extract_archive "$test_dir/$label.tar.gz" "$extract_dir" 2>&1); then
+            echo "  ERROR: extract_archive accepted a forward-referenced $label chain escape"
+            rm -rf "$test_dir" "$extract_dir"
+            return 1
+        fi
+        if [[ "$output" != *"symlink leaves archive root or never ends"* ]]; then
+            echo "  ERROR: $label chain was refused for another reason: $output"
+            rm -rf "$test_dir" "$extract_dir"
+            return 1
+        fi
+    done
+    echo "  Rejected forward-referenced symlink and hardlink chain escapes"
     rm -rf "$test_dir" "$extract_dir"
     return 0
 }
