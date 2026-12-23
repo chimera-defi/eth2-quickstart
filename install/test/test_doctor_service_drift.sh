@@ -182,6 +182,21 @@ test_doctor_reports_synced_client_endpoints() {
     rm -rf "$temp_root"
 }
 
+test_doctor_reports_synced_nethermind_at_tip() {
+    local temp_root output
+    temp_root="$(setup_fake_repo)"
+    output="$(PATH="$temp_root/bin:$PATH" MOCK_CURL_BODY='{"jsonrpc":"2.0","id":1,"result":{"currentBlock":"0x2","highestBlock":"0x2"}}' "$temp_root/install/utils/doctor.sh" --json)" || true
+    if ! jq -e '.checks[] | select(.name == "Execution client (eth1): Synced" and .status == "pass")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    if jq -e '.checks[] | select(.name == "Execution client (eth1): Syncing")' >/dev/null <<< "$output"; then
+        rm -rf "$temp_root"
+        return 1
+    fi
+    rm -rf "$temp_root"
+}
+
 echo "=========================================="
 echo "Doctor Service Drift Test Suite"
 echo "=========================================="
@@ -191,5 +206,6 @@ run_test "doctor reports dead client RPC in json output" test_doctor_reports_dea
 run_test "doctor reports syncing execution client" test_doctor_reports_syncing_execution_client
 run_test "doctor reports syncing consensus client" test_doctor_reports_syncing_consensus_client
 run_test "doctor reports synced client endpoints" test_doctor_reports_synced_client_endpoints
+run_test "doctor reports synced nethermind at tip" test_doctor_reports_synced_nethermind_at_tip
 
 print_summary
