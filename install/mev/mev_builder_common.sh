@@ -37,6 +37,71 @@ verify_asset_checksum() {
     return 0
 }
 
+# Verify a downloaded release asset against an expected sha256 hex digest.
+# Usage: verify_asset_sha256 <archive> <expected_sha256> [asset_name]
+verify_asset_sha256() {
+    local archive="$1"
+    local expected="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local actual
+
+    if [[ ! -f "$archive" ]]; then
+        log_error "Cannot verify checksum: archive not found: $archive"
+        return 1
+    fi
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        log_error "No valid sha256 digest for $asset_name"
+        return 1
+    fi
+
+    actual="$(sha256sum "$archive" | awk '{print $1}')"
+    if [[ "${actual,,}" != "${expected,,}" ]]; then
+        log_error "Checksum mismatch for $asset_name (expected $expected, got $actual)"
+        return 1
+    fi
+
+    log_info "Checksum verified for $asset_name"
+    return 0
+}
+
+# Verify a downloaded release asset against the sha256 digest GitHub publishes
+# for the release asset. Used for releases that do not publish a checksums.txt
+# (Commit-Boost ships sigstore bundles instead).
+# Usage: verify_github_release_asset_digest <archive> <repo> <asset_name>
+verify_github_release_asset_digest() {
+    local archive="$1"
+    local repo="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local release_json expected
+
+    release_json="$(github_latest_release_json "$repo" || true)"
+    if [[ -z "$release_json" ]]; then
+        log_error "Cannot verify digest: failed to fetch GitHub release metadata for $repo"
+        return 1
+    fi
+
+    expected="$(printf '%s\n' "$release_json" | python3 -c '
+import json, sys
+name = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for asset in data.get("assets", []):
+    if asset.get("name") == name:
+        digest = asset.get("digest") or ""
+        if digest.startswith("sha256:"):
+            print(digest.split(":", 1)[1])
+        break
+' "$asset_name" 2>/dev/null || true)"
+    if [[ -z "$expected" ]]; then
+        log_error "No sha256 digest for $asset_name in GitHub release metadata for $repo"
+        return 1
+    fi
+
+    verify_asset_sha256 "$archive" "$expected" "$asset_name"
+}
+
 # Patch deployed consensus client configs: the base configs disable the MEV builder
 # by default. Uncomment/update the relevant lines and restart any running consensus
 # service so it picks up the builder endpoint.

@@ -75,7 +75,14 @@ if ! download_file "$COMMIT_BOOST_URL" "commit-boost.tar.gz"; then
     exit 1
 fi
 
-# Upstream publishes no checksum manifest (only per-asset sigstore bundles), so none is checked here.
+# Upstream publishes no checksum manifest (only per-asset sigstore bundles), so
+# verify the archive against the sha256 digest GitHub publishes for the release
+# asset before extracting.
+if ! verify_github_release_asset_digest "commit-boost.tar.gz" "Commit-Boost/commit-boost-client" "$COMMIT_BOOST_ASSET"; then
+    log_error "Refusing to extract unverified Commit-Boost archive"
+    rm -f commit-boost.tar.gz
+    exit 1
+fi
 
 # Extract the binary from the tarball
 log_info "Extracting Commit-Boost binary..."
