@@ -538,6 +538,16 @@ def _link_parts(target):
     return [p for p in _norm(target).split("/") if p not in ("", ".")]
 
 
+def _target_key(name, symlinks):
+    parts = _link_parts(name)
+    if not parts:
+        return None
+    parent = _resolve_parts([], parts[:-1], symlinks)
+    if parent is None:
+        return None
+    return "/".join(parent + [parts[-1]])
+
+
 def fail(message: str) -> None:
     sys.stderr.write(message + "\n")
     raise SystemExit(1)
@@ -582,13 +592,29 @@ if path.endswith((".tar.gz", ".tgz")):
                     fail(f"unsafe hardlink in archive: {member.name!r} -> {member.linkname!r}")
                 if _resolve_path(extracted_target, symlinks) is None:
                     fail(f"hardlink target escapes archive root: {member.name!r} -> {member.linkname!r}")
-                if _resolve_path(extracted_name, symlinks) is None:
+                resolved_name = _resolve_path(extracted_name, symlinks)
+                if resolved_name is None:
                     fail(f"hardlink escapes archive root: {member.name!r} -> {member.linkname!r}")
+                # A hardlink to a symlink is another name for the same symlink
+                # inode, so it must participate in later chain resolution too.
+                target_key = _target_key(extracted_target, symlinks)
+                if target_key is not None and target_key in symlinks:
+                    symlinks["/".join(resolved_name)] = list(symlinks[target_key])
+                else:
+                    symlinks.pop("/".join(resolved_name), None)
             else:
-                if _resolve_path(extracted_name, symlinks) is None:
+                resolved_name = _resolve_path(extracted_name, symlinks)
+                if resolved_name is None:
                     fail(f"archive member escapes archive root: {member.name!r}")
+                symlinks.pop("/".join(resolved_name), None)
             if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
                 fail(f"unsupported special file in archive: {member.name!r}")
+        # Links may point at symlinks that appear later in the archive; once the
+        # whole member list is known, re-resolve every link against the final map.
+        for name, target in list(symlinks.items()):
+            parent = name.split("/")[:-1]
+            if _resolve_parts(parent, list(target), symlinks) is None:
+                fail(f"symlink escapes archive root after extraction: {name!r} -> {'/'.join(target)!r}")
 elif path.endswith(".zip"):
     with zipfile.ZipFile(path) as zf:
         symlinks = {}
