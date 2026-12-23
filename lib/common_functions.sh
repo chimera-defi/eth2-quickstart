@@ -235,7 +235,7 @@ _service_status_from_show_props() {
             ;;
     esac
     case "$unit_file_state" in
-        enabled|enabled-runtime|alias|static|indirect|generated|transient)
+        enabled|enabled-runtime|linked|linked-runtime|alias|static|indirect|generated|transient)
             echo "stopped"
             ;;
         *)
