@@ -516,6 +516,7 @@ generate_changes() {
     # Mnemonic is fed on stdin so it never appears in /proc/<pid>/cmdline or ps.
     # The deposit CLI prompts for it when --mnemonic is omitted and reads from stdin.
     printf '%s\n' "$mnemonic" | "$launcher" "${args[@]}"
+    _validate_change_files "$target_dir" "$SELECTED_INDICES" "$WITHDRAWAL_ADDRESS" || return 1
     write_generation_manifest "$target_dir" || return 1
 }
 
@@ -599,6 +600,116 @@ for idx in indices:
 PYEOF
 }
 
+# Verify every record in every change file matches the expected withdrawal
+# address and that the files cover the expected validator indices exactly once.
+# Shared by generate and submit so a partial batch can never be reported as
+# successful or POSTed.
+_validate_change_files() {
+    local input_dir="$1"
+    local expected_indices_csv="$2"
+    local expected_address="$3"
+
+    if [[ -z "$expected_address" ]]; then
+        log_error "No withdrawal address available to validate generated change files."
+        return 1
+    fi
+
+    mapfile -t files < <(list_json_files "$input_dir")
+    if [[ ${#files[@]} -eq 0 ]]; then
+        log_error "No JSON files found in $input_dir"
+        return 1
+    fi
+
+    local -a expected_indices=()
+    local -a raw_expected=()
+    local token existing
+    if [[ -z "$expected_indices_csv" ]]; then
+        log_error "No validator indices available to validate generated change files."
+        return 1
+    fi
+    IFS=',' read -r -a raw_expected <<< "$expected_indices_csv"
+    for token in "${raw_expected[@]}"; do
+        token="${token//[[:space:]]/}"
+        if [[ -z "$token" ]]; then
+            log_error "Empty validator index in selection '$expected_indices_csv'. Aborting."
+            return 1
+        fi
+        for existing in "${expected_indices[@]}"; do
+            if [[ "$existing" == "$token" ]]; then
+                log_error "Duplicate validator index $token in selection '$expected_indices_csv'. Aborting."
+                return 1
+            fi
+        done
+        expected_indices+=("$token")
+    done
+    if [[ ${#expected_indices[@]} -eq 0 ]]; then
+        log_error "No validator indices available to validate generated change files."
+        return 1
+    fi
+
+    local -a observed_indices=()
+    local file file_addr file_idx expected_idx matched seen found
+    for file in "${files[@]}"; do
+        local -a file_addrs=()
+        mapfile -t file_addrs < <(_file_change_addresses "$file" 2>/dev/null || true)
+        if [[ ${#file_addrs[@]} -eq 0 ]]; then
+            log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
+            return 1
+        fi
+        for file_addr in "${file_addrs[@]}"; do
+            _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
+                log_error "Address check failed in generated file. Aborting submission."
+                return 1
+            }
+            if [[ "${file_addr,,}" != "${expected_address,,}" ]]; then
+                log_error "$(basename "$file") to_execution_address $file_addr does not match manifest withdrawal_address ($expected_address). Aborting."
+                return 1
+            fi
+        done
+
+        local -a file_indices=()
+        mapfile -t file_indices < <(_file_change_indices "$file" 2>/dev/null || true)
+        if [[ ${#file_indices[@]} -eq 0 ]]; then
+            log_error "Cannot read validator_index from $(basename "$file"). Aborting."
+            return 1
+        fi
+        for file_idx in "${file_indices[@]}"; do
+            matched=0
+            for expected_idx in "${expected_indices[@]}"; do
+                if [[ "$expected_idx" == "$file_idx" ]]; then
+                    matched=1
+                    break
+                fi
+            done
+            if [[ "$matched" -eq 0 ]]; then
+                log_error "$(basename "$file") validator_index $file_idx is not in manifest selection $expected_indices_csv. Aborting."
+                return 1
+            fi
+            for seen in "${observed_indices[@]}"; do
+                if [[ "$seen" == "$file_idx" ]]; then
+                    log_error "Duplicate validator_index $file_idx in generated change files. Aborting."
+                    return 1
+                fi
+            done
+            observed_indices+=("$file_idx")
+        done
+    done
+
+    for expected_idx in "${expected_indices[@]}"; do
+        found=0
+        for seen in "${observed_indices[@]}"; do
+            if [[ "$seen" == "$expected_idx" ]]; then
+                found=1
+                break
+            fi
+        done
+        if [[ "$found" -eq 0 ]]; then
+            log_error "Manifest validator_index $expected_idx is missing from generated change files. Aborting."
+            return 1
+        fi
+    done
+}
+
 preview_submission() {
     local input_dir="$1"
     local beacon_url="$2"
@@ -649,26 +760,6 @@ submit_changes() {
 
     validate_submission_manifest "$input_dir" || return 1
 
-    if [[ "$YES" != true ]]; then
-        printf '\n' >&2
-        local answer=""
-        printf '  Submit generated BLS-to-execution changes to %s? [y/N] ' "$beacon_url" >&2
-        if ! read -r answer; then
-            log_error "Cannot prompt for confirmation: stdin is closed. Re-run with --yes to submit non-interactively." >&2
-            return 1
-        fi
-        case "$answer" in
-            y|Y|yes|YES) ;;
-            *) log_warn "Submission aborted."; return 0 ;;
-        esac
-    fi
-
-    mapfile -t files < <(list_json_files "$input_dir")
-    if [[ ${#files[@]} -eq 0 ]]; then
-        log_error "No JSON files found in $input_dir"
-        return 1
-    fi
-
     local manifest_address manifest_indices
     manifest_address=$(python3 - "$input_dir/$MANIFEST_FILENAME" 2>/dev/null <<'PYEOF' || true
 import json, sys
@@ -693,54 +784,26 @@ PYEOF
         log_error "No validator indices in the manifest. Aborting."
         return 1
     fi
-    local -a manifest_index_list=()
-    IFS=',' read -r -a manifest_index_list <<< "$manifest_indices"
+    if [[ "$YES" != true ]]; then
+        printf '\n' >&2
+        local answer=""
+        printf '  Submit generated BLS-to-execution changes to %s? [y/N] ' "$beacon_url" >&2
+        if ! read -r answer; then
+            log_error "Cannot prompt for confirmation: stdin is closed. Re-run with --yes to submit non-interactively." >&2
+            return 1
+        fi
+        case "$answer" in
+            y|Y|yes|YES) ;;
+            *) log_warn "Submission aborted."; return 0 ;;
+        esac
+    fi
 
-    # Verify to_execution_address in EVERY record of every generated file before
-    # any POST (3rd checksum point), and require it to match the manifest.
+    # Verify every record's address and index, and that the files cover the
+    # manifest selection exactly once, before any POST (3rd checksum point).
+    # Sets `files` to the validated list.
+    _validate_change_files "$input_dir" "$manifest_indices" "$manifest_address" || return 1
+
     local file
-    for file in "${files[@]}"; do
-        local -a file_addrs=()
-        mapfile -t file_addrs < <(_file_change_addresses "$file" 2>/dev/null || true)
-        if [[ ${#file_addrs[@]} -eq 0 ]]; then
-            log_error "Cannot read to_execution_address from $(basename "$file"). Aborting."
-            return 1
-        fi
-        local file_addr
-        for file_addr in "${file_addrs[@]}"; do
-            _verify_withdrawal_address "$file_addr" "$(basename "$file") to_execution_address" || {
-                log_error "Address check failed in generated file. Aborting submission."
-                return 1
-            }
-            if [[ "${file_addr,,}" != "${manifest_address,,}" ]]; then
-                log_error "$(basename "$file") to_execution_address $file_addr does not match manifest withdrawal address $manifest_address. Aborting."
-                return 1
-            fi
-        done
-
-        local -a file_indices=()
-        mapfile -t file_indices < <(_file_change_indices "$file" 2>/dev/null || true)
-        if [[ ${#file_indices[@]} -eq 0 ]]; then
-            log_error "Cannot read validator_index from $(basename "$file"). Aborting."
-            return 1
-        fi
-        local file_idx expected_idx matched
-        for file_idx in "${file_indices[@]}"; do
-            matched=0
-            for expected_idx in "${manifest_index_list[@]}"; do
-                expected_idx="${expected_idx//[[:space:]]/}"
-                if [[ "$expected_idx" == "$file_idx" ]]; then
-                    matched=1
-                    break
-                fi
-            done
-            if [[ "$matched" -eq 0 ]]; then
-                log_error "$(basename "$file") validator_index $file_idx is not in manifest selection $manifest_indices. Aborting."
-                return 1
-            fi
-        done
-    done
-
     local submitted=0
     local failed=0
     for file in "${files[@]}"; do
