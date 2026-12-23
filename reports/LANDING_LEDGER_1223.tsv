@@ -1,0 +1,185 @@
+branch	sha	class	evidence
+lane/rv-gaps-eth2-quickstart-swarm	0a74a07975254da0b3cac7b5d4657ef174b454c3	UNSURE	merge-tree conflict vs master (4)
+lane/rv2-gaps-eth2-quickstart-swarm	432c39770d09fc9aeb830740cf76b8696fe73937	UNSURE	merge-tree conflict vs master (5)
+lane/rv-eth2qs-docs-consolidation-rules-swarm	791ddf74f4e7ebe1bffd9e9ddb3d682147aa1bf2	UNSURE	merge-tree conflict vs master (2)
+lane/rv-eth2qs-frontend-tooling-hub-swarm	392f8d3c99427fad72b645b2c81d17f0aa3401da	UNSURE	merge-tree conflict vs master (1)
+lane/rv-eth2qs-tests-change-prepare-swarm	36580ded27325d76269ce00a519970efa1325fca	UNSURE	merge-tree conflict vs master (1)
+lane/rv-clean-eth2-quickstart-swarm	502ffb541396bc2ea24c3ce665886b8b18b47e0c	UNSURE	merge-tree conflict vs master (6)
+lane/rv-bugs-eth2-quickstart-swarm	b6a00d80196f002355e87f01ce2b62b7474aef18	UNSURE	merge-tree conflict vs master (1)
+lane/hunt-eth2-quickstart-swarm	1558e292bcb83bb436514e684d0176de7c486d98	UNSURE	merge-tree conflict vs master (2)
+lane/hunt-eth2-quickstart-train	1558e292bcb83bb436514e684d0176de7c486d98	copy-of:lane/hunt-eth2-quickstart-swarm	identical tip tree 707748f
+lane/tests-eth2-quickstart-swarm	9b7fbfb49c48221fb69fb290ef79708ded5491c3	in-main	git cherry: 0/3 commits not in master
+land/eth2-quickstart-1215	60f1e4109917ea94eddfb04eebc3b89791300be3	LAND	clean merge; 2/6 commits not in master; 31 files; merged as c69e711
+lane/rv-land-eth2-quickstart-1215-swarm	7453a02741b67bd5a9e466cccf3e0d12200e7460	UNSURE	merge-tree conflict vs master (4)
+lane/rv-trim-eth2-329-1215-swarm	f2670274b4a932972d88ab5ebeae23e1674768b3	UNSURE	merge-tree conflict vs master (8)
+lane/rv-fix-trim-eth2-329-1215-swarm	4f8449402c16c13ce91afba92e38fc780c1ed34d	UNSURE	merge-tree conflict vs master (8)
+lane/rv-eth2-post-merge-329-1215-swarm	48d8b344b3aebbd22bf22f4468f33f39640b9273	in-main	git cherry: 0/2 commits not in master
+lane/rv-fix-eth2-ci-wire-1215-swarm	3b4d916e23089a38ae312bb1d84d79b599518ce5	in-main	git cherry: 0/4 commits not in master
+land/eth2-post-329-1215	c256202419eac7e93158dc829809b20fd112051e	in-main	git cherry: 0/5 commits not in master
+lane/rv-gaps-eth2-quickstart-r2-swarm	8cee52605d208690153d0e138d5cbef7fd72a21b	UNSURE	merge-tree conflict vs master (1)
+lane/audit-eth2-quickstart-r2-swarm	67e3c07e43dd048cf6cab3cb53126c0015b685b3	UNSURE	merge-tree conflict vs master (2)
+lane/rv-hunt-eth2-quickstart-r2-swarm	c6c2e41a468a2aebe55c2a70b37098675f3c00fc	UNSURE	merge-tree conflict vs master (1)
+lane/rv-audit-eth2-quickstart-r2-swarm	2f8ba0207c7e52cc24593801236c50179c7ea92e	UNSURE	merge-tree conflict vs master (3)
+lane/hunt-eth2-quickstart-r2-cont-swarm	766f4e226fd2ef9958dccbd153a06da45bc0b0ad	UNSURE	merge-tree conflict vs master (1)
+lane/audit-eth2-quickstart-t12170-swarm	bcf6901196329e61a70c59c11cc340a15a9ab825	in-main	git cherry: 0/1 commits not in master
+lane/hunt-eth2-quickstart-t12170-swarm	055f9686fa5457c8fb9cfaa6beaf47fa091109bf	in-main	git cherry: 0/1 commits not in master
+lane/gaps-eth2-quickstart-t12170-swarm	2b919373d4458207e16c607cbaac3aaf8d5545e1	in-main	git cherry: 0/1 commits not in master
+lane/slim-eth2-quickstart-t12170-swarm	40e50aaf87e2c936e19711163b9080dc37e2493d	in-main	git cherry: 0/5 commits not in master
+lane/edge-eth2-quickstart-t12170-swarm	f60d323e5e59fc5ffd7db8b2f68376a6ab595af0	in-main	git cherry: 0/11 commits not in master
+lane/sec-eth2-quickstart-t12170-swarm	38352a3c778011aa5e594d8667af1b33dc70a9ea	UNSURE	merge-tree conflict vs master (4)
+lane/perf-eth2-quickstart-t12170-swarm	7beb764111461cb5e3a553eebf8c678087fa8ec3	UNSURE	merge-tree conflict vs master (4)
+lane/hunt-eth2-quickstart-r2-cont-cont-swarm	12f5311d9b4987d365850f818cada2cea4a3564b	in-main	git cherry: 0/2 commits not in master
+lane/docs-eth2-quickstart-t12170-swarm	c018dd9369a2337c548f5e9b0e56c94bffc7e082	in-main	git cherry: 0/3 commits not in master
+lane/rv-sec-eth2-quickstart-t12170-swarm	5cc40bc3bfb8c94ee5df8e246e8b7dc25f07a6c1	UNSURE	merge-tree conflict vs master (4)
+lane/audit-eth2-quickstart-r2-cont-swarm	b85aaa599018e087b3ddf38135271d05c9ff823e	in-main	git cherry: 0/4 commits not in master
+lane/docs-eth2-quickstart-r3-swarm	f3ec87880b7fb178c8f028c0c0c858ad111e0960	in-main	git cherry: 0/1 commits not in master
+lane/gaps-eth2-quickstart-r3-swarm	b5ac9915e2a2af1cc38666379061766b39c44c4f	in-main	git cherry: 0/1 commits not in master
+lane/rv-gaps-eth2-quickstart-r3-swarm	71dcb57df4bc6980d45b8756ade0caf8849414b8	UNSURE	merge-tree conflict vs master (1)
+lane/edge-eth2-quickstart-r3-swarm	36641995b0c6e64351b8c2dd18b14153bc2e82ca	in-main	git cherry: 0/3 commits not in master
+lane/rv-edge-eth2-quickstart-r3-swarm	f4f89e7008fe4c8e02b3eeca725d8d9d295b6a76	UNSURE	merge-tree conflict vs master (2)
+lane/pass-review-eth2-quickstart-1218-swarm	ca3cbfc88cef5d7a8ca1d1e780e18aaa9343c834	in-main	git cherry: 0/1 commits not in master
+lane/rv-pass-review-eth2-quickstart-1218-swarm	5b241aa6f0cbc62c59437606830017cd03071965	UNSURE	merge-tree conflict vs master (2)
+lane/pass-deslop-eth2-quickstart-1218-swarm	88a891728ddb51c4639779fb3ad0449b93b30a3e	in-main	git cherry: 0/1 commits not in master
+lane/audit-eth2-quickstart-r4-swarm	950c43077eb8c93980d7494ab8a7bcbba43095de	in-main	git cherry: 0/1 commits not in master
+lane/perf-eth2-quickstart-r4-swarm	cf3d73fa0e4b6219c33af8e0047c069d25fcf5ae	in-main	git cherry: 0/1 commits not in master
+lane/sec-eth2-quickstart-r4-swarm	3b2b87c5344fa4846b36c8ebe7c42693382e6735	UNSURE	merge-tree conflict vs master (2)
+lane/hunt-eth2-quickstart-r3-retry-swarm	9caf76b7173460e59a6d3f07f3add96cf282a58c	UNSURE	merge-tree conflict vs master (2)
+lane/hunt-eth2-quickstart-r3-retry-train	9caf76b7173460e59a6d3f07f3add96cf282a58c	copy-of:lane/hunt-eth2-quickstart-r3-retry-swarm	identical tip tree 0e3e72d
+lane/hunt-eth2-quickstart-r3-train	9caf76b7173460e59a6d3f07f3add96cf282a58c	copy-of:lane/hunt-eth2-quickstart-r3-retry-swarm	identical tip tree 0e3e72d
+lane/hunt-eth2-quickstart---help-swarm	aed0309075728b1d5baf03a2585443693a10a4e2	UNSURE	merge-tree conflict vs master (2)
+lane/sec-eth2-quickstart---help-swarm	7ad9bd18b8bf50d59d58451908674ff6df673975	in-main	git cherry: 0/1 commits not in master
+lane/rv-sec-eth2-quickstart---help-swarm	977a5cddd38dc29d370572c139599bc3623b9f1e	UNSURE	merge-tree conflict vs master (3)
+lane/hunt-eth2-quickstart-1218z-swarm	e65650c4f1940bcf25e47b8bccec0be8b951fe53	UNSURE	merge-tree conflict vs master (2)
+lane/sec-eth2-quickstart-1218z-swarm	32cda4beda81689330805830fb9d117de07cbdc5	UNSURE	merge-tree conflict vs master (2)
+lane/hunt-eth2-quickstart-t12182-swarm	943f45ec0d03302d768e8d4f615229b4984a8637	UNSURE	merge-tree conflict vs master (1)
+lane/hunt-eth2-quickstart-t12182-train	943f45ec0d03302d768e8d4f615229b4984a8637	copy-of:lane/hunt-eth2-quickstart-t12182-swarm	identical tip tree 734ee48
+lane/sec-eth2-quickstart-t12182-swarm	47216fa52efa5b3e1641556eb781acc65bbeaa0e	UNSURE	merge-tree conflict vs master (8)
+lane/bundle-eth2-quickstart-12182153-swarm	1cf8734ebda516668c16618101173a96b1bb9922	UNSURE	merge-tree conflict vs master (7)
+lane/bundle-eth2-quickstart-12182153-train	1cf8734ebda516668c16618101173a96b1bb9922	copy-of:lane/bundle-eth2-quickstart-12182153-swarm	identical tip tree 2c2dc74
+lane/kepler-quickstart-355-cache-fixture-1219-swarm	61e7face83938b59f6461d60c1816b4e52a5d1c4	in-main	git cherry: 0/5 commits not in master
+lane/sec-eth2-quickstart-t12182-retry-swarm	4b1035fe176b47d0ce86ce9e0949f36d24e0d3b5	UNSURE	merge-tree conflict vs master (8)
+lane/sec-eth2-quickstart-t12182-retry-train	4b1035fe176b47d0ce86ce9e0949f36d24e0d3b5	copy-of:lane/sec-eth2-quickstart-t12182-retry-swarm	identical tip tree 74c4a5e
+lane/sec-eth2-quickstart-t12182-train	4b1035fe176b47d0ce86ce9e0949f36d24e0d3b5	copy-of:lane/sec-eth2-quickstart-t12182-retry-swarm	identical tip tree 74c4a5e
+lane/rv-sec-eth2-quickstart-t12182-retry-swarm	d87854e8cf9acec7673165ff0c6549f4eec28602	UNSURE	merge-tree conflict vs master (8)
+lane/sec-eth2-quickstart-r1220-swarm	5c834e834623ff143244ab12b57c958adc346b6e	UNSURE	merge-tree conflict vs master (3)
+lane/sec-eth2-quickstart-r1220-train	5c834e834623ff143244ab12b57c958adc346b6e	copy-of:lane/sec-eth2-quickstart-r1220-swarm	identical tip tree b43dbab
+lane/rv-sec-eth2-quickstart-r1220-swarm	1e5c569a963d81f0fec9aa70e9ce109f6af8660f	UNSURE	merge-tree conflict vs master (3)
+lane/rv-land-eth2-quickstart-1220-swarm	7502af2f9e25b3f19ebef92f4bcd2435b71994f3	LAND	clean merge; 1/1 commits not in master; 1 files; merged as fa5ac32
+lane/res-hunt-eth2-quickstart-r3-retry-swarm	d1832ac678dec81cf9e427facc49ce2ed1784f4f	in-main	tree identical to merge-base 994019c
+lane/rv-res-hunt-eth2-quickstart-t12182-swarm	937e50a136afe8cd264ccd6312e5e3b20fc6d823	UNSURE	merge-tree conflict vs master (5)
+lane/res-hunt-eth2-quickstart-r3-retry-2-swarm	ff469de2a69f9f5616499749a202ce4edb64e46a	in-main	tree identical to merge-base 994019c
+lane/res-bundle-eth2-quickstart-12182153-2-swarm	a3bc8c34c7fe25e9abdd4e7fd2b59085fe30fd60	in-main	tree identical to merge-base 994019c
+lane/res-bundle-eth2-quickstart-12182153-rq-swarm	32b661cc40404e7b8f5b0b0e9d8ba941a2f2565d	in-main	tree identical to merge-base 994019c
+lane/res-sec-eth2-quickstart-t12182-retry-swarm	ea9f979dd6a59980ee12c44bc274617fa14df809	UNSURE	merge-tree conflict vs master (1)
+lane/res-sec-eth2-quickstart-r1220-2-swarm	fd06d2bee7dcb2a4b324f824b0b819112596c54f	UNSURE	merge-tree conflict vs master (1)
+lane/res-sec-eth2-quickstart-t12182-retry-2-swarm	f28cf84de326277d2ddf8772dc397a83a0dc2e53	UNSURE	merge-tree conflict vs master (2)
+lane/res-sec-eth2-quickstart-t12182-2-swarm	13c2f06e012c8b15ec7511b81e15c0a050e54588	UNSURE	merge-tree conflict vs master (2)
+lane/sec-eth2-quickstart-20261221-swarm	76c5c64a99286effca334490b7a9cbeb84a7ad97	in-main	git cherry: 0/1 commits not in master
+lane/rv-hunt-eth2-quickstart-20261221-swarm	6f7b845afc007c83c9d4465b179598f1600c0cf6	report-only	1 report/doc files only: docs/audit/REVIEW-2026-12-21-prysm-exit.md,
+lane/res-hunt-eth2-quickstart-swarm	884f0d17a61463cd256d0c1b55a60b3c91950712	LAND	clean merge; 1/1 commits not in master; 2 files; merged as d755681
+lane/eth2-ci-e2e-1222-swarm	dd31c2f818434bc9d11655344e8c9cdf318db2ac	report-only	1 report/doc files only: CI_50713926519_REPORT.md,
+lane/eth2-ci-e2e-1222-train	f3fbf98ab89e1dc07bfb3666d59b4d4bca8b43a1	report-only	1 report/doc files only: CI_50713926519_REPORT.md,
+lane/rb-eth355-1222-swarm	8e9898c82049756113d0e639e5f57d82d72b3b94	in-main	tree identical to merge-base 88b23d5
+lane/eth2-geth-cors-1222-swarm	4e2948ba35a4fd8048c1f5a90cf4f42bd6f38c86	in-main	git cherry: 0/1 commits not in master
+lane/eth2-merge-config-mode-1222-swarm	b05034277af02bc58b0634cb09f42f7b90c66805	in-main	git cherry: 0/1 commits not in master
+lane/eth2-erigon-api-1222-swarm	ebce949baea47a57c0920ab025ad72bfe36de29e	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-validator-wd-1222-swarm	8103e0590e85160cae7101d895812563d81d9761	LAND	clean merge; 1/1 commits not in master; 4 files; merged as 5b18141
+lane/eth2-ufw-phase2-1222-swarm	563924b86fbb124e4e4a1c9bf09493496b28a0a8	in-main	git cherry: 0/1 commits not in master
+lane/eth2-e2e-eth1-restore-1222-swarm	515df5a4a5c73be15299cca55d1f87f714ece8ce	in-main	git cherry: 0/1 commits not in master
+lane/eth2-land-stuck-1222-swarm	cc78020df2fb0f00a1441d43db0eadae52bb4d38	report-only	1 report/doc files only: docs/audit/LANDING-2026-12-22.md,
+lane/eth2-land-stuck-1222-train	e01f57a9b00c59c2e5273e9f783531c9325f4a1c	report-only	1 report/doc files only: docs/audit/LANDING-2026-12-22.md,
+lane/ca-eq-proxy-1222-swarm	1d37a254c2666fc4b0440eacf27b38684a1b9da9	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-validator-mgmt-1222-swarm	2cd953842bf8a4ba49ce205197998070c94ea191	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-mcp-1222-swarm	886314bdc66a51b8569bd5b1246fd214aea22f1c	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-update-purge-1222-swarm	5637c4954e1fc572f17168baf1e18c8bced1eb85	LAND	clean merge; 1/1 commits not in master; 7 files; merged as 17fe35d
+lane/ca-eq-update-purge-1222-train	5637c4954e1fc572f17168baf1e18c8bced1eb85	copy-of:lane/ca-eq-update-purge-1222-swarm	identical tip tree e76ea3a
+lane/eth2-e2e-1222-swarm	b8c0ce7c7a1666334270a8f89d93056c5031d330	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-validator-wd-1222-train	814a3b53754c511d5a2d08bcf8fc0e54b6757cf0	copy-of:lane/ca-eq-validator-wd-1222-swarm	identical tip tree 4facf3e
+lane/res-ca-eq-validator-wd-1222-swarm	814a3b53754c511d5a2d08bcf8fc0e54b6757cf0	copy-of:lane/ca-eq-validator-wd-1222-swarm	identical tip tree 4facf3e
+lane/ca-eq-proxy-1222-train	390341e73ba35ce4f978be34216d09f63033fbb8	in-main	git cherry: 0/1 commits not in master
+lane/sec-eth2-quickstart-20261221-again-rq-swarm	5237c4d0d4a32bb9def9b866850e9ae95c33740f	in-main	git cherry: 0/1 commits not in master
+lane/rv-eth2-merge-config-mode-1222-retry-swarm	9964bf52e5fb24291eb67910c12c09e7d6660834	UNSURE	merge-tree conflict vs master (2)
+lane/rv-eth2-e2e-eth1-restore-1222-swarm	ef0a4c25db089b3f5b8a3214588d23cbeb7e1283	LAND	clean merge; 1/2 commits not in master; 2 files; merged as 25ed925
+lane/rv-eth2-ufw-phase2-1222-swarm	28f7b1710f19b8ebfb5119afe3bf0640dc4fa58a	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-ufw-phase2-1222-train	9d47a4d42aa50e7763e4d07c82d2116675a45465	in-main	git cherry: 0/1 commits not in master
+lane/rv-ca-eq-mcp-1222-swarm	f79f625fbcdb8d4e0383237cf40ba2247017f257	LAND	clean merge; 1/2 commits not in master; 3 files; merged as 247c42d
+lane/rv-ca-eq-validator-mgmt-1222-swarm	4bb11fd46098563a54f1f6df937e76d81d6dc45d	UNSURE	merge-tree conflict vs master (1)
+lane/rv-sec-eth2-quickstart-20261221-again-swarm	07f351d0e87bf397096835042494dc78c8a86a2b	UNSURE	merge-tree conflict vs master (1)
+lane/rv-eth2-e2e-1222-swarm	9ea9f0651410eef581dfc3aae45a40219c493a40	UNSURE	merge-tree conflict vs master (2)
+lane/res-ca-eq-update-purge-1222-swarm	20ce0fb8f142d1bb9b797ed33c22a8681e87ef93	copy-of:lane/ca-eq-update-purge-1222-swarm	identical tip tree e76ea3a
+lane/redo-eth2-consol-1222-retry-swarm	7103336b9623b0da3b6e26479fb071e85d7ef2b7	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-mcp-1222-train	bc78264e157cbf0507429d759507e9cb1eafc087	in-main	git cherry: 0/1 commits not in master
+lane/ca-eq-validator-mgmt-1222-train	d14f5d653e5d28940dda10e41682af85479c6a7e	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-test-validate-1222-swarm	b1c73aded1a6b2c78924d4c63a43c5ece51dcd8b	LAND	clean merge; 1/1 commits not in master; 1 files; merged as b45c711
+lane/eth2-merge-config-mode-1222-train	f29592ceb659d2fe352335621bc035e3138daa73	UNSURE	merge-tree conflict vs master (2)
+lane/sec-eth2-quickstart-20261221-again-train	11e628e6f6f2ab801deeb752233e2ebb73d5eae5	UNSURE	merge-tree conflict vs master (1)
+lane/redo-eth2-consol-1222-train	c6bd70c3f7d30dbc73bc4235db06cd9a7c7069eb	in-main	merge-tree clean, result tree == master tree
+lane/eth2-ci-e2e-1222-again-swarm	cab824b92be8faac8af83c5dcfa7c9664c76ba31	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-pr377-findings-1222-swarm	9272fbfaa8b6a9fd2c26c1d965b9326faaf570a6	UNSURE	merge-tree conflict vs master (3)
+lane/eth2-erigon-api-1222-train	a92caff3168b33afb083ed8ece25c9256cd8fc62	in-main	git cherry: 0/1 commits not in master
+lane/eth2-geth-cors-1222-train	b9323833015dec2c9e7b10ae6d078f483b73e3d0	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-e2e-1222-train	0ce7462d9074da497621e76a891b501224a5721d	UNSURE	merge-tree conflict vs master (2)
+lane/eth2-e2e-eth1-restore-1222-train	145754ac7a8935c79d9e293b995703da17300f8c	in-main	git cherry: 0/1 commits not in master
+lane/eth2-ci-e2e-1222-again-train	33bd8135d794f5f705256fbc9725113366a5005d	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-pr377-findings-1222-train	1929dbbfb674e0a84ad5228a20a566d8e91749fa	UNSURE	merge-tree conflict vs master (3)
+lane/eth2-test-validate-1222-train	b39df1d3ecf2da5fc6f81f3c9518cb922a5050ea	LAND	clean merge; 1/1 commits not in master; 1 files; merged as a2a374a
+lane/merged-sw-eth2-quickstart-3b473c-train	7309f5b9ffa83011e74b622808404b693190bf7a	UNSURE	merge-tree conflict vs master (3)
+lane/eth2-e2e-red-1222-swarm	0d42b1ee5f379e68eecbdc93b22eacf7994897d0	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-e2e-red-1222-train	0d42b1ee5f379e68eecbdc93b22eacf7994897d0	copy-of:lane/eth2-e2e-red-1222-swarm	identical tip tree bcba76a
+lane/merged-sw-eth2-quickstart-3b473c-swarm	018946848a833ceab9b1b8cbf9db7668486950e9	UNSURE	merge-tree conflict vs master (3)
+lane/rv-merged-sw-eth2-quickstart-3b473c-swarm	ba4bfb67d87eaaf41e8afb74dca378c599d1e267	UNSURE	merge-tree conflict vs master (4)
+lane/rv-eth2-ci-e2e-1222-again-swarm	4e56126acee6c8f52cbb7afc06e299e6608c8a69	UNSURE	merge-tree conflict vs master (1)
+lane/rv-eth2-test-validate-1222-swarm	62bdc0011bd10eebeac2310e06e284d5f1edac4f	in-main	tree identical to merge-base 88b23d5
+lane/eth2-pr-mev-doctor-1222-swarm	d0a2d342c55bebbaa8d3b269b564fad4e1cc1d5b	copy-of:lane/merged-sw-eth2-quickstart-3b473c-swarm	identical tip tree e4feac2
+lane/rv-eth2-pr377-findings-1222-swarm	48c25dfa59520d12253b5c918e53d58fb45045bc	UNSURE	merge-tree conflict vs master (3)
+lane/eth2-pr-e2e-helpers-1222-swarm	ffea08a0aaedf0dc54f31d0237839eca5d91d4cf	copy-of:lane/eth2-ci-e2e-1222-again-swarm	identical tip tree 6d8ff29
+lane/eth2-cb-signer-jwt-1222-swarm	d2b7fa6cea5a25ff70a7e86da392798b3ba00b2f	in-main	git cherry: 0/1 commits not in master
+lane/eth2-e2e-1222-again-swarm	e0435c730f520cf709c91f98ab2662f653cc828e	UNSURE	merge-tree conflict vs master (1)
+land/merged-sw-3b473c-12221208	91498484aad59055eb32960ae4eab6a6bc3edaf6	UNSURE	merge-tree conflict vs master (4)
+lane/rv-sec-eth2-quickstart-20261221-swarm	6194f7051b7bf5d511933663e8b0eb072768dfb8	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-ci-e2e-1222-again2-swarm	26265dbea9b9d78686af0b4022bcd0dd84d4f3c9	report-only	1 report/doc files only: CI_50713926519_REPORT.md,
+lane/eth2-erigon-api-1222-again-swarm	b38c051d7c98761c3548e24b0555fdc3dcc9c378	LAND	clean merge; 1/1 commits not in master; 5 files; merged as 7961d1c
+lane/eth2-ci-e2e-1222-again2-train	b1264015ea68f5b0a21e548807de199aa5a5e4fd	report-only	1 report/doc files only: CI_50713926519_REPORT.md,
+lane/eth2-e2e-eth1-restore-1222-again-train	02faf499e4a47b8969a9e23b332573b8ad14aa02	report-only	1 report/doc files only: artifacts/eth2-e2e-eth1-restore-1222-again-report.md,
+lane/eth2-pr-e2e-helpers-1222-again-train	0c8b412b370a5a7f62077167e57299147a1551d9	in-main	git cherry: 0/1 commits not in master
+lane/eth2-e2e-eth1-restore-1222-again-swarm	04d1be836f387dca4538a7f0ea6768503f22a2ef	report-only	1 report/doc files only: artifacts/eth2-e2e-eth1-restore-1222-again-report.md,
+lane/res-eth2-e2e-red-1222-swarm	86dadf00c29020da4bfb92e4220730f09d938d77	UNSURE	merge-tree conflict vs master (3)
+lane/rv-eth2-pr-e2e-helpers-1222-again-swarm	5db309063641ae8cfaf661b60d13b2731e06e872	report-only	1 report/doc files only: REVIEW_rv-eth2-pr-e2e-helpers-1222-again.md,
+lane/rv-eth2-erigon-api-1222-again-swarm	45c08ddaf28847d2394eb39eb724c4979fbabaee	LAND	clean merge; 2/2 commits not in master; 5 files; merged as 0a21731
+lane/eth2-geth-cors-1222-again-retry-swarm	dab7f5bb09584341f0e6a994569ee3edffa6fa13	report-only	1 report/doc files only: artifacts/eth2-geth-cors-1222-again-retry-report.md,
+lane/rv-eth2-e2e-eth1-restore-1222-again-swarm	d44e6213f94af577180d87ddcec13b7a3bbf455a	report-only	1 report/doc files only: artifacts/eth2-e2e-eth1-restore-1222-again-report.md,
+lane/rv-eth2-ci-e2e-1222-again2-swarm	fa3cf68a963e22b6b5eb53b07a6efd6fb916b708	report-only	2 report/doc files only: CI_50713926519_REPORT.md,REVIEW_REPORT.md,
+lane/res-eth2-e2e-1222-again-swarm	05f74875294166c784b0e7412a511873b184aa13	LAND	clean merge; 2/2 commits not in master; 1 files; merged as 65c5aeb
+lane/eth2-e2e-1222-again-train	c61d1e7ac2dc8c68ecbf6d707c9b7f8ad77de5b3	LAND	clean merge; 2/2 commits not in master; 1 files; merged as bc14aea
+lane/eth2-mev-render-1222-again-retry-swarm	d52a0b64cd328515bbe903fd5ab4714e75e586ca	report-only	1 report/doc files only: REPORT.md,
+lane/rv-eth2-mev-render-1222-again-retry-swarm	a8710ba255b80de151fe151f9f4207442993bf23	UNSURE	merge-tree conflict vs master (1)
+lane/eth2-geth-cors-1222-again-train	c5161df5b792ff7653c35880d8642a3e5fece147	report-only	1 report/doc files only: artifacts/eth2-geth-cors-1222-again-retry-report.md,
+lane/eth2-e2e-signer-nimbus-1222-train	8f0e36f78fb468750cba2a5f601e4290cfd332bf	UNSURE	merge-tree conflict vs master (1)
+lane/res-eth2-e2e-signer-nimbus-1222-swarm	8f0e36f78fb468750cba2a5f601e4290cfd332bf	copy-of:lane/eth2-e2e-signer-nimbus-1222-train	identical tip tree 88b1d3a
+lane/rv-eth2-e2e-signer-nimbus-1222-swarm	3fc3b472df3297c5c5b1ea6a920bf54aa3f380fe	LAND	clean merge; 1/1 commits not in master; 14 files; merged as 4e35729
+lane/rv-eth2-e2e-red-1222-swarm	aa34928d6f38176f5bfc51eb35f06f84293d09c3	report-only	1 report/doc files only: status/review-rv-eth2-e2e-red-1222.md,
+lane/eth2-e2e-signer-nimbus-1222-swarm	143fef24cf6d75824c6a127948d05237584e6813	in-main	merge-tree clean, result tree == master tree
+lane/rb-land-eth2-quickstart-eth2-e2e-signer-nimbus-1222-d4f60053-swarm	7a6a768388618c2899c0c6b918161c6923536258	in-main	merge-tree clean, result tree == master tree
+lane/land-eth2-quickstart-12221648-swarm	c99fb94606263de96ca30c09dd9e382ec3e2a315	in-main	merge-tree clean, result tree == master tree
+lane/land-eth2-quickstart-12221648-train	c99fb94606263de96ca30c09dd9e382ec3e2a315	in-main	merge-tree clean, result tree == master tree
+lane/eth2-land-stuck-1222-again-swarm	075fb14bf61714dd6833e64c77a11f896710172a	in-main	git cherry: 0/1 commits not in master
+lane/eth2-land-stuck-1222-again-train	075fb14bf61714dd6833e64c77a11f896710172a	in-main	git cherry: 0/1 commits not in master
+lane/rv-eth2-land-stuck-1222-again-swarm	bc30f19056eaf2151588e8378b8cdf33391160c5	report-only	2 report/doc files only: docs/audit/LANDING-2026-12-22.md,docs/audit/REVIEW-2026-12-22-landing.md,
+lane/land-eth2-quickstart-12222101-swarm	91560b92e6b9ea419bd70a42718a9b934d239daa	in-main	git cherry: 0/1 commits not in master
+land/eth2-quickstart-1220	0f96560227221b6b9015d8840ce87e53ddefd8a8	in-main	tree identical to merge-base c169826
+land/eth2-quickstart-1221	0f96560227221b6b9015d8840ce87e53ddefd8a8	in-main	tree identical to merge-base c169826
+land/eth2-quickstart-1222181030797	f31eb387171dfdc3f1802009ba01d85c4c1c3b65	LAND	clean merge; 1/2 commits not in master; 5 files; merged as a653691
+land/eth2-quickstart-1222181031611	97ffcf54dba4877402518a9fbc9531ab11390486	report-only	1 report/doc files only: artifacts/eth2-geth-cors-1222-again-retry-report.md,
+land/eth2-quickstart-1222181031992	a09c9b5a182bbaa09ec6a092c87841cf10c20b06	report-only	1 report/doc files only: REPORT.md,
+land/eth2-quickstart-1222212327392	5e5e3644d584bd048de18f1bf36ead516fa78321	in-main	tree identical to merge-base c169826
+lane/eth2-mev-render-1222-again-train	84b294ee81ef77a9dd9f025d13a1f0ab974df0c7	report-only	1 report/doc files only: REPORT.md,
+lane/eth2-erigon-api-1222-again-train	d08a576d39f91e910067bc757e5793a40231e463	LAND	clean merge; 2/2 commits not in master; 5 files; merged as 89d93c8
+lane/rv-res-eth2-e2e-signer-nimbus-1222-swarm	c75c77f326be6ba0e4bb4c6cdd76ff5e34e839ac	UNSURE	merge-tree conflict vs master (1)
+lane/res-eth2-mev-render-1222-again-swarm	68778c5705bf930f4106824bf6803889a7487441	LAND	clean merge; 3/3 commits not in master; 1 files; merged as 212f1ba
+lane/hunt-eth2-quickstart-t122223-swarm	455bc27853d8a4b759be4ad735bf318631caa858	LAND	clean merge; 1/1 commits not in master; 2 files; merged as 9e8355f
+lane/hunt-eth2-quickstart-t122223-train	455bc27853d8a4b759be4ad735bf318631caa858	copy-of:lane/hunt-eth2-quickstart-t122223-swarm	identical tip tree 79e5607
+lane/rv-hunt-eth2-quickstart-t122223-swarm	455bc27853d8a4b759be4ad735bf318631caa858	copy-of:lane/hunt-eth2-quickstart-t122223-swarm	identical tip tree 79e5607
+lane/res-eth2-mev-render-1222-again-cont-swarm	c2090abad2939a936369a966ed53c204b41d634f	LAND	clean merge; 4/4 commits not in master; 1 files; merged as 6ec830a
+lane/sweepland-eth2-quickstart-1223-swarm	8d0f0062f408a338c0d0f042e6855be119984e2b	report-only	1 report/doc files only: reports/LANDING_LEDGER_1223.tsv,
+lane/rv-sweepland-eth2-quickstart-1223-swarm	0a4cff653abebdacbe7827b1d76e8788656bf2a1	report-only	2 report/doc files only: reports/LANDING_LEDGER_1223.tsv,reports/REVIEW_LANDING_LEDGER_1223.md,
+lane/sweepland-eth2-quickstart-1223-train	47c2c99460fbacecc0fb4cb6504178b9d79b943e	report-only	1 report/doc files only: reports/LANDING_LEDGER_1223.tsv,

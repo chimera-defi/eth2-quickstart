@@ -12,7 +12,7 @@
 #   ./install_dependencies.sh --phase2     # Non-root: user-level tools (Rust)
 #   ./install_dependencies.sh --test       # Test env (shellcheck, systemd, aide, cron, fail2ban)
 #   ./install_dependencies.sh --base       # Base packages only
-#   ./install_dependencies.sh --production # Legacy alias (same as --phase1, for Docker/CI)
+#   ./install_dependencies.sh --production # Legacy combined mode: Phase 1 + Phase 2 (Docker/CI)
 
 set -Eeuo pipefail
 
@@ -112,12 +112,10 @@ apt_update() {
 }
 
 # =============================================================================
-# SHARED PHASE1 / PRODUCTION STEPS
+# PHASE STEPS
 # =============================================================================
-# install_phase1() and install_production() both install the same root-level
-# apt/snap/time-sync stack (production is the legacy Docker/CI combined mode
-# that runs Phase 1 + Phase 2 together). These helpers are the single copy of
-# that logic; both callers keep their own EUID guards/conditionals untouched.
+# install_production() delegates to install_phase1() and install_phase2(), so
+# there is a single implementation of each installation phase.
 
 # apt_update + base packages + Phase 1 system packages.
 install_phase1_apt_stack() {
@@ -140,9 +138,8 @@ enable_unattended_security_upgrades() {
 }
 
 # Go + certbot via snap (skipped in Docker/CI or when snap is unavailable).
-# EUID-branched so it's safe to call from a caller that may run as root or
-# non-root; install_phase1() always runs as root, so it always takes the
-# unprefixed branch below (identical to its pre-refactor behavior).
+# EUID-branched so it is safe whether Phase 1 runs as root or as a non-root
+# user inside Docker.
 install_snap_tools() {
     if [[ "${CI_E2E:-}" != "true" ]] && ! is_docker && command -v snap &>/dev/null; then
         log_info "Installing Go via snap..."
@@ -179,12 +176,7 @@ configure_time_sync() {
     fi
 }
 
-# Rustup install command itself (the literal, byte-identical command both
-# install_phase2() and install_production() run). Callers keep their own
-# surrounding guard conditionals unchanged -- phase2's "skip if cargo already
-# installed" check is intentionally NOT folded in here, since production's
-# caller never had that check and folding it in would change production's
-# existing behavior.
+# Rustup install command used by install_phase2().
 install_rust_toolchain() {
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1
     [[ -d "$HOME/.cargo/bin" ]] && export PATH="$HOME/.cargo/bin:${PATH:-}"
@@ -347,9 +339,14 @@ install_phase1() {
 # Phase 2: User-level tools only (runs as eth user from run_2.sh)
 # Installs Rust (per-user, in $HOME/.cargo) and validator tools. No sudo apt-get calls.
 install_phase2() {
+    local allow_root=false
+    if [[ "${1:-}" == "--allow-root" ]]; then
+        allow_root=true
+    fi
+
     log_info "Installing Phase 2 user-level tools..."
 
-    if [[ $EUID -eq 0 ]] && ! is_docker; then
+    if [[ $EUID -eq 0 ]] && ! is_docker && [[ "$allow_root" != "true" ]]; then
         log_error "Phase 2 should run as non-root user (called from run_2.sh)"
         exit 1
     fi
@@ -373,19 +370,8 @@ install_phase2() {
 install_production() {
     log_info "Installing all production dependencies (Docker/CI combined mode)..."
 
-    install_phase1_apt_stack
-    install_snap_tools
-
-    # Rust (user-level)
-    if ! is_docker || [[ "${CI_E2E:-}" == "true" ]]; then
-        log_info "Installing Rust..."
-        install_rust_toolchain
-    fi
-
-    # Validator tools (ethdo + ethstaker-deposit-cli)
-    install_validator_tools
-
-    configure_time_sync
+    install_phase1
+    install_phase2 --allow-root
 
     log_info "All production dependencies installed successfully!"
 }
