@@ -106,7 +106,7 @@ curl http://127.0.0.1:18553/metrics
 - **Teku**: `builder-endpoint: "http://127.0.0.1:18550"`
 - **Lighthouse**: `--builder http://127.0.0.1:18550`
 - **Lodestar**: `builder.urls: ["http://127.0.0.1:18550"]`
-- **Nimbus**: `payload-builder-url = "http://127.0.0.1:18550"`
+- **Nimbus**: `payload-builder-url = ["http://127.0.0.1:18550"]`
 - **Grandine**: `builder_endpoint = "http://127.0.0.1:18550"`
 
 ### Commit-Boost (Port 18550 — same as MEV-Boost)

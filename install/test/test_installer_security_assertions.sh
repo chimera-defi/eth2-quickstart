@@ -645,4 +645,16 @@ else
     record_test "commit-boost signer: admin JWT from private EnvironmentFile, not unit" "FAIL"
 fi
 
+if ! grep -Eq 'enable.*commit-boost-signer"?$' <(grep -v 'log_' "$PROJECT_ROOT/install/mev/install_commit_boost.sh"); then
+    record_test "commit-boost signer: not started without [[modules]]" "PASS"
+else
+    record_test "commit-boost signer: not started without [[modules]]" "FAIL"
+fi
+
+if grep -q '^payload-builder-url = \["' "$PROJECT_ROOT/configs/nimbus/nimbus_base.toml"; then
+    record_test "nimbus: payload-builder-url is a list (nimbus-eth2 >= 26.12)" "PASS"
+else
+    record_test "nimbus: payload-builder-url is a list (nimbus-eth2 >= 26.12)" "FAIL"
+fi
+
 print_test_summary

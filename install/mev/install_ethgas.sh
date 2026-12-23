@@ -32,13 +32,15 @@ require_systemd_unit_registered "commit-boost-pbs" || exit 1
 require_systemd_unit_registered "commit-boost-signer" || exit 1
 
 # ETHGas requires the signer — ensure it's enabled and started.
-if ! systemctl is-active --quiet commit-boost-signer 2>/dev/null; then
+# The signer exits without a [[modules]] entry, so only start it when one exists.
+if ! systemctl is-active --quiet commit-boost-signer 2>/dev/null \
+    && grep -q '^\[\[modules\]\]' "$HOME/commit-boost/config/cb-config.toml" 2>/dev/null; then
     log_info "Starting Commit-Boost Signer (required by ETHGas)..."
     sudo systemctl enable --now commit-boost-signer 2>/dev/null || true
 fi
 if ! systemctl is-active --quiet commit-boost-signer 2>/dev/null; then
     log_warn "Commit-Boost Signer not running. ETHGas needs it for validator key operations."
-    log_warn "Configure [signer] in ~/commit-boost/config/cb-config.toml, then:"
+    log_warn "Configure [signer] and [[modules]] in ~/commit-boost/config/cb-config.toml, then:"
     log_warn "  sudo systemctl enable --now commit-boost-signer"
 fi
 

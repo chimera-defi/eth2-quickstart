@@ -358,7 +358,7 @@ All consensus client base configs include MEV builder endpoint variables:
 - Teku: `builder-endpoint: "http://$MEV_HOST:$MEV_PORT"`
 - Lighthouse: CLI flag `--builder http://$MEV_HOST:$MEV_PORT`
 - Lodestar: `builder.urls: ["http://$MEV_HOST:$MEV_PORT"]`
-- Nimbus: `payload-builder-url = "http://$MEV_HOST:$MEV_PORT"`
+- Nimbus: `payload-builder-url = ["http://$MEV_HOST:$MEV_PORT"]`
 - Grandine: `builder_endpoint = "http://$MEV_HOST:$MEV_PORT"`
 
 **Builder Enablement:**
