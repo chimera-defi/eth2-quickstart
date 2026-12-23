@@ -143,6 +143,8 @@ test_show_path_states() {
     [[ "$got" == "running" ]] || { echo "  ERROR: active -> '$got'"; return 1; }
     got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=failed STUB_FILE_STATE=enabled PATH="$SANDBOX:$PATH" check_service_status eth1)"
     [[ "$got" == "stopped" ]] || { echo "  ERROR: failed+enabled -> '$got'"; return 1; }
+    got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=inactive STUB_FILE_STATE=linked PATH="$SANDBOX:$PATH" check_service_status eth1)"
+    [[ "$got" == "stopped" ]] || { echo "  ERROR: inactive+linked -> '$got'"; return 1; }
     got="$(STUB_LOAD=loaded STUB_ACTIVE_STATE=inactive STUB_FILE_STATE=disabled PATH="$SANDBOX:$PATH" check_service_status eth1)"
     [[ "$got" == "disabled" ]] || { echo "  ERROR: inactive+disabled -> '$got'"; return 1; }
     got="$(STUB_LOAD=not-found STUB_ACTIVE_STATE=inactive STUB_FILE_STATE='' PATH="$SANDBOX:$PATH" check_service_status eth1)"

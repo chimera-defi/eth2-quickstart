@@ -229,6 +229,8 @@ class BatchedServiceStatusTest(unittest.TestCase):
         self.assertEqual(m("loaded", "active", "disabled"), "running")
         self.assertEqual(m("loaded", "inactive", "enabled"), "stopped")
         self.assertEqual(m("loaded", "inactive", "static"), "stopped")
+        self.assertEqual(m("loaded", "inactive", "linked"), "stopped")
+        self.assertEqual(m("loaded", "inactive", "linked-runtime"), "stopped")
         self.assertEqual(m("loaded", "inactive", "disabled"), "disabled")
 
     def test_batched_show_parses_blocks_and_missing_units(self):

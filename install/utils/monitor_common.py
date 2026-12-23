@@ -160,7 +160,17 @@ def _map_unit_state(load_state: str, active_state: str, unit_file_state: str) ->
         return "failed"
     if active_state in {"active", "reloading", "refreshing"}:
         return "running"
-    if unit_file_state in {"enabled", "enabled-runtime", "alias", "static", "indirect", "generated", "transient"}:
+    if unit_file_state in {
+        "enabled",
+        "enabled-runtime",
+        "linked",
+        "linked-runtime",
+        "alias",
+        "static",
+        "indirect",
+        "generated",
+        "transient",
+    }:
         return "stopped"
     return "disabled"
 
