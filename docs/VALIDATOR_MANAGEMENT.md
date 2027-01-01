@@ -3,9 +3,6 @@
 > **Not ready for mainnet yet (1 January 2027).** Fixes are in progress. Until
 > this note is gone, do not run these on mainnet:
 >
-> - `validator-withdrawal-changes`, `credentials change-prepare` and
->   `credentials change-submit`: a mistyped all-lowercase address, or the zero
->   address, is accepted and signed.
 > - `validator-deploy` asked for 0x01: it creates 0x02 validators.
 > - `credentials consolidate-submit` and `validator-manage --consolidate`: they
 >   do not check that your key owns the validator's withdrawal address.
@@ -176,6 +173,9 @@ withdrawable.
 ```
 
 - Sign on a machine with no network. The helper refuses otherwise.
+- Paste the withdrawal address with its mixed upper and lower case, exactly as
+  your wallet shows it. That case is the address's checksum; an address in one
+  case, and the zero address, sign nothing.
 - The mnemonic is read from a hidden prompt (or `--mnemonic-file`, mode 600) and
   typed into the CLI's own prompt. It is never put on a command line, and the
   CLI's output is not shown, because the CLI can print the words back.

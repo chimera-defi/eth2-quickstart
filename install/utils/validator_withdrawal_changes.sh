@@ -200,6 +200,10 @@ _verify_withdrawal_address() {
         log_error "  Must be 0x followed by exactly 40 hexadecimal characters."
         return 1
     fi
+    if [[ "$addr" =~ ^0x0{40}$ ]]; then
+        log_error "$label is the zero address. Funds sent there are lost."
+        return 1
+    fi
 
     # Pass 2: compute EIP-55 checksum
     local checksum
@@ -222,6 +226,24 @@ _verify_withdrawal_address() {
 
     log_info "$label (EIP-55 verified): $checksum"
     return 0
+}
+
+# An address the user typed or pasted must carry its EIP-55 checksum, as the
+# official deposit CLI requires: without it a mistyped character cannot be
+# noticed, and this script checksums the address before handing it to the CLI.
+# (Change files written by the CLI hold lowercase addresses, so the check above
+# still accepts those.)
+_verify_typed_address() {
+    local addr="$1"
+    local label="$2"
+
+    _verify_withdrawal_address "$addr" "$label" || return 1
+
+    if [[ "$addr" != "$(_eip55_checksum "$addr")" ]]; then
+        log_error "$label has no EIP-55 checksum (all one letter case)."
+        log_error "  Paste the mixed-case address exactly as your wallet shows it."
+        return 1
+    fi
 }
 
 load_inventory_json() {
@@ -1103,8 +1125,8 @@ PYEOF
     fi
 
     # Address verification pass 1: validate the user-supplied withdrawal address
-    if [[ "$GENERATE" == true && -n "$WITHDRAWAL_ADDRESS" ]]; then
-        _verify_withdrawal_address "$WITHDRAWAL_ADDRESS" "--withdrawal-address" || return 1
+    if [[ -n "$WITHDRAWAL_ADDRESS" ]]; then
+        _verify_typed_address "$WITHDRAWAL_ADDRESS" "--withdrawal-address" || return 1
     fi
 
     if [[ "$SELECTOR" != "all" && "$SELECTOR" != "0x00" ]]; then
