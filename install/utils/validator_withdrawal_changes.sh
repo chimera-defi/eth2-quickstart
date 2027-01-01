@@ -67,7 +67,7 @@ Options:
   --yes                       Skip the final confirmation prompt before submit.
   --dry-run                   Print the planned actions without writing or submitting.
   --withdrawal-address <addr> Execution address to write into the change message
-                              (must be EIP-55 checksummed or all-lowercase hex).
+                              (mixed-case EIP-55 form, exactly as your wallet shows it).
   --mnemonic-file <path>      File containing the withdrawal mnemonic.
   --validators-json <path>    Use a fixture or captured validator_list --json output.
   --beacon-url <url>          Override the beacon REST API base URL.
