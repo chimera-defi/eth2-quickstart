@@ -65,7 +65,7 @@ create_temp_config_dir
 # Create custom beacon node configuration variables
 # Note: graffiti is a validator-only flag, not beacon
 cat > ./tmp/prysm_beacon_custom.yaml << EOF
-suggested-fee-recipient: $FEE_RECIPIENT
+suggested-fee-recipient: "$FEE_RECIPIENT"
 p2p-host-ip: $(detect_external_ip)
 p2p-max-peers: $MAX_PEERS
 checkpoint-sync-url: $PRYSM_CPURL
@@ -76,7 +76,7 @@ EOF
 # Create custom validator configuration variables
 cat > ./tmp/prysm_validator_custom.yaml << EOF
 graffiti: $CLIENT_GRAFFITI
-suggested-fee-recipient: $FEE_RECIPIENT
+suggested-fee-recipient: "$FEE_RECIPIENT"
 wallet-password-file: $HOME/secrets/pass.txt
 EOF
 
