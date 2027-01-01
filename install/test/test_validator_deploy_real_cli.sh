@@ -29,7 +29,7 @@ ADDRESS="0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
 # Plays the person at the terminal: reads the words off the screen, presses the
 # keys, types the words back. Keeps them in memory only, then checks that no
 # file under the output directory holds them.
-cat > "$WORK/operator.py" <<'PYEOF'
+cat > "$WORK/terminal_user.py" <<'PYEOF'
 import glob, json, os, pty, re, select, signal, sys, time
 
 out, prefix = sys.argv[1], sys.argv[2]
@@ -77,7 +77,7 @@ PYEOF
 
 deploy() {
     local type="$1" out="$2"
-    python3 "$WORK/operator.py" "$out" "${type#0x}" "$PROJECT_ROOT/install/utils/validator_deploy.sh" \
+    python3 "$WORK/terminal_user.py" "$out" "${type#0x}" "$PROJECT_ROOT/install/utils/validator_deploy.sh" \
         --num-validators 1 --withdrawal-type "$type" --withdrawal-address "$ADDRESS" \
         --output-dir "$out" --non-interactive
 }

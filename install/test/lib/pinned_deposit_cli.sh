@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+#!/bin/bash
 # The real ethstaker-deposit-cli 1.4.0 release for tests, checked against its
 # pinned sha256. linux-x86_64 only.
 
