@@ -57,6 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chimera-defi/eth2-quickstart/master/install.sh | sudo bash -s -- --interactive
 ```
+- A pre-existing `ETH2_INSTALL_DIR` must be a root-owned, non-group/world-writable directory with no symlinked critical paths; otherwise the bootstrap refuses to reuse it.
 
 After the wizard finishes it prints the generated Phase 1 and Phase 2 scripts. Complete the two-phase flow it generates:
 
