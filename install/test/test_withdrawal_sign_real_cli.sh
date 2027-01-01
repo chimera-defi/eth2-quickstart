@@ -9,27 +9,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=./lib/test_harness.sh
 source "$SCRIPT_DIR/lib/test_harness.sh"
-
-CLI_NAME="ethstaker_deposit-cli-f5bb1fa-linux-amd64"
-CLI_URL="https://github.com/ethstaker/ethstaker-deposit-cli/releases/download/v1.4.0/$CLI_NAME.tar.gz"
-CLI_SHA256="f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95"
-
-if [[ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]]; then
-    echo "SKIP: the pinned deposit CLI build is linux-x86_64"
-    exit 0
-fi
+# shellcheck source=./lib/pinned_deposit_cli.sh
+source "$SCRIPT_DIR/lib/pinned_deposit_cli.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
-if [[ -n "${DEPOSIT_CLI_BIN:-}" ]]; then
-    ln -s "$DEPOSIT_CLI_BIN" "$WORK/bin/deposit"
-else
-    curl -fsSL --retry 3 -o "$WORK/$CLI_NAME.tar.gz" "$CLI_URL"
-    echo "$CLI_SHA256  $WORK/$CLI_NAME.tar.gz" | sha256sum -c -
-    tar -xzf "$WORK/$CLI_NAME.tar.gz" -C "$WORK"
-    ln -s "$WORK/$CLI_NAME/deposit" "$WORK/bin/deposit"
-fi
+pinned_deposit_cli "$WORK"
+ln -s "$CLI" "$WORK/bin/deposit"
 export PATH="$WORK/bin:$PATH"
 
 # The public BIP-39 test mnemonic and its 0x00 credentials for key numbers 0-2.

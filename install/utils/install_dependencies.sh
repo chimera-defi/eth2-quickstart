@@ -257,7 +257,7 @@ install_ethstaker_deposit_cli() {
     trap "rm -rf '$tmp_dir'" EXIT
 
     log_info "Cloning $deposit_cli_name repository..."
-    if ! git clone --depth 1 "$repo_url" "$tmp_dir/repo" 2>/dev/null; then
+    if ! git clone --depth 1 --branch v1.4.0 "$repo_url" "$tmp_dir/repo" 2>/dev/null; then
         log_warn "Failed to clone $deposit_cli_name repository"
         log_info "Manual install: git clone $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
         return 0

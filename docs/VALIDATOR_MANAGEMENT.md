@@ -3,7 +3,6 @@
 > **Not ready for mainnet yet (1 January 2027).** Fixes are in progress. Until
 > this note is gone, do not run these on mainnet:
 >
-> - `validator-deploy` asked for 0x01: it creates 0x02 validators.
 > - `credentials consolidate-submit` and `validator-manage --consolidate`: they
 >   do not check that your key owns the validator's withdrawal address.
 

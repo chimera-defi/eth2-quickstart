@@ -37,6 +37,7 @@ DEPOSIT_CLI_VENV_DIR="$HOME/.${DEPOSIT_CLI_NAME}-venv"
 # RUN from its own source tree — upstream's supported usage.
 DEPOSIT_CLI_SRC_DIR="$HOME/.${DEPOSIT_CLI_NAME}"
 DEPOSIT_CLI_REPO="https://github.com/ethstaker/ethstaker-deposit-cli.git"
+DEPOSIT_CLI_TAG="v1.4.0"
 WITHDRAWAL_TYPE=""
 NUM_VALIDATORS=""
 WITHDRAWAL_ADDRESS=""
@@ -119,7 +120,7 @@ install_deposit_cli() {
     if [[ ! -d "$DEPOSIT_CLI_SRC_DIR/.git" ]]; then
         rm -rf "$DEPOSIT_CLI_SRC_DIR"
         log_info "Cloning $DEPOSIT_CLI_NAME repository to $DEPOSIT_CLI_SRC_DIR..."
-        if ! git clone --depth 1 "$DEPOSIT_CLI_REPO" "$DEPOSIT_CLI_SRC_DIR" 2>/dev/null; then
+        if ! git clone --depth 1 --branch "$DEPOSIT_CLI_TAG" "$DEPOSIT_CLI_REPO" "$DEPOSIT_CLI_SRC_DIR" 2>/dev/null; then
             log_error "Failed to clone $DEPOSIT_CLI_NAME repository"
             return 1
         fi
@@ -170,7 +171,7 @@ generate_keys() {
     if ! check_deposit_cli; then
         log_error "$DEPOSIT_CLI_NAME not installed. Run with --install-deps first, or install manually:"
         printf "\n  Manual installation (must be RUN from the source tree):\n"
-        printf "    git clone --depth 1 %s %s\n" "$DEPOSIT_CLI_REPO" "$DEPOSIT_CLI_SRC_DIR"
+        printf "    git clone --depth 1 --branch %s %s %s\n" "$DEPOSIT_CLI_TAG" "$DEPOSIT_CLI_REPO" "$DEPOSIT_CLI_SRC_DIR"
         printf "    python3 -m venv %s\n" "$DEPOSIT_CLI_VENV_DIR"
         printf "    %s/bin/pip install %s\n" "$DEPOSIT_CLI_VENV_DIR" "$DEPOSIT_CLI_SRC_DIR"
         printf "    cd %s && %s/bin/python -m ethstaker_deposit --non_interactive new-mnemonic --help\n\n" "$DEPOSIT_CLI_SRC_DIR" "$DEPOSIT_CLI_VENV_DIR"
@@ -199,7 +200,8 @@ generate_keys() {
                 log_error "0x01 (execution withdrawal) requires --withdrawal-address"
                 return 1
             fi
-            deposit_cmd+=(--withdrawal_address "$withdrawal_address")
+            # 1.4.0 makes 0x02 (compounding) unless told otherwise.
+            deposit_cmd+=(--withdrawal_address "$withdrawal_address" --regular_withdrawal)
             ;;
         0x02)
             if [[ -z "$withdrawal_address" ]]; then
@@ -221,16 +223,18 @@ generate_keys() {
     log_info "Generating $num_validators validator key(s) with withdrawal type $withdrawal_type..."
     log_info "Output directory: $output_subdir"
 
+    # The CLI shows the new mnemonic and asks for it back, so it has to own the
+    # terminal. Capturing its output hides that screen and puts the words on disk.
+    if [[ ! -t 0 || ! -t 1 ]]; then
+        log_error "The deposit CLI shows your new 24 words and asks you to type them back. Run this in a terminal; nothing was generated."
+        return 1
+    fi
+
     # NOTE: ethstaker-deposit-cli's --non_interactive mode takes --keystore_password
     # as an argument, so the value is briefly visible in the child process command
     # line (e.g. `ps`) for the duration of key generation. This is a limitation of
-    # the upstream tool's non-interactive interface; the mnemonic itself is never
-    # echoed and all generated files are locked to 600 below.
+    # the upstream tool's non-interactive interface.
 
-    # Lock down the output dirs + private generation log up front: the log can
-    # capture the mnemonic emitted by the deposit CLI.
-    local generation_log="$output_dir/generation.log"
-    local generation_log_tmp
     if ! chmod 700 "$output_dir" 2>/dev/null; then
         log_warn "Could not restrict permissions on $output_dir; generated files will still be private."
     fi
@@ -238,25 +242,13 @@ generate_keys() {
         log_error "Failed to secure output directory: $output_subdir"
         return 1
     fi
-    if ! generation_log_tmp="$(umask 077; mktemp "$output_dir/generation.log.XXXXXX")"; then
-        log_error "Failed to create private generation log in $output_dir"
-        return 1
-    fi
-    chmod 600 "$generation_log_tmp" 2>/dev/null || true
     # Run deposit CLI from its source tree (intl text files resolve from CWD);
-    # capture output but don't echo mnemonic. output_dir is absolute.
-    if ! ( cd "$DEPOSIT_CLI_SRC_DIR" && umask 077 && "${deposit_cmd[@]}" > "$generation_log_tmp" 2>&1 ); then
-        if ! mv -f "$generation_log_tmp" "$generation_log" 2>/dev/null; then
-            generation_log="$generation_log_tmp"
-        fi
-        log_error "Key generation failed. Check $generation_log for details."
+    # output_dir is absolute.
+    if ! ( cd "$DEPOSIT_CLI_SRC_DIR" && umask 077 && "${deposit_cmd[@]}" ); then
+        log_error "Key generation failed; see the deposit CLI message above."
+        log_error "If it says there is no such option, remove $DEPOSIT_CLI_SRC_DIR and $DEPOSIT_CLI_VENV_DIR and run --install-deps again."
         return 1
     fi
-    if ! mv -f "$generation_log_tmp" "$generation_log"; then
-        log_error "Failed to move generation log into place: $generation_log (generated log preserved at $generation_log_tmp)"
-        return 1
-    fi
-    chmod 600 "$generation_log" 2>/dev/null || true
 
     # Secure the output directory
     chmod 700 "$output_subdir"
@@ -553,8 +545,7 @@ main() {
 
     log_info "Validator deployment complete!"
     log_info "Keystore directory: $keystore_dir"
-    log_info "The mnemonic and full CLI output were captured in: $OUTPUT_DIR/generation.log (mode 600)"
-    log_warn "Back up the mnemonic OFFLINE now, then delete generation.log. Never share the mnemonic or password."
+    log_warn "This script saved no copy of your mnemonic. Check your offline backup now, and never share the words or the password."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

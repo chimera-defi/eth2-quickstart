@@ -57,7 +57,7 @@ Validator helpers:
 - `./scripts/eth2qs.sh validator-exit` for the focused exit checklist and client-specific voluntary exit flow.
 - `./scripts/eth2qs.sh validator-create-0x01` for the standard 0x01 entry checklist and deposit CLI launcher.
 - `./scripts/eth2qs.sh validator-create-0x02` for the 0x02 entry checklist and deposit CLI launcher.
-- `./scripts/eth2qs.sh validator-deploy --num-validators 1 --withdrawal-type 0x01|0x02` for key generation, import, and deposit-data creation.
+- `./scripts/eth2qs.sh validator-deploy --num-validators 1 --withdrawal-type 0x01|0x02` for key generation, import, and deposit-data creation. Run it in a real terminal: the deposit CLI shows the 24 words there and asks you to type them back. Versions before January 2027 left the words in `generation.log.*` under the output directory instead; delete any such file.
 - `./scripts/eth2qs.sh validator-withdrawal-changes --dry-run --generate --submit --yes` to preview BLS-to-execution credential changes on `0x00` validators without executing them.
 - `./scripts/eth2qs.sh credentials change-prepare --withdrawal-address <addr> --mnemonic-file <path> --force-online --yes` to generate signed BLS-to-execution messages (use `--force-online` only in test/CI; production signing should be air-gapped).
 - `./scripts/eth2qs.sh credentials change-submit --beacon-url <url> --yes` to POST previously generated messages to the beacon node.
