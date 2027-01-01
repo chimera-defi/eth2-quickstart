@@ -32,6 +32,11 @@ CAST_LOG="$TMP_DIR/cast.log"
 cat > "$TMP_DIR/bin/cast" <<'EOF'
 #!/bin/bash
 echo "$*" >> "${CAST_LOG_FILE:?}"
+# Real cast takes CHAIN from the environment and rejects "ethereum".
+if [[ "$1" == "send" ]] && printenv CHAIN >/dev/null; then
+    echo "error: invalid value '$CHAIN' for '--chain <CHAIN>'" >&2
+    exit 2
+fi
 if [[ "$1 $2" == "wallet address" ]]; then
     [[ "${MOCK_SIGNER:-}" != "fail" ]] || exit 1
     # The fixtures' withdrawal address unless a test sends as someone else.

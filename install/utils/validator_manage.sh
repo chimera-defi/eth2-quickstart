@@ -28,6 +28,9 @@ if [[ -f "$ROOT_DIR/config/user_config.env" ]]; then
     # shellcheck source=/dev/null
     source "$ROOT_DIR/config/user_config.env" 2>/dev/null || true
 fi
+# exports.sh's CHAIN ("ethereum" or "monad") picks the software to install. cast
+# reads the same name as its --chain and rejects "ethereum", so keep it from cast.
+export -n CHAIN
 
 # EIP-7251 consolidation request contract (mainnet)
 DEFAULT_CONSOLIDATION_CONTRACT_MAINNET="0x0000BBdDc7CE488642fb579F8B00f3a590007251"
