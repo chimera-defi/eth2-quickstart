@@ -24,7 +24,8 @@ sudo reboot
 ```bash
 ssh LOGIN_UNAME@<server-ip>
 nano exports.sh
-# Update: SERVER_NAME, FEE_RECIPIENT, GRAFITTI, PRYSM_CPURL (optional), MAX_PEERS, MEV_RELAYS (optional)
+# Update: SERVER_NAME, GRAFITTI, PRYSM_CPURL (optional), MAX_PEERS, MEV_RELAYS (optional)
+# Required: FEE_RECIPIENT (0x + 40 hex, non-zero) in config/user_config.env; no default is provided
 ```
 
 5) Stage 2: Install clients and services

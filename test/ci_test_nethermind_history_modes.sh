@@ -145,6 +145,11 @@ setup_firewall_rules() {
     return 0
 }
 
+require_fee_recipient() {
+    _stub_log require_fee_recipient "$@"
+    return 0
+}
+
 ensure_directory() {
     _stub_log ensure_directory "$@"
     mkdir -p "$1"

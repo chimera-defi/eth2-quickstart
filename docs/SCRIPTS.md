@@ -84,7 +84,7 @@ Key variables:
 - `LOGIN_UNAME`: Non-root user to create (default `eth`)
 - `YourSSHPortNumber`: SSH port for fail2ban (default `22`)
 - `SERVER_NAME`: Domain for Nginx/SSL (e.g. `rpc.example.com`)
-- `FEE_RECIPIENT`: 0x address for priority fees
+- `FEE_RECIPIENT`: required 0x + 40-hex (non-zero) address for priority fees and MEV rewards; no default, set in `config/user_config.env` (installers stop/prompt if missing)
 - `GRAFITTI`: String added to blocks
 - `MAX_PEERS`: Consensus client peer cap
 - `GETH_CACHE`: Geth cache size in MB (default `8192`)

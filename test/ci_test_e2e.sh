@@ -118,6 +118,7 @@ fi
 # PHASE 2: run_2.sh (client installation) - E2E (template matches run_1)
 # =============================================================================
 if [[ "$PHASE" == "2" ]]; then
+    export FEE_RECIPIENT="${FEE_RECIPIENT:-0x000000000000000000000000000000000000dEaD}"
     mkdir -p config
     echo "export LOGIN_UNAME='$(whoami)'" > config/user_config.env
     export CI_E2E=true

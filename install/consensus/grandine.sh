@@ -19,6 +19,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Grandine ${GRAFITTI}" | head -c 32)"
 # Start installation
 log_installation_start "Grandine"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000

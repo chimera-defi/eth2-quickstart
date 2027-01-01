@@ -18,6 +18,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Nimbus ${GRAFITTI}" | head -c 32)"
 
 log_installation_start "Nimbus"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements (Nimbus is lightweight)
 check_system_requirements 4 500

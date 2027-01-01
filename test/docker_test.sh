@@ -106,10 +106,11 @@ if source_exports 2>/dev/null; then
         record_test "SERVER_NAME is set" "FAIL"
     fi
     
-    if [[ -n "${FEE_RECIPIENT:-}" ]]; then
-        record_test "FEE_RECIPIENT is set" "PASS"
+    # Read the file: any built-in address is wrong, whichever one it is.
+    if ! grep -Eq '^export FEE_RECIPIENT=.*0x[0-9a-fA-F]{40}' "$PROJECT_ROOT/exports.sh"; then
+        record_test "FEE_RECIPIENT has no hardcoded default" "PASS"
     else
-        record_test "FEE_RECIPIENT is set" "FAIL"
+        record_test "FEE_RECIPIENT has no hardcoded default" "FAIL"
     fi
 else
     record_test "exports.sh loads successfully" "FAIL"

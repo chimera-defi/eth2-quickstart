@@ -16,6 +16,8 @@ get_script_directories
 
 log_installation_start "ETHGas"
 
+require_fee_recipient || exit 1
+
 # Check system requirements
 check_system_requirements 8 2000
 
