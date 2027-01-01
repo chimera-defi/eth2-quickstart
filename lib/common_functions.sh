@@ -128,26 +128,28 @@ _save_fee_recipient() {
     local root config quoted tmp
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     config="$root/config/user_config.env"
-    mkdir -p "$root/config"
+    mkdir -p "$root/config" || return 1
     quoted="'${value//\'/\'\\\'\'}'"
-    tmp="$(mktemp "${config}.XXXXXX")"
+    tmp="$(mktemp "${config}.XXXXXX")" || return 1
+    # Each step is checked: callers run this where errexit is off.
     if [[ -f "$config" ]]; then
-        grep -vE '^[[:space:]]*(export[[:space:]]+)?FEE_RECIPIENT=' "$config" > "$tmp" || true
+        # grep exits 1 when no line is left to copy, 2 on a real error.
+        grep -vE '^[[:space:]]*(export[[:space:]]+)?FEE_RECIPIENT=' "$config" > "$tmp" || [[ $? -eq 1 ]] ||
+            { rm -f "$tmp"; return 1; }
+        # mktemp makes 0600 and, under sudo, root-owned; keep the file's own owner and mode.
+        chown --reference="$config" "$tmp" 2>/dev/null || true
+        chmod --reference="$config" "$tmp" || { rm -f "$tmp"; return 1; }
     else
-        printf '# User Configuration for Eth2 Quick Start\n' > "$tmp"
+        { printf '# User Configuration for Eth2 Quick Start\n' > "$tmp" && chmod 644 "$tmp"; } ||
+            { rm -f "$tmp"; return 1; }
     fi
-    printf 'export FEE_RECIPIENT=%s\n' "$quoted" >> "$tmp"
-    # mktemp makes 0600; keep the file's own mode (0644 for a new file).
-    if [[ -f "$config" ]]; then
-        chmod --reference="$config" "$tmp"
-    else
-        chmod 644 "$tmp"
-    fi
-    mv "$tmp" "$config"
+    { printf 'export FEE_RECIPIENT=%s\n' "$quoted" >> "$tmp" && mv "$tmp" "$config"; } ||
+        { rm -f "$tmp"; return 1; }
 }
 
 # Ensure FEE_RECIPIENT is a non-zero 0x address. Prompt on a terminal and persist
-# to config/user_config.env; with no terminal fail with the exact line to add.
+# to config/user_config.env; with no terminal, or ETH2_NON_INTERACTIVE set, fail
+# with the exact line to add.
 require_fee_recipient() {
     local value="${FEE_RECIPIENT:-}"
     local config input_source="" root
@@ -157,10 +159,13 @@ require_fee_recipient() {
         return 0
     fi
 
-    if [[ -t 0 ]]; then
-        input_source="stdin"
-    elif { : < /dev/tty; } 2>/dev/null; then
-        input_source="tty"
+    # An unattended run must not wait on a prompt, even with a terminal attached.
+    if [[ ! "${ETH2_NON_INTERACTIVE:-}" =~ ^(1|true|TRUE|yes|YES)$ ]]; then
+        if [[ -t 0 ]]; then
+            input_source="stdin"
+        elif { : < /dev/tty; } 2>/dev/null; then
+            input_source="tty"
+        fi
     fi
 
     if [[ -n "$input_source" ]]; then
@@ -174,7 +179,11 @@ require_fee_recipient() {
             fi
             if is_valid_fee_recipient "$value"; then
                 export FEE_RECIPIENT="$value"
-                _save_fee_recipient "$value"
+                if ! _save_fee_recipient "$value"; then
+                    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+                    log_error "Could not save FEE_RECIPIENT to $root/config/user_config.env"
+                    return 1
+                fi
                 return 0
             fi
             log_warn "Invalid fee recipient: must be 0x followed by 40 hex characters and not the zero address."

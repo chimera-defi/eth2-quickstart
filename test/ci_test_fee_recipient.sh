@@ -192,6 +192,53 @@ PY
     [[ ! -f "$t/config/user_config.env" ]]
 }
 
+# Run "$@" on a fresh terminal, typing $INPUT, and return its exit status.
+on_tty() {
+    timeout 20 python3 - "$@" <<'PY'
+import os, pty, sys
+os.environ.pop("FEE_RECIPIENT", None)
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+os.write(fd, os.environ.get("INPUT", "").encode())
+try:
+    while True:
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            break
+        sys.stdout.write(chunk.decode(errors="replace"))
+except OSError:
+    pass
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+}
+
+test_unattended_never_prompts() {
+    local t out rc
+    t="$TMP_ROOT/unattended-tty"
+    make_temp_repo "$t"
+    rc=0
+    out="$(ETH2_NON_INTERACTIVE=1 on_tty bash -c 'source "$1/lib/common_functions.sh"; require_fee_recipient' _ "$t")" || rc=$?
+    [[ $rc -eq 1 ]]
+    refute grep -Fq "Enter your ETH fee recipient" <<< "$out"
+    # configure.sh --non-interactive on a terminal, without the variable set.
+    out="$(HOME="$t" on_tty env -u ETH2_NON_INTERACTIVE bash "$t/install/utils/configure.sh" --non-interactive)"
+    grep -Fq "Phase 2 will stop until" <<< "$out"
+    refute grep -Fq "Enter your ETH fee recipient" <<< "$out"
+}
+
+test_save_failure_is_reported() {
+    local t out rc
+    t="$TMP_ROOT/save-fails"
+    mkdir -p "$t/lib"
+    cp "$PROJECT_ROOT/lib/common_functions.sh" "$t/lib/common_functions.sh"
+    : > "$t/config" # a file where the config directory belongs
+    rc=0
+    out="$(INPUT="$VALID_FEE"$'\n' on_tty bash -c 'source "$1/lib/common_functions.sh"; require_fee_recipient' _ "$t")" || rc=$?
+    [[ $rc -eq 1 ]]
+    grep -Fq "Could not save FEE_RECIPIENT" <<< "$out"
+}
+
 test_save_keeps_file_mode() {
     local t
     t="$TMP_ROOT/helper-mode"
@@ -363,6 +410,8 @@ run_check "saving keeps the config file mode" test_save_keeps_file_mode
 run_check "non-interactive rerun keeps the saved address" test_configure_rerun_keeps_saved_address
 run_check "non-interactive configure finishes without fee line and omits holesky" test_configure_no_terminal_finishes_without_line
 run_check "interactive configure prompts and saves fee recipient" test_configure_prompts_and_saves_on_tty
+run_check "unattended runs never prompt" test_unattended_never_prompts
+run_check "a failed save is reported" test_save_failure_is_reported
 run_check "doctor reports missing/zero/malformed fee as failure" test_doctor_reports_fee_failures
 
 print_test_summary

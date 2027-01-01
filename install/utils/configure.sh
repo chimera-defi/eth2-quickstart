@@ -125,7 +125,7 @@ if [[ "$VIBE_MODE" == "true" ]]; then
         # shellcheck source=/dev/null
         FEE_RECIPIENT="$(source "$CONFIG_FILE" >/dev/null 2>&1; printf '%s' "${FEE_RECIPIENT:-}")"
     fi
-    if ! require_fee_recipient; then
+    if ! ETH2_NON_INTERACTIVE=1 require_fee_recipient; then
         FEE_RECIPIENT=""
         log_warn "FEE_RECIPIENT is not set; Phase 2 will stop until it is added to $CONFIG_FILE."
     fi
