@@ -120,6 +120,11 @@ if [[ "$VIBE_MODE" == "true" ]]; then
     CONS_CLIENT="$REC_CONS"
     MEV_CHOICE="mev-boost"
     GRAFITTI="Eth2QuickStart"
+    # A rerun rewrites the config below, so keep the address already saved there.
+    if ! is_valid_fee_recipient "${FEE_RECIPIENT:-}" && [[ -f "$CONFIG_FILE" ]]; then
+        # shellcheck source=/dev/null
+        FEE_RECIPIENT="$(source "$CONFIG_FILE" >/dev/null 2>&1; printf '%s' "${FEE_RECIPIENT:-}")"
+    fi
     if ! require_fee_recipient; then
         FEE_RECIPIENT=""
         log_warn "FEE_RECIPIENT is not set; Phase 2 will stop until it is added to $CONFIG_FILE."

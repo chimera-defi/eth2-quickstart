@@ -9,7 +9,7 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-LOG_PREFIX="CI"
+export LOG_PREFIX="CI"
 # shellcheck source=lib/test_utils.sh
 source "$SCRIPT_DIR/lib/test_utils.sh"
 
@@ -158,6 +158,52 @@ test_lighthouse_passes_fee_recipient() {
     grep -E '^VALIDATOR_EXEC_START=.*--suggested-fee-recipient \$FEE_RECIPIENT' "$f"
 }
 
+test_helper_end_of_input_stops() {
+    local t rc
+    t="$TMP_ROOT/helper-eof"
+    mkdir -p "$t/lib" "$t/config"
+    cp "$PROJECT_ROOT/lib/common_functions.sh" "$t/lib/common_functions.sh"
+    rc=0
+    timeout 20 python3 - "$t" >/dev/null <<'PY' || rc=$?
+import os, pty, sys
+root = sys.argv[1]
+os.environ.pop("FEE_RECIPIENT", None)
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", 'source "$1/lib/common_functions.sh"; require_fee_recipient', "_", root])
+os.write(fd, b"\x04")
+try:
+    while os.read(fd, 4096):
+        pass
+except OSError:
+    pass
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+    [[ $rc -eq 1 ]]
+    [[ ! -f "$t/config/user_config.env" ]]
+}
+
+test_save_keeps_file_mode() {
+    local t
+    t="$TMP_ROOT/helper-mode"
+    mkdir -p "$t/lib"
+    cp "$PROJECT_ROOT/lib/common_functions.sh" "$t/lib/common_functions.sh"
+    bash -c 'source "$1/lib/common_functions.sh"; _save_fee_recipient "$2"' _ "$t" "$VALID_FEE"
+    [[ "$(stat -c %a "$t/config/user_config.env")" == "644" ]]
+    chmod 600 "$t/config/user_config.env"
+    bash -c 'source "$1/lib/common_functions.sh"; _save_fee_recipient "$2"' _ "$t" "$VALID_FEE"
+    [[ "$(stat -c %a "$t/config/user_config.env")" == "600" ]]
+}
+
+test_configure_rerun_keeps_saved_address() {
+    local t
+    t="$TMP_ROOT/configure-rerun"
+    make_temp_repo "$t"
+    printf "export FEE_RECIPIENT='%s'\n" "$VALID_FEE" > "$t/config/user_config.env"
+    (cd "$t" && env -u FEE_RECIPIENT HOME="$t" setsid bash "$t/install/utils/configure.sh" --non-interactive </dev/null >/dev/null 2>&1)
+    grep -Fxq "export FEE_RECIPIENT='$VALID_FEE'" "$t/config/user_config.env"
+}
+
 test_configure_no_terminal_finishes_without_line() {
     local t out
     t="$TMP_ROOT/configure-notty"
@@ -298,6 +344,9 @@ run_check "helper fails with exact line when no terminal" test_helper_no_termina
 run_check "helper prompts until valid and saves to user_config.env" test_helper_prompts_until_valid_and_saves
 run_check "client scripts and run_2 require fee recipient" test_scripts_require_fee_recipient
 run_check "lighthouse passes --suggested-fee-recipient to bn and vc" test_lighthouse_passes_fee_recipient
+run_check "prompt stops at end of input" test_helper_end_of_input_stops
+run_check "saving keeps the config file mode" test_save_keeps_file_mode
+run_check "non-interactive rerun keeps the saved address" test_configure_rerun_keeps_saved_address
 run_check "non-interactive configure finishes without fee line and omits holesky" test_configure_no_terminal_finishes_without_line
 run_check "interactive configure prompts and saves fee recipient" test_configure_prompts_and_saves_on_tty
 run_check "doctor reports missing/zero/malformed fee as failure" test_doctor_reports_fee_failures

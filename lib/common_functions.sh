@@ -137,6 +137,12 @@ _save_fee_recipient() {
         printf '# User Configuration for Eth2 Quick Start\n' > "$tmp"
     fi
     printf 'export FEE_RECIPIENT=%s\n' "$quoted" >> "$tmp"
+    # mktemp makes 0600; keep the file's own mode (0644 for a new file).
+    if [[ -f "$config" ]]; then
+        chmod --reference="$config" "$tmp"
+    else
+        chmod 644 "$tmp"
+    fi
     mv "$tmp" "$config"
 }
 
@@ -160,10 +166,11 @@ require_fee_recipient() {
     if [[ -n "$input_source" ]]; then
         while true; do
             printf 'Enter your ETH fee recipient address (0x + 40 hex chars, not zero): ' >&2
+            # End of input (Ctrl-D, closed terminal) falls through to the error.
             if [[ "$input_source" == "tty" ]]; then
-                IFS= read -r value < /dev/tty || value=""
+                IFS= read -r value < /dev/tty || break
             else
-                IFS= read -r value || value=""
+                IFS= read -r value || break
             fi
             if is_valid_fee_recipient "$value"; then
                 export FEE_RECIPIENT="$value"
@@ -172,6 +179,7 @@ require_fee_recipient() {
             fi
             log_warn "Invalid fee recipient: must be 0x followed by 40 hex characters and not the zero address."
         done
+        printf '\n' >&2
     fi
 
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
