@@ -19,6 +19,8 @@ get_script_directories
 # Start installation
 log_installation_start "Lighthouse"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000
@@ -76,7 +78,7 @@ ensure_jwt_secret "$HOME/secrets/jwt.hex"
 # Create systemd service for beacon node (Environment= for RUST_LOG; ExecStart must be executable path only)
 # --http enables REST API on :5052 (required for VC, MEV, E2E health checks)
 # Bind the REST API to CONSENSUS_HOST (127.0.0.1 by default), not 0.0.0.0.
-BEACON_EXEC_START="$LIGHTHOUSE_BIN bn --checkpoint-sync-url $LIGHTHOUSE_CHECKPOINT_URL --execution-endpoint http://$LH:$ENGINE_PORT --execution-jwt $HOME/secrets/jwt.hex --http --http-address $CONSENSUS_HOST --http-port 5052"
+BEACON_EXEC_START="$LIGHTHOUSE_BIN bn --checkpoint-sync-url $LIGHTHOUSE_CHECKPOINT_URL --execution-endpoint http://$LH:$ENGINE_PORT --execution-jwt $HOME/secrets/jwt.hex --http --http-address $CONSENSUS_HOST --http-port 5052 --suggested-fee-recipient $FEE_RECIPIENT"
 
 create_systemd_service "cl" "Lighthouse Ethereum Consensus Client (Beacon Node)" "$BEACON_EXEC_START" "$(whoami)" "on-failure" "600" "5" "300" "network-online.target eth1.service" "network-online.target eth1.service"
 sudo sed -i "/^\[Service\]/a WorkingDirectory=$LIGHTHOUSE_DIR" /etc/systemd/system/cl.service
@@ -87,7 +89,7 @@ sudo sed -i "/^\[Service\]/a Environment=\"RUST_LOG=info\"" /etc/systemd/system/
 # Lighthouse requires explicit opt-in for HTTP over plain transport.
 # Store keystore passwords in the secrets dir (one file per pubkey) so the
 # Commit-Boost lighthouse loader can unlock keys at $HOME/.lighthouse/mainnet/secrets.
-VALIDATOR_EXEC_START="$LIGHTHOUSE_BIN vc --beacon-nodes http://$CONSENSUS_HOST:5052 --http --http-address 127.0.0.1 --http-port 5062 --unencrypted-http-transport --http-store-passwords-in-secrets-dir"
+VALIDATOR_EXEC_START="$LIGHTHOUSE_BIN vc --beacon-nodes http://$CONSENSUS_HOST:5052 --http --http-address 127.0.0.1 --http-port 5062 --unencrypted-http-transport --http-store-passwords-in-secrets-dir --suggested-fee-recipient $FEE_RECIPIENT"
 
 create_systemd_service "validator" "Lighthouse Ethereum Validator Client" "$VALIDATOR_EXEC_START" "$(whoami)" "on-failure" "600" "5" "300" "network-online.target cl.service" "network-online.target cl.service"
 sudo sed -i "/^\[Service\]/a WorkingDirectory=$LIGHTHOUSE_DIR" /etc/systemd/system/validator.service

@@ -26,6 +26,8 @@ get_script_directories
 
 log_installation_start "Nethermind"
 
+require_fee_recipient || exit 1
+
 # Check system requirements. Minimal-history nodes need substantially less disk than
 # full-history nodes; inspect an existing config so reruns keep the right safety margin.
 # Minimal history is ~250-280 GiB at sync but grows ~1.5 GiB/day (~345 GiB after 54 days,

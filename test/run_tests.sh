@@ -245,7 +245,6 @@ run_source_verification() {
         "LOGIN_UNAME"
         "YourSSHPortNumber"
         "SERVER_NAME"
-        "FEE_RECIPIENT"
         "MEV_RELAYS"
         "MEV_PORT"
         "COMMIT_BOOST_PORT"
@@ -260,6 +259,12 @@ run_source_verification() {
             log_test "FAIL" "exports.sh: $var is not set"
         fi
     done
+
+    if [[ -v FEE_RECIPIENT ]]; then
+        log_test "PASS" "exports.sh: FEE_RECIPIENT is defined with no built-in default"
+    else
+        log_test "FAIL" "exports.sh: FEE_RECIPIENT is not defined"
+    fi
     
     log_subheader "Verifying lib/common_functions.sh"
     

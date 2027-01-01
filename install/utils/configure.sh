@@ -119,8 +119,11 @@ if [[ "$VIBE_MODE" == "true" ]]; then
     EXEC_CLIENT="$REC_EXEC"
     CONS_CLIENT="$REC_CONS"
     MEV_CHOICE="mev-boost"
-    FEE_RECIPIENT="0x0000000000000000000000000000000000000000"
     GRAFITTI="Eth2QuickStart"
+    if ! require_fee_recipient; then
+        FEE_RECIPIENT=""
+        log_warn "FEE_RECIPIENT is not set; Phase 2 will stop until it is added to $CONFIG_FILE."
+    fi
     
     log_info "Hardware profile: $HARDWARE_PROFILE"
     log_info "Network: $NETWORK"
@@ -153,9 +156,8 @@ else
     whiptail --title "Eth2 Quick Start Wizard" --msgbox "Welcome to the Ethereum Node Setup Wizard.\n\nThis tool will guide you through configuring your node.\n\nIMPORTANT: Installation happens in TWO PHASES:\n  Phase 1: System hardening (as root, requires reboot)\n  Phase 2: Client installation (as new user)\n\nConfiguration will be saved to:\n  $CONFIG_FILE" 16 70 </dev/tty
     
     # 1. Network Selection
-    NETWORK=$(whiptail --title "Network Selection" --menu "Choose the Ethereum Network:" 15 60 2 \
-        "mainnet" "Ethereum Mainnet (Real Value)" \
-        "holesky" "Holesky Testnet (Testing)" 3>&1 1>&2 2>&3 </dev/tty)
+    NETWORK=$(whiptail --title "Network Selection" --menu "Choose the Ethereum Network:" 15 60 1 \
+        "mainnet" "Ethereum Mainnet (Real Value)" 3>&1 1>&2 2>&3 </dev/tty)
     if [[ $? -ne 0 ]]; then exit 0; fi
     
     # 2. Hardware Profile Detection
@@ -204,10 +206,9 @@ else
         "none" "None - Skip MEV (Not Recommended)" 3>&1 1>&2 2>&3 </dev/tty)
     if [[ $? -ne 0 ]]; then MEV_CHOICE="mev-boost"; fi
     
-    # 5. Fee Recipient
-    FEE_RECIPIENT=$(whiptail --title "Fee Recipient" --inputbox "Enter your ETH address for validator rewards:\n\n(This is where tips and MEV rewards will be sent)" 12 70 "0x0000000000000000000000000000000000000000" 3>&1 1>&2 2>&3 </dev/tty)
-    if [[ $? -ne 0 ]] || [[ -z "$FEE_RECIPIENT" ]]; then 
-        FEE_RECIPIENT="0x0000000000000000000000000000000000000000"
+    # 5. Fee Recipient (validated and persisted by the shared helper)
+    if ! require_fee_recipient; then
+        exit 1
     fi
     
     # 6. Graffiti
@@ -229,7 +230,12 @@ shell_single_quote() {
 }
 
 NETWORK_Q="$(shell_single_quote "$NETWORK")"
-FEE_RECIPIENT_Q="$(shell_single_quote "$FEE_RECIPIENT")"
+if [[ -n "$FEE_RECIPIENT" ]]; then
+    FEE_RECIPIENT_Q="$(shell_single_quote "$FEE_RECIPIENT")"
+    FEE_RECIPIENT_LINE="export FEE_RECIPIENT=$FEE_RECIPIENT_Q"
+else
+    FEE_RECIPIENT_LINE="# export FEE_RECIPIENT=''  # REQUIRED before Phase 2"
+fi
 GRAFITTI_Q="$(shell_single_quote "$GRAFITTI")"
 EXEC_CLIENT_Q="$(shell_single_quote "$EXEC_CLIENT")"
 CONS_CLIENT_Q="$(shell_single_quote "$CONS_CLIENT")"
@@ -243,7 +249,7 @@ cat > "$CONFIG_FILE" << EOF
 export ETH_NETWORK=$NETWORK_Q
 
 # Your ETH address for validator rewards
-export FEE_RECIPIENT=$FEE_RECIPIENT_Q
+${FEE_RECIPIENT_LINE}
 
 # Validator graffiti (shown on proposed blocks)
 export GRAFITTI=$GRAFITTI_Q

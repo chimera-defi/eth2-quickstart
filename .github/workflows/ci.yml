@@ -91,6 +91,9 @@ jobs:
           echo "::group::Common functions unit tests"
           docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/install/test/test_common_functions.sh
           echo "::endgroup::"
+          echo "::group::Fee recipient regression tests"
+          docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/test/ci_test_fee_recipient.sh
+          echo "::endgroup::"
           echo "::group::Stats read-only tests"
           docker run --rm -e USE_MOCKS=true eth-node-test bash /workspace/install/test/test_stats_read_only.sh
           echo "::endgroup::"
@@ -271,6 +274,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI: true
+          FEE_RECIPIENT: "0x000000000000000000000000000000000000dEaD"
         run: |
           # Use fixed baseline clients for a deterministic phase-2 lane.
           # Caddy/Nginx install+validation still runs in phase-2 and is
@@ -293,6 +297,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI: true
+          FEE_RECIPIENT: "0x000000000000000000000000000000000000dEaD"
         run: |
           # No E2E_EXECUTION/E2E_CONSENSUS = runs Caddy+Nginx install (geth+prysm defaults)
           # Verifies install_caddy.sh, install_nginx.sh, config validity, no regressions
@@ -354,6 +359,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI: true
+          FEE_RECIPIENT: "0x000000000000000000000000000000000000dEaD"
         run: |
           e2e_cmd() {
             SKIP_BUILD=true GITHUB_TOKEN="$GITHUB_TOKEN" \

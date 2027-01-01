@@ -509,8 +509,8 @@ test_configure_quotes_user_values_in_env_file() {
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' RETURN
     marker="$tmp/injected"
-    payload="0xab'; touch $marker; echo '"
-    graffiti="Bob's node"
+    payload="0x1234567890abcdef1234567890abcdef12345678"
+    graffiti="Bob's node'; touch $marker; echo '"
     mkdir -p "$tmp/root/install/utils" "$tmp/root/lib" "$tmp/root/config" "$tmp/bin"
     cp "$PROJECT_ROOT/install/utils/configure.sh" "$tmp/root/install/utils/configure.sh"
     cp "$PROJECT_ROOT/lib/common_functions.sh" "$tmp/root/lib/common_functions.sh"
@@ -554,7 +554,7 @@ esac
 exit 0
 SH
     chmod +x "$fake_bin/whiptail"
-    if ! TERM=xterm PATH="$fake_bin:$PATH" MOCK_FEE="$payload" MOCK_GRAFFITI="$graffiti" \
+    if ! TERM=xterm PATH="$fake_bin:$PATH" FEE_RECIPIENT="$payload" MOCK_GRAFFITI="$graffiti" \
         script -qec "bash '$tmp/root/install/utils/configure.sh' --interactive" /dev/null >"$tmp/run.log" 2>&1; then
         echo "configure.sh interactive run failed:"
         cat "$tmp/run.log"

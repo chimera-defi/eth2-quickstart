@@ -116,6 +116,72 @@ is_valid_port() {
     (( port >= 1 && port <= 65535 ))
 }
 
+# A valid fee recipient is 0x + 40 hex characters and not the zero address.
+is_valid_fee_recipient() {
+    local addr="${1:-}"
+    [[ "$addr" =~ ^0x[0-9a-fA-F]{40}$ ]] || return 1
+    [[ "${addr,,}" != "0x0000000000000000000000000000000000000000" ]]
+}
+
+_save_fee_recipient() {
+    local value="$1"
+    local root config quoted tmp
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    config="$root/config/user_config.env"
+    mkdir -p "$root/config"
+    quoted="'${value//\'/\'\\\'\'}'"
+    tmp="$(mktemp "${config}.XXXXXX")"
+    if [[ -f "$config" ]]; then
+        grep -vE '^[[:space:]]*(export[[:space:]]+)?FEE_RECIPIENT=' "$config" > "$tmp" || true
+    else
+        printf '# User Configuration for Eth2 Quick Start\n' > "$tmp"
+    fi
+    printf 'export FEE_RECIPIENT=%s\n' "$quoted" >> "$tmp"
+    mv "$tmp" "$config"
+}
+
+# Ensure FEE_RECIPIENT is a non-zero 0x address. Prompt on a terminal and persist
+# to config/user_config.env; with no terminal fail with the exact line to add.
+require_fee_recipient() {
+    local value="${FEE_RECIPIENT:-}"
+    local config input_source="" root
+
+    if is_valid_fee_recipient "$value"; then
+        export FEE_RECIPIENT="$value"
+        return 0
+    fi
+
+    if [[ -t 0 ]]; then
+        input_source="stdin"
+    elif { : < /dev/tty; } 2>/dev/null; then
+        input_source="tty"
+    fi
+
+    if [[ -n "$input_source" ]]; then
+        while true; do
+            printf 'Enter your ETH fee recipient address (0x + 40 hex chars, not zero): ' >&2
+            if [[ "$input_source" == "tty" ]]; then
+                IFS= read -r value < /dev/tty || value=""
+            else
+                IFS= read -r value || value=""
+            fi
+            if is_valid_fee_recipient "$value"; then
+                export FEE_RECIPIENT="$value"
+                _save_fee_recipient "$value"
+                return 0
+            fi
+            log_warn "Invalid fee recipient: must be 0x followed by 40 hex characters and not the zero address."
+        done
+    fi
+
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    config="$root/config/user_config.env"
+    log_error "FEE_RECIPIENT is missing or invalid: must be 0x followed by 40 hex characters and not the zero address."
+    log_error "Add this exact line to $config:"
+    printf "export FEE_RECIPIENT='0x<40 hex characters>'\n" >&2
+    return 1
+}
+
 # Detect this host's external/public IPv4 address at install time.
 # Tries three independent endpoints with a timeout each; validates the
 # result is a well-formed IPv4 before echoing it. Echoes nothing on failure

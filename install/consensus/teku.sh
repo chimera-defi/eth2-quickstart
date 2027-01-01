@@ -18,6 +18,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Teku ${GRAFITTI}" | head -c 32)"
 
 log_installation_start "Teku"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000
