@@ -122,6 +122,18 @@ test_invalid_mnemonic_signs_nothing() {
     printf '%s\n' "$SIGN_OUTPUT" | grep -q "rejected the mnemonic"
 }
 
+# shellcheck disable=SC2317
+test_untypable_address_signs_nothing() {
+    local bad
+    # All lower case (no checksum to catch a typo), a wrong checksum, and zero.
+    for bad in "${ADDRESS,,}" "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD" \
+        "0x0000000000000000000000000000000000000000"; do
+        sign "$WORK/badaddr" "$WORDS" --force-online --withdrawal-address "$bad"
+        nothing_signed "$WORK/badaddr"
+        printf '%s\n' "$SIGN_OUTPUT" | grep -qE "no EIP-55 checksum|incorrect EIP-55 checksum|zero address"
+    done
+}
+
 # On a connected machine the real CLI stops at its own warning before it asks
 # for the mnemonic; the helper must stop there too. A stand-in ip(8) gets past
 # the helper's route check. Needs DNS, so it is skipped without a network.
@@ -166,6 +178,7 @@ run_test "signs one validator at its key number" test_signs_one_validator_at_its
 run_test "wrong key number signs nothing" test_wrong_key_number_signs_nothing
 run_test "another mnemonic signs nothing" test_other_mnemonic_signs_nothing
 run_test "invalid mnemonic signs nothing" test_invalid_mnemonic_signs_nothing
+run_test "lower-case, mistyped or zero address signs nothing" test_untypable_address_signs_nothing
 if python3 -c 'import socket; socket.setdefaulttimeout(2); socket.getaddrinfo("icann.org", 80)' 2>/dev/null; then
     run_test "connected machine stops before the words are sent" test_connected_machine_stops_before_the_words
 fi

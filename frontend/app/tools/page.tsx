@@ -88,13 +88,6 @@ export default function ToolsPage() {
           </p>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li>
-              <code className="font-mono text-xs">validator-withdrawal-changes</code>,{' '}
-              <code className="font-mono text-xs">credentials change-prepare</code> and{' '}
-              <code className="font-mono text-xs">credentials change-submit</code>: a
-              mistyped all-lowercase address, or the zero address, is accepted and
-              signed.
-            </li>
-            <li>
               <code className="font-mono text-xs">validator-deploy</code> asked for
               0x01: it creates 0x02 validators.
             </li>
