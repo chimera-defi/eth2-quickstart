@@ -71,8 +71,11 @@ regular_withdrawal_flag() {
     help_text="$("$launcher" --language english "$MODE" --help </dev/null 2>/dev/null || true)"
     if [[ "$help_text" == *--regular_withdrawal* ]]; then
         printf '%s\n' "--regular_withdrawal"
-    elif [[ -z "$help_text" || "$help_text" == *--compounding* ]]; then
+    elif [[ "$help_text" == *--regular-withdrawal* ]]; then
         printf '%s\n' "--regular-withdrawal"
+    elif [[ -z "$help_text" || "$help_text" == *--compounding* ]]; then
+        # Unknown options: guessing could leave 1.4.0 on its 0x02 default.
+        return 1
     fi
 }
 
@@ -86,9 +89,9 @@ print_command_preview() {
     if [[ "$CRED_TYPE" == "0x02" ]]; then
         cmd+=("--compounding")
     else
-        local regular_flag="--regular-withdrawal"
+        local regular_flag="--regular_withdrawal"
         if [[ -n "${launcher_detected:-}" ]]; then
-            regular_flag="$(regular_withdrawal_flag "$launcher_detected")"
+            regular_flag="$(regular_withdrawal_flag "$launcher_detected")" || regular_flag="--regular_withdrawal"
         fi
         [[ -z "$regular_flag" ]] || cmd+=("$regular_flag")
     fi
@@ -177,7 +180,11 @@ launch_deposit_tool() {
         args+=("--compounding")
     else
         local regular_flag
-        regular_flag="$(regular_withdrawal_flag "$launcher")"
+        if ! regular_flag="$(regular_withdrawal_flag "$launcher")"; then
+            log_error "Could not find the 0x01 option in '$launcher $MODE --help'; no keys were created."
+            log_error "Deposit CLI 1.4.0 creates 0x02 validators unless told otherwise."
+            return 1
+        fi
         [[ -z "$regular_flag" ]] || args+=("$regular_flag")
     fi
     args+=("--num_validators=$NUM_VALIDATORS")
