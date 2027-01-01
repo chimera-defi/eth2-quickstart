@@ -32,6 +32,11 @@ CAST_LOG="$TMP_DIR/cast.log"
 cat > "$TMP_DIR/bin/cast" <<'EOF'
 #!/bin/bash
 echo "$*" >> "${CAST_LOG_FILE:?}"
+if [[ "$1 $2" == "wallet address" ]]; then
+    [[ "${MOCK_SIGNER:-}" != "fail" ]] || exit 1
+    # The fixtures' withdrawal address unless a test sends as someone else.
+    echo "${MOCK_SIGNER:-0xABABABABABABABABABABABABABABABABABABABAB}"
+fi
 EOF
 chmod +x "$TMP_DIR/bin/cast"
 
@@ -121,6 +126,20 @@ if ! echo "$OUT" | grep -q "UNEXPECTED_PROMPT" && [[ -s "$CAST_LOG" ]] \
 else
     fail "--yes skips confirmation prompt and submits"
 fi
+
+# 5b. Only the source validator's withdrawal address can send the request
+SUBMIT='AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate'
+for case in "0x1111111111111111111111111111111111111111|the source validator withdraws to 0xabababababababababababababababababababab" \
+    "fail|Could not read the address of that key"; do
+    rm -f "$CAST_LOG"
+    if OUT=$(MOCK_SIGNER="${case%%|*}" run_vm "0x1" "$SUBMIT" <<< "0xdeadbeef" 2>&1); then
+        fail "signer ${case%%|*} sends nothing (expected non-zero)"
+    elif echo "$OUT" | grep -q "${case#*|}" && ! grep -q "^send" "$CAST_LOG"; then
+        pass "signer ${case%%|*} sends nothing"
+    else
+        fail "signer ${case%%|*} sends nothing (unexpected output)"
+    fi
+done
 
 # 6. Source validator without 0x01 credentials is rejected before any TX
 rm -f "$CAST_LOG"

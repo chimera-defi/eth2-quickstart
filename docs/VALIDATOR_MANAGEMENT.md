@@ -262,9 +262,12 @@ The consolidation flow:
    0x01/0x02 source for a merge, 0x02 target, and `active_ongoing` status) —
    before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
-4. Imports the withdrawal key into a temporary keystore, then displays the
-   fully populated `cast send` command with the keystore-based signing flow.
-5. Optionally executes it (requires [Foundry](https://getfoundry.sh) `cast`).
+4. Shows the calldata, the `cast send` command and the **sender**: the source
+   validator's withdrawal address. The chain ignores a request from any other
+   address and keeps the fee.
+5. Imports the withdrawal key into a temporary keystore, checks that it is the
+   key for that sender, and only then sends (requires
+   [Foundry](https://getfoundry.sh) `cast`).
 
 `./scripts/eth2qs.sh credentials consolidate-prepare ...` runs the checks and preparation steps (it does not import keys) as a
 dry-run preview; `credentials consolidate-submit ... --yes` runs the full flow.

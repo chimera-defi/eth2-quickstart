@@ -211,6 +211,15 @@ else
     exit 1
 fi
 
+# Test 5c2: Consolidation checks (source, target, sender) before any transaction
+log_info "Test 5c2: Consolidation regression tests..."
+if bash "$PROJECT_ROOT/install/test/test_consolidation_consolidate.sh"; then
+    log_info "  ✓ consolidation tests passed"
+else
+    log_error "  ✗ consolidation tests failed"
+    exit 1
+fi
+
 # Test 5d: Validator list batching regression
 log_info "Test 5d: Validator list batching regression..."
 if bash "$PROJECT_ROOT/install/test/test_validator_list.sh"; then

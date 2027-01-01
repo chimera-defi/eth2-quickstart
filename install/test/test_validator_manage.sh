@@ -130,6 +130,10 @@ log_file="${CAST_LOG_FILE:?}"
 case "$1" in
     wallet)
         shift
+        if [[ "$1" == "address" ]]; then
+            echo "0xABABABABABABABABABABABABABABABABABABABAB"
+            exit 0
+        fi
         if [[ "$1" != "import" ]]; then
             echo "unsupported cast wallet command: $*" >&2
             exit 1
