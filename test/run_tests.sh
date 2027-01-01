@@ -260,10 +260,11 @@ run_source_verification() {
         fi
     done
 
-    if [[ -v FEE_RECIPIENT ]]; then
-        log_test "PASS" "exports.sh: FEE_RECIPIENT is defined with no built-in default"
+    # Read the file: the loaded value could come from the environment or user_config.env.
+    if grep -Eq '^export FEE_RECIPIENT=.*0x[0-9a-fA-F]{40}' "$PROJECT_ROOT/exports.sh"; then
+        log_test "FAIL" "exports.sh: FEE_RECIPIENT has a built-in address"
     else
-        log_test "FAIL" "exports.sh: FEE_RECIPIENT is not defined"
+        log_test "PASS" "exports.sh: FEE_RECIPIENT has no built-in address"
     fi
     
     log_subheader "Verifying lib/common_functions.sh"
