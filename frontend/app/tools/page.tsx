@@ -88,10 +88,6 @@ export default function ToolsPage() {
           </p>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li>
-              <code className="font-mono text-xs">validator-deploy</code> asked for
-              0x01: it creates 0x02 validators.
-            </li>
-            <li>
               <code className="font-mono text-xs">credentials consolidate-submit</code>{' '}
               and{' '}
               <code className="font-mono text-xs">validator-manage --consolidate</code>:
