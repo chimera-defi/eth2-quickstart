@@ -17,44 +17,7 @@ setup_fake_env() {
 
     cp "$SCRIPT_DIR/fixtures/validator_withdrawal_changes_inventory.json" "$temp_root/validators.json"
 
-    cat > "$temp_root/bin/deposit.sh" <<'EOF'
-#!/bin/bash
-set -Eeuo pipefail
-: "${MOCK_DEPOSIT_LOG:?missing MOCK_DEPOSIT_LOG}"
-echo "[MOCK] deposit.sh $*" >> "$MOCK_DEPOSIT_LOG"
-# The real deposit CLI prompts for the mnemonic on stdin when --mnemonic is
-# omitted; capture it so the test can confirm it arrived off-argv.
-if [[ -n "${MOCK_MNEMONIC_LOG:-}" ]]; then
-    _stdin_mnemonic=""
-    IFS= read -r _stdin_mnemonic || true
-    printf '%s\n' "$_stdin_mnemonic" >> "$MOCK_MNEMONIC_LOG"
-fi
-out_dir=""
-indices=""
-exec_addr=""
-for arg in "$@"; do
-    case "$arg" in
-        --bls_to_execution_changes_folder=*) out_dir="${arg#*=}" ;;
-        --validator_indices=*) indices="${arg#*=}" ;;
-        --execution_address=*) exec_addr="${arg#*=}" ;;
-    esac
-done
-mkdir -p "$out_dir"
-python3 - "$out_dir" "$indices" "$exec_addr" <<'PYEOF'
-import json, os, sys
-out_dir, indices, exec_addr = sys.argv[1:4]
-idxs = [i for i in indices.split(',') if i]
-# Mirror the real staking-deposit-cli: ONE timestamped file for ALL validators,
-# not one file per index. Fixed epoch keeps the assertion deterministic.
-# Include to_execution_address so the submit address check can verify it.
-path = os.path.join(out_dir, 'bls_to_execution_change-1700000000.json')
-records = [{'message': {'to_execution_address': exec_addr, 'validator_index': idx},
-             'signature': '0xdeadbeef'} for idx in idxs]
-with open(path, 'w') as fh:
-    json.dump(records, fh)
-    fh.write('\n')
-PYEOF
-EOF
+    cp "$SCRIPT_DIR/fixtures/mock_deposit_cli.sh" "$temp_root/bin/deposit.sh"
 
     cat > "$temp_root/bin/curl" <<'EOF'
 #!/bin/bash
@@ -111,7 +74,7 @@ test_dry_run_reports_without_invoking_tools() {
     printf '%s
 ' "$output" | grep -q "generate-bls-to-execution-change"
     printf '%s
-' "$output" | grep -q "bls_to_execution_change-101.json"
+' "$output" | grep -qF "bls_to_execution_change-<time>.json"
     assert_file_empty "$deposit_log"
     assert_file_empty "$curl_log"
 
@@ -306,7 +269,10 @@ test_generate_and_submit_0x00_changes() {
     assert_contains "0x00" "$deposit_log"
     assert_contains "generate-bls-to-execution-change" "$deposit_log"
     assert_contains "--validator_indices=101" "$deposit_log"
-    assert_contains "--execution_address=0x1111111111111111111111111111111111111111" "$deposit_log"
+    assert_contains "--withdrawal_address=0x1111111111111111111111111111111111111111" "$deposit_log"
+    assert_contains "--validator_start_index=0" "$deposit_log"
+    if grep -qF -- "--execution_address" "$deposit_log"; then return 1; fi
+    if printf '%s\n' "$output" | grep -q "abandon"; then return 1; fi
     test -f "$out_dir/bls_to_execution_change-1700000000.json"
     assert_contains "/eth/v1/beacon/pool/bls_to_execution_changes" "$curl_log"
 
@@ -955,35 +921,8 @@ test_generate_fails_on_partial_batch() {
     deposit_log="$temp_root/deposit.log"
     out_dir="$temp_root/generated"
 
-    cat > "$temp_root/bin/deposit.sh" <<'EOF'
-#!/bin/bash
-set -Eeuo pipefail
-out_dir=""
-indices=""
-exec_addr=""
-for arg in "$@"; do
-    case "$arg" in
-        --bls_to_execution_changes_folder=*) out_dir="${arg#*=}" ;;
-        --validator_indices=*) indices="${arg#*=}" ;;
-        --execution_address=*) exec_addr="${arg#*=}" ;;
-    esac
-done
-mkdir -p "$out_dir"
-first="${indices%%,*}"
-python3 - "$out_dir" "$first" "$exec_addr" <<'PYEOF'
-import json, os, sys
-out_dir, idx, exec_addr = sys.argv[1:4]
-path = os.path.join(out_dir, 'bls_to_execution_change-1700000000.json')
-with open(path, 'w') as fh:
-    json.dump([{'message': {'to_execution_address': exec_addr, 'validator_index': idx},
-                'signature': '0xdeadbeef'}], fh)
-    fh.write('\n')
-PYEOF
-EOF
-    chmod +x "$temp_root/bin/deposit.sh"
-
     set +e
-    output="$(MOCK_DEPOSIT_LOG="$deposit_log" PATH="$temp_root/bin:$PATH" \
+    output="$(MOCK_MODE=partial MOCK_DEPOSIT_LOG="$deposit_log" PATH="$temp_root/bin:$PATH" \
         "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
         --validators-json "$temp_root/validators.json" \
         --credential-type all \
@@ -1000,6 +939,125 @@ EOF
     printf '%s\n' "$output" | grep -q "validator_index 102 is missing"
     [[ ! -e "$out_dir/.eth2qs-withdrawal-manifest" ]]
 
+    rm -rf "$temp_root"
+}
+
+# Run --generate against the mock in MOCK_MODE; combined output in $SIGN_OUTPUT.
+_sign() {
+    local temp_root="$1" mode="$2"
+    shift 2
+    SIGN_RC=0
+    SIGN_OUTPUT="$(MOCK_MODE="$mode" MOCK_MNEMONIC_LOG="$temp_root/mnemonic.stdin.log" \
+        ETH2QS_PROMPT_TIMEOUT=2 PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" --credential-type 0x00 --generate \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh --beacon-url http://127.0.0.1:5052 "$@" 2>&1)" || SIGN_RC=$?
+}
+
+_nothing_signed() {
+    [[ $SIGN_RC -ne 0 ]]
+    [[ -z "$(find "$1/generated" -name '*.json' -print 2>/dev/null)" ]]
+    if printf '%s\n' "$SIGN_OUTPUT" | grep -qE 'abandon|about'; then return 1; fi
+}
+
+# shellcheck disable=SC2317
+test_sign_stops_before_sending_words() {
+    local temp_root mode
+    for mode in unknown-prompt yes-no; do
+        temp_root="$(setup_fake_env)"
+        _sign "$temp_root" "$mode"
+        _nothing_signed "$temp_root"
+        assert_file_empty "$temp_root/mnemonic.stdin.log"
+        rm -rf "$temp_root"
+    done
+
+    temp_root="$(setup_fake_env)"
+    MOCK_VERSION=2.0.0 _sign "$temp_root" ""
+    _nothing_signed "$temp_root"
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "needs ethstaker-deposit-cli 1.4.0"
+    assert_file_empty "$temp_root/mnemonic.stdin.log"
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_sign_failures_never_show_words() {
+    local temp_root mode
+    for mode in reprompt echo-and-fail mismatch; do
+        temp_root="$(setup_fake_env)"
+        _sign "$temp_root" "$mode"
+        _nothing_signed "$temp_root"
+        rm -rf "$temp_root"
+    done
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "wrong mnemonic, or wrong --key-index"
+}
+
+# shellcheck disable=SC2317
+test_sign_interrupted_leaves_nothing() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    PATH="$temp_root/bin:$PATH" MOCK_MODE=hang MOCK_MARKER="$temp_root/marker" \
+        python3 - "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" "$temp_root" <<'PYEOF'
+import os, signal, subprocess, sys, time
+
+script, root = sys.argv[1:3]
+proc = subprocess.Popen(
+    [script, '--validators-json', root + '/validators.json', '--generate',
+     '--withdrawal-address', '0x' + '11' * 20, '--mnemonic-file', root + '/mnemonic.txt',
+     '--out-dir', root + '/generated', '--deposit-tool', 'deposit-sh',
+     '--beacon-url', 'http://127.0.0.1:5052'],
+    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+marker = root + '/marker'
+for _ in range(300):
+    if os.path.exists(marker) and os.path.getsize(marker):
+        break
+    time.sleep(0.1)
+else:
+    os.killpg(proc.pid, signal.SIGKILL)
+    sys.exit('the mock CLI never received the mnemonic')
+cli_pid = int(open(marker).read())
+os.killpg(proc.pid, signal.SIGINT)
+output = proc.communicate(timeout=30)[0].decode()
+assert proc.returncode != 0, output
+assert 'abandon' not in output, 'mnemonic shown'
+try:
+    os.kill(cli_pid, 0)
+    sys.exit('deposit CLI still running after interruption')
+except ProcessLookupError:
+    pass
+PYEOF
+    [[ -z "$(find "$temp_root/generated" -name '*.json' -o -name '.signing-*')" ]]
+    rm -rf "$temp_root"
+}
+
+# A step that outlasts the unknown-prompt limit under a progress bar is a slow
+# machine, not a prompt; and the CLI must not depend on the caller's TERM.
+# shellcheck disable=SC2317
+test_slow_step_and_unset_term_still_sign() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    unset TERM
+    _sign "$temp_root" slow-progress
+    [[ $SIGN_RC -eq 0 ]]
+    test -f "$temp_root/generated/bls_to_execution_change-1700000000.json"
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_one_validator_first_with_its_key_number() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    _sign "$temp_root" "" --credential-type all --validator-index 102 --key-index 2 \
+        --deposit-tool deposit-sh
+    [[ $SIGN_RC -eq 0 ]]
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "Validator indices 102, key numbers from 2"
+    rm -rf "$temp_root"
+
+    temp_root="$(setup_fake_env)"
+    _sign "$temp_root" "" --validator-index 999
+    _nothing_signed "$temp_root"
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "not in the selected validators: 999"
     rm -rf "$temp_root"
 }
 
@@ -1041,6 +1099,11 @@ run_test "online guard refuses networked generate" test_online_guard_refuses_net
 run_test "generate fails on partial batch" test_generate_fails_on_partial_batch
 run_test "online guard fails closed when ip lookup errors" test_online_guard_fails_closed_when_ip_lookup_errors
 run_test "--force-online bypasses online guard" test_force_online_bypasses_guard
+run_test "signing stops before any word on an unknown prompt or version" test_sign_stops_before_sending_words
+run_test "signing failures never show the mnemonic" test_sign_failures_never_show_words
+run_test "interrupted signing leaves nothing behind" test_sign_interrupted_leaves_nothing
+run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_still_sign
+run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 print_summary
