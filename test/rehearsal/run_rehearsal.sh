@@ -179,14 +179,14 @@ run "$Q" "do" validator withdrawalcredentials --submit --changes-dir "$W/ethdo-c
 step "Step 4: credentials audit (after the change)"
 run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
 step "Step 5a: consolidate-prepare via validator_manage.sh --consolidate --dry-run (self-upgrade 0x01 -> 0x02)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --dry-run --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --dry-run --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK1" --target-pubkey "$PK1"
 step "Step 5b: consolidate-submit via validator_manage.sh --consolidate (self-upgrade)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK1" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK2" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 6: ethdo passthrough version"

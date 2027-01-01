@@ -24,6 +24,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for v in d.get('validators', []):
     v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
+    v['validator']['activation_epoch'] = '744'  # 256 epochs before the mock head (epoch 1000)
 json.dump(d, open(sys.argv[2], 'w'))
 PY
 
@@ -61,7 +62,14 @@ run_vm() {
             if [[ "$*" == *eth_chainId* ]]; then
                 echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"$CHAIN_HEX\"}"
             elif [[ "$*" == *eth_call* ]]; then
-                echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0xde0b6b3a7640000\"}"
+                echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"${FEE_HEX-0xde0b6b3a7640000}\"}"
+            elif [[ "$*" == */eth/v1/config/spec ]]; then
+                echo "{\"data\":{\"SLOTS_PER_EPOCH\":\"32\",\"SHARD_COMMITTEE_PERIOD\":\"256\",\"SECONDS_PER_SLOT\":\"12\"}}"
+            elif [[ "$*" == */eth/v1/beacon/headers/head ]]; then
+                echo "{\"data\":{\"header\":{\"message\":{\"slot\":\"${HEAD_SLOT:-32000}\"}}}}"
+            elif [[ "$*" == */pending_partial_withdrawals ]]; then
+                [[ -z "${PENDING_DOWN:-}" ]] || return 22
+                echo "{\"data\":[${PENDING:-}]}"
             else
                 command curl "$@"
             fi
@@ -233,6 +241,38 @@ if VM_FIXTURE="$TMP_DIR/merge02.json" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SR
     pass "0x02 source merges into 0x02 target"
 else
     fail "0x02 source merges into 0x02 target"
+fi
+
+# The chain silently ignores a merge from a source that is too young or still
+# owes a partial withdrawal; the tool must stop instead of sending it.
+MERGE='AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate'
+expect_stop() { # name pattern env...
+    local name="$1" pattern="$2"; shift 2
+    rm -f "$CAST_LOG"
+    if OUT=$(for kv in "$@"; do export "${kv?}"; done; run_vm "0x1" "$MERGE" <<< "0xdeadbeef" 2>&1); then
+        fail "$name (expected non-zero)"
+    elif echo "$OUT" | grep -q "$pattern" && ! grep -q "^send" "$CAST_LOG" 2>/dev/null; then
+        pass "$name"
+    else
+        fail "$name (unexpected output)"
+    fi
+}
+# epoch 999: one short of activation 744 + 256
+expect_stop "source one epoch too young sends nothing" "can be merged from epoch 1000, about 0.1 hours" HEAD_SLOT=31999
+expect_stop "source with a pending partial withdrawal sends nothing" "pending partial withdrawal" 'PENDING={"validator_index":"101","amount":"1","withdrawable_epoch":"9"}'
+expect_stop "unreadable beacon data sends nothing" "Could not ask the beacon node" PENDING_DOWN=1
+expect_stop "contract with no code (fee query returns 0x) sends nothing" "invalid consolidation fee" FEE_HEX=0x
+if HEAD_SLOT=31999 run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK1"'"; cmd_consolidate' </dev/null >/dev/null 2>&1; then
+    pass "a young validator can still switch itself to 0x02"
+else
+    fail "a young validator can still switch itself to 0x02"
+fi
+if OUT=$(run_vm "0x5" 'CONSOLIDATION_CONTRACT=0x0000bbddc7ce488642fb579f8b00f3a590007251; CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
+    fail "lowercase mainnet contract with wrong chainId rejected"
+elif echo "$OUT" | grep -q "requires chainId 1"; then
+    pass "lowercase mainnet contract with wrong chainId rejected"
+else
+    fail "lowercase mainnet contract with wrong chainId rejected (unexpected msg)"
 fi
 
 # 11/12. RPC-supplied chainId and fee hex must be treated as data, not Python source

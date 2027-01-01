@@ -55,6 +55,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
             --source-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; SRC_PUBKEY="$2"; shift ;;
             --target-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; TGT_PUBKEY="$2"; shift ;;
             --el-rpc)        [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; EL_RPC="$2"; shift ;;
+            --beacon-url)    [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; export BEACON_URL="$2"; shift ;;
             --yes)           AUTO_YES=true ;;
             --help|-h)
                 cat <<'EOF'
@@ -67,6 +68,7 @@ Options:
   --source-pubkey <0xPUBKEY> Source validator pubkey (non-interactive)
   --target-pubkey <0xPUBKEY> Target validator pubkey; if same as source -> self-upgrade 0x01->0x02
   --el-rpc <URL>             Execution layer RPC (default: http://127.0.0.1:8545)
+  --beacon-url <URL>         Beacon API (default: the local consensus client's port)
   --yes                      Skip the confirmation prompt (for scripted submit)
   --help                     Show this help
 
@@ -558,6 +560,55 @@ sys.exit(1)
 PYEOF
 }
 
+# A merge is also ignored, with the transaction succeeding and the fee gone,
+# when the source is too young or still owes a partial withdrawal.
+consolidation_source_ready() {
+    local data_file="$1" source="$2" beacon_url="$3"
+    local spec head pending
+    if ! spec=$(curl -sf --max-time 15 "${beacon_url}/eth/v1/config/spec") ||
+        ! head=$(curl -sf --max-time 15 "${beacon_url}/eth/v1/beacon/headers/head") ||
+        ! pending=$(curl -sf --max-time 30 "${beacon_url}/eth/v1/beacon/states/head/pending_partial_withdrawals"); then
+        log_error "Could not ask the beacon node whether the source validator can be merged yet. Nothing was sent."
+        return 1
+    fi
+
+    python3 - "$data_file" "$source" 3<<<"$spec" 4<<<"$head" 5<<<"$pending" <<'PYEOF'
+import json, os, sys
+
+def bare(pubkey):
+    pubkey = str(pubkey).strip().lower()
+    return pubkey[2:] if pubkey.startswith('0x') else pubkey
+
+def stop(message):
+    sys.stderr.write(message + ' Nothing was sent.\n')
+    sys.exit(1)
+
+data_file, source = sys.argv[1], bare(sys.argv[2])
+try:
+    spec = json.load(os.fdopen(3))['data']
+    slots = int(spec['SLOTS_PER_EPOCH'])
+    period = int(spec['SHARD_COMMITTEE_PERIOD'])
+    epoch = int(json.load(os.fdopen(4))['data']['header']['message']['slot']) // slots
+    pending = [int(w['validator_index']) for w in json.load(os.fdopen(5))['data']]
+    with open(data_file) as fh:
+        row = next(r for r in json.load(fh)['validators']
+                   if bare(r['validator']['pubkey']) == source)
+    index = int(row['index'])
+    ready = int(row['validator']['activation_epoch']) + period
+except (KeyError, TypeError, ValueError, StopIteration, ZeroDivisionError):
+    stop('Could not read the beacon node data needed to tell whether the source validator can be merged yet.')
+
+if epoch < ready:
+    hours = (ready - epoch) * slots * int(spec.get('SECONDS_PER_SLOT', 12)) / 3600
+    stop(f'The source validator is too young to merge: it can be merged from epoch {ready}, '
+         f'about {hours:.1f} hours from now (epoch {epoch} now). '
+         'The chain would ignore the request and keep the fee.')
+if index in pending:
+    stop('The source validator still has a pending partial withdrawal. '
+         'The chain would ignore the request and keep the fee; send it after the withdrawal is paid.')
+PYEOF
+}
+
 prepare_consolidation_signer() {
     local priv_key="$1"
     local keystore_dir="$2"
@@ -779,7 +830,7 @@ EOF
         return 1
     fi
 
-    if [[ "$consolidation_contract" == "$DEFAULT_CONSOLIDATION_CONTRACT_MAINNET" && "$chain_id_dec" -ne 1 ]]; then
+    if [[ "${consolidation_contract,,}" == "${DEFAULT_CONSOLIDATION_CONTRACT_MAINNET,,}" && "$chain_id_dec" -ne 1 ]]; then
         log_error "Mainnet consolidation contract requires chainId 1, but the connected execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN/CONSOLIDATION_CONTRACT explicitly before using a non-mainnet network."
         return 1
     fi
@@ -808,6 +859,10 @@ EOF
     fi
     local fee_eth
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
+
+    if [[ "${src_pubkey,,}" != "${tgt_pubkey,,}" ]]; then
+        consolidation_source_ready "$tmpfile" "$src_pubkey" "$beacon_url" || return 1
+    fi
 
     local source_address
     if ! source_address=$(consolidation_source_address "$tmpfile" "$src_pubkey"); then
