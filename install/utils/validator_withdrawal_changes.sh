@@ -352,6 +352,7 @@ validate_submission_manifest() {
 
     if [[ ! -f "$manifest_path" ]]; then
         log_error "Missing generation manifest in $input_dir. Run --generate first and submit from the generated staging directory."
+        log_error "The manifest is the hidden file $MANIFEST_FILENAME; copying folder/* leaves it behind."
         return 1
     fi
 
