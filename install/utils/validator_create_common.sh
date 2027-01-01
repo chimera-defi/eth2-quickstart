@@ -31,8 +31,8 @@ Options:
   --help                      Show this help.
 
 This helper prints the offline key-generation checklist and, when launched,
-starts the official deposit CLI so you can select ${CRED_TYPE} / ${CRED_KIND}
-withdrawal credentials during the CLI prompts.
+starts the official deposit CLI with the flag for ${CRED_TYPE} / ${CRED_KIND}
+withdrawal credentials.
 EOF
 }
 
@@ -62,6 +62,20 @@ show_local_inventory() {
     "$SCRIPT_DIR/validator_list.sh" || true
 }
 
+# The flag that makes the CLI create 0x01 instead of its default. ethstaker 1.4.0
+# defaults to compounding (0x02) and documents --regular_withdrawal; 1.3.0 only
+# knows --regular-withdrawal, which 1.4.0 accepts but still asks the compounding
+# question. Prints nothing for a CLI that cannot create 0x02 at all.
+regular_withdrawal_flag() {
+    local launcher="$1" help_text
+    help_text="$("$launcher" --language english "$MODE" --help </dev/null 2>/dev/null || true)"
+    if [[ "$help_text" == *--regular_withdrawal* ]]; then
+        printf '%s\n' "--regular_withdrawal"
+    elif [[ -z "$help_text" || "$help_text" == *--compounding* ]]; then
+        printf '%s\n' "--regular-withdrawal"
+    fi
+}
+
 print_command_preview() {
     local launcher="deposit.sh"
     local launcher_detected
@@ -71,6 +85,12 @@ print_command_preview() {
     local cmd=("$launcher" "$MODE")
     if [[ "$CRED_TYPE" == "0x02" ]]; then
         cmd+=("--compounding")
+    else
+        local regular_flag="--regular-withdrawal"
+        if [[ -n "${launcher_detected:-}" ]]; then
+            regular_flag="$(regular_withdrawal_flag "$launcher_detected")"
+        fi
+        [[ -z "$regular_flag" ]] || cmd+=("$regular_flag")
     fi
     cmd+=("--num_validators=$NUM_VALIDATORS")
     cmd+=("--mnemonic_language=$MNEMONIC_LANGUAGE")
@@ -82,6 +102,7 @@ print_command_preview() {
 
     printf "\n"
     printf "Recommended command template:\n\n"
+    local IFS=' '
     printf "  %s\n\n" "${cmd[*]}"
     printf "If your installed deposit CLI asks for withdrawal credential type, select\n"
     printf "the %s / %s option.\n\n" "$CRED_KIND" "$CRED_TYPE"
@@ -154,6 +175,10 @@ launch_deposit_tool() {
     args+=("$MODE")
     if [[ "$CRED_TYPE" == "0x02" ]]; then
         args+=("--compounding")
+    else
+        local regular_flag
+        regular_flag="$(regular_withdrawal_flag "$launcher")"
+        [[ -z "$regular_flag" ]] || args+=("$regular_flag")
     fi
     args+=("--num_validators=$NUM_VALIDATORS")
     args+=("--mnemonic_language=$MNEMONIC_LANGUAGE")

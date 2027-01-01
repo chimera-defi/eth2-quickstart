@@ -48,6 +48,7 @@ test_preview_mentions_standard_credentials() {
 ' "$output" | grep -q "0x01 Validator Entry Checklist"
     printf '%s
 ' "$output" | grep -q "standard / 0x01"
+    printf '%s\n' "$output" | grep -q "new-mnemonic --regular-withdrawal --num_validators=1"
     printf '%s
 ' "$output" | grep -q "LIST:"
     if printf '%s
@@ -150,12 +151,50 @@ test_launch_refuses_symlinked_folder_with_trailing_dot() {
     check_launch_refuses_symlinked_folder "/." && check_launch_refuses_symlinked_folder "/.//./"
 }
 
+# Launch with a CLI whose --help shows $1; the launch line ends up in $LAUNCH_LINE.
+launch_with_help() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    cat > "$temp_root/bin/deposit.sh" <<'EOF'
+#!/bin/bash
+set -Eeuo pipefail
+if [[ "${*: -1}" == "--help" ]]; then
+    printf '%s\n' "$MOCK_HELP"
+    exit 0
+fi
+echo "$*" >> "$MOCK_DEPOSIT_LOG"
+EOF
+    chmod +x "$temp_root/bin/deposit.sh"
+
+    MOCK_HELP="$1" MOCK_DEPOSIT_LOG="$temp_root/deposit.log" PATH="$temp_root/bin:$PATH" bash -c '
+        source "$1"
+        SCRIPT_DIR="$2"
+        ROOT_DIR="$3"
+        main --launch --tool deposit-sh --folder "$4"
+    ' _ "$PROJECT_ROOT/install/utils/validator_create_0x01.sh" "$temp_root" "$PROJECT_ROOT" "$temp_root/keys" >/dev/null 2>&1
+    LAUNCH_LINE="$(cat "$temp_root/deposit.log")"
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_launch_asks_for_regular_withdrawal() {
+    # ethstaker 1.4.0, then 1.3.0
+    launch_with_help "--compounding / --regular_withdrawal"
+    [[ " $LAUNCH_LINE " == *" --regular_withdrawal "* ]] || return 1
+    launch_with_help "--compounding / --regular-withdrawal"
+    [[ " $LAUNCH_LINE " == *" --regular-withdrawal "* ]] || return 1
+    # a CLI without compounding rejects either flag
+    launch_with_help "--num_validators INTEGER"
+    [[ "$LAUNCH_LINE" != *regular* ]] || return 1
+}
+
 echo "=========================================="
 echo "Validator 0x01 Creation Test Suite"
 echo "=========================================="
 
 run_test "preview mentions standard credentials" test_preview_mentions_standard_credentials
 run_test "launch uses deposit without compounding" test_launch_uses_deposit_without_compounding
+run_test "launch asks the CLI for regular (0x01) withdrawal" test_launch_asks_for_regular_withdrawal
 run_test "launch secures generated key permissions" test_launch_secures_generated_key_permissions
 run_test "launch refuses symlinked folder with trailing slash" test_launch_refuses_symlinked_folder_with_trailing_slash
 run_test "launch refuses symlinked folder with trailing dot" test_launch_refuses_symlinked_folder_with_trailing_dot

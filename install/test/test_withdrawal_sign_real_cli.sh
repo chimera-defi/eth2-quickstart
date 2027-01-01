@@ -1,6 +1,6 @@
 #!/bin/bash
-# --generate against the real ethstaker-deposit-cli release the helper supports,
-# with the public test mnemonic. Downloads the binary (checked against the pinned
+# --generate, and the 0x01 creation helper's flag, against the real
+# ethstaker-deposit-cli release, with the public test mnemonic. Downloads the binary (checked against the pinned
 # sha256) unless DEPOSIT_CLI_BIN points at one. linux-x86_64 only.
 
 set -Eeuo pipefail
@@ -135,6 +135,32 @@ test_connected_machine_stops_before_the_words() {
     printf '%s\n' "$SIGN_OUTPUT" | grep -q "found an internet connection"
 }
 
+# The flag the 0x01 creation helper picks for this release must give 0x01; the
+# release's own default is 0x02.
+# shellcheck disable=SC2317
+test_create_helper_flag_makes_0x01() {
+    local flag prefix
+    flag="$(
+        # shellcheck disable=SC2034
+        ROOT_DIR="$PROJECT_ROOT"
+        # shellcheck source=../utils/validator_create_common.sh
+        source "$PROJECT_ROOT/install/utils/validator_create_common.sh"
+        # shellcheck disable=SC2034
+        MODE="existing-mnemonic"
+        regular_withdrawal_flag deposit
+    )"
+    [[ "$flag" == "--regular_withdrawal" ]]
+    mkdir -p "$WORK/create"
+    deposit --language english --non_interactive existing-mnemonic "$flag" \
+        --mnemonic "$WORDS" --validator_start_index 0 --num_validators 1 --chain hoodi \
+        --keystore_password "public-test-password-1277" --withdrawal_address "$ADDRESS" \
+        --folder "$WORK/create" </dev/null >/dev/null
+    prefix="$(python3 -c 'import glob, json, sys
+print(json.load(open(glob.glob(sys.argv[1] + "/**/deposit_data*.json", recursive=True)[0]))[0]["withdrawal_credentials"][:2])' "$WORK/create")"
+    [[ "$prefix" == "01" ]]
+}
+
+run_test "the 0x01 creation helper's flag makes a 0x01 validator" test_create_helper_flag_makes_0x01
 run_test "signs every selected validator and shows no words" test_signs_the_selected_validators
 run_test "signs one validator at its key number" test_signs_one_validator_at_its_key_number
 run_test "wrong key number signs nothing" test_wrong_key_number_signs_nothing
