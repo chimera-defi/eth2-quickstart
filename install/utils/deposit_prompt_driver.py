@@ -5,9 +5,9 @@ Usage: deposit_prompt_driver.py <withdrawal-address> <launcher> [args...]   3<mn
 
 The mnemonic is read from file descriptor 3 and typed into the CLI through a
 pseudo-terminal, only when the CLI asks for it. The CLI's own output is never
-forwarded, because the CLI echoes what it is given (ethstaker-deposit-cli 1.4.0
-prints the whole phrase back when a prompt it did not expect receives it).
-Any prompt not listed here stops the run.
+forwarded, not even masked, because the CLI echoes what it is given
+(ethstaker-deposit-cli 1.4.0 prints the whole phrase back when a prompt it did
+not expect receives it). Any prompt not listed here stops the run.
 """
 import os
 import pty
@@ -29,24 +29,12 @@ UNFINISHED_LINE_SECONDS = float(os.environ.get("ETH2QS_PROMPT_TIMEOUT") or 30)
 SILENCE_SECONDS = 600         # no output at all
 
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07]*\x07|[@-_])")
-CLI_LINE = re.compile(r"^(Error|WARNING|[\w.]*(Error|Exception))\b")
+# A progress bar stays mid-line for as long as the step takes: not a prompt.
+PROGRESS = re.compile(r"\[[#-]+\]\s+\d+/\d+[^\r\n]*$")
 
 
 class Stop(Exception):
     pass
-
-
-def redacted(output, words):
-    """The CLI's error and warning lines with every mnemonic word masked."""
-    if not all(word.isascii() for word in words):
-        return []
-    prefixes = {word.lower()[:4] for word in words}
-
-    def mask(match):
-        return "***" if match.group(0).lower()[:4] in prefixes else match.group(0)
-
-    lines = [line.strip() for line in re.split(r"[\r\n]+", output)]
-    return [re.sub(r"[A-Za-z]+", mask, line) for line in lines if CLI_LINE.match(line)]
 
 
 def drive(fd, address, words, transcript):
@@ -90,7 +78,7 @@ def drive(fd, address, words, transcript):
             os.write(fd, b"\n")
             paused_at = now
         elif pending.strip() and not pending.endswith("\n") and PAUSE_PROMPT not in flat \
-                and idle > UNFINISHED_LINE_SECONDS:
+                and not PROGRESS.search(pending) and idle > UNFINISHED_LINE_SECONDS:
             raise Stop("The deposit CLI is waiting at a prompt this helper does not know.")
         elif idle > SILENCE_SECONDS:
             raise Stop("The deposit CLI stopped responding.")
@@ -120,6 +108,9 @@ def main():
             mode = termios.tcgetattr(0)
             mode[3] &= ~termios.ECHO
             termios.tcsetattr(0, termios.TCSANOW, mode)
+            # After signing the CLI runs clear/reset, which stop to ask for a
+            # terminal type when TERM is unset or unknown.
+            os.environ["TERM"] = "dumb"
             os.execvp(command[0], command)
         finally:
             os._exit(127)
@@ -151,10 +142,9 @@ def main():
             failure = ("The mnemonic does not produce these validators' withdrawal credentials: "
                        "wrong mnemonic, or wrong --key-index.")
         else:
-            failure = "The deposit CLI failed. Its full output is not shown: it can contain the mnemonic."
+            failure = ("The deposit CLI failed (exit status %d). Its output is not shown, "
+                       "because it can contain the mnemonic." % os.waitstatus_to_exitcode(status))
     sys.stderr.write(failure + "\n")
-    for line in redacted(output, words):
-        sys.stderr.write("  deposit CLI: " + line + "\n")
     return 130 if failure.startswith("Interrupted") else 1
 
 

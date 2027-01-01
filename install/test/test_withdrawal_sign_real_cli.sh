@@ -94,6 +94,7 @@ PYEOF
 
 # shellcheck disable=SC2317
 test_signs_one_validator_at_its_key_number() {
+    unset TERM
     sign "$WORK/one" "$WORDS" --force-online --validator-index 102 --key-index 2
     [[ $SIGN_RC -eq 0 ]]
     no_words

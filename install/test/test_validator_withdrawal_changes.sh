@@ -1031,6 +1031,19 @@ PYEOF
     rm -rf "$temp_root"
 }
 
+# A step that outlasts the unknown-prompt limit under a progress bar is a slow
+# machine, not a prompt; and the CLI must not depend on the caller's TERM.
+# shellcheck disable=SC2317
+test_slow_step_and_unset_term_still_sign() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    unset TERM
+    _sign "$temp_root" slow-progress
+    [[ $SIGN_RC -eq 0 ]]
+    test -f "$temp_root/generated/bls_to_execution_change-1700000000.json"
+    rm -rf "$temp_root"
+}
+
 # shellcheck disable=SC2317
 test_one_validator_first_with_its_key_number() {
     local temp_root
@@ -1089,6 +1102,7 @@ run_test "--force-online bypasses online guard" test_force_online_bypasses_guard
 run_test "signing stops before any word on an unknown prompt or version" test_sign_stops_before_sending_words
 run_test "signing failures never show the mnemonic" test_sign_failures_never_show_words
 run_test "interrupted signing leaves nothing behind" test_sign_interrupted_leaves_nothing
+run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_still_sign
 run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 

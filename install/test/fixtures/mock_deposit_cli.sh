@@ -60,6 +60,10 @@ case "${MOCK_MODE:-}" in
     mismatch)
         printf '\nethstaker_deposit.exceptions.ValidationError: The given withdrawal credentials does not match the old BLS withdrawal credentials that mnemonic generated.\n'
         exit 1 ;;
+    slow-progress)
+        printf '\rCreating your keys:  [------------]  0/1'
+        sleep 4
+        printf '\rCreating your keys:  [############]  1/1\n' ;;
     hang)
         printf '\nWorking on %s\n' "$mnemonic"
         echo "$$" > "$MOCK_MARKER"
@@ -80,5 +84,6 @@ with open(os.path.join(out_dir, 'bls_to_execution_change-1700000000.json'), 'w')
     json.dump(records, fh)
     fh.write('\n')
 PYEOF
+[[ "${TERM:-}" == dumb ]] || { echo "Error: terminal type ${TERM:-unset}"; exit 1; }
 printf '\nSuccess!\n\nPress any key.'
 IFS= read -r -n 1 _ || true
