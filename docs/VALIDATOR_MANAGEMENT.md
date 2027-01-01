@@ -6,8 +6,7 @@
 > - `validator-withdrawal-changes`, `credentials change-prepare` and
 >   `credentials change-submit`: a mistyped all-lowercase address, or the zero
 >   address, is accepted and signed.
-> - `validator-create-0x01`, and `validator-deploy` asked for 0x01: they can
->   create 0x02 validators.
+> - `validator-deploy` asked for 0x01: it creates 0x02 validators.
 > - `credentials consolidate-submit` and `validator-manage --consolidate`: they
 >   do not check that your key owns the validator's withdrawal address.
 
