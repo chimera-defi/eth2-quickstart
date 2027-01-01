@@ -456,6 +456,44 @@ else
     exit 1
 fi
 
+# Test 34: Key collection ignores arbitrary local /home/* accounts (M4)
+log_info "Test 34: Verify key collection only trusts root and SUDO_USER..."
+AUDIT_USER="auditprobe_$$"
+AUDIT_HOME="/home/$AUDIT_USER"
+AUDIT_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAuditprobe-dummy-key audit@probe"
+ROOT_KEY_BACKUP=""
+if [[ -f /root/.ssh/authorized_keys ]]; then
+    ROOT_KEY_BACKUP="$(mktemp)"
+    cp /root/.ssh/authorized_keys "$ROOT_KEY_BACKUP"
+fi
+cleanup_audit_probe() {
+    rm -rf "$AUDIT_HOME"
+    if [[ -n "$ROOT_KEY_BACKUP" && -f "$ROOT_KEY_BACKUP" ]]; then
+        cp "$ROOT_KEY_BACKUP" /root/.ssh/authorized_keys
+        rm -f "$ROOT_KEY_BACKUP"
+    fi
+}
+trap cleanup_audit_probe EXIT
+mkdir -p "$AUDIT_HOME/.ssh"
+printf '%s\n' "$AUDIT_KEY" > "$AUDIT_HOME/.ssh/authorized_keys"
+chmod 600 "$AUDIT_HOME/.ssh/authorized_keys"
+rm -f /root/.ssh/authorized_keys
+set +e
+collected="$(SUDO_USER="" collect_and_backup_authorized_keys 2>/dev/null)"
+collect_rc=$?
+set -e
+if [[ $collect_rc -eq 0 ]]; then
+    log_error "  collect_and_backup_authorized_keys accepted an arbitrary /home/* key: $collected"
+    exit 1
+fi
+if [[ -n "$collected" && -f "$collected" ]] && grep -Fq "auditprobe-dummy-key" "$collected"; then
+    log_error "  arbitrary /home/* key was merged into the operator key file"
+    exit 1
+fi
+cleanup_audit_probe
+trap - EXIT
+log_info "  arbitrary /home/* SSH keys are ignored; no-key abort preserved"
+
 log_info "╔════════════════════════════════════════════════════════════════╗"
 log_info "║  run_1.sh CI Test PASSED                                      ║"
 log_info "║  Validated: Structure, syntax, functions, SSH safety,         ║"

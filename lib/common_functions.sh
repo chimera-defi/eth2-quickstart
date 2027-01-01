@@ -1535,7 +1535,8 @@ _collect_keys_from() {
     fi
 }
 
-# Collect authorized_keys from root, SUDO_USER, and all users with home dirs
+# Collect authorized_keys only from root and SUDO_USER (the operator invoking sudo).
+# Never merge keys from arbitrary local /home/* accounts into the operator key file.
 # Returns path to merged keys file; also creates backup in /root/authorized_keys_backup_*.txt
 # Caller must be root (via require_sudo_or_root)
 collect_and_backup_authorized_keys() {
@@ -1554,26 +1555,6 @@ collect_and_backup_authorized_keys() {
         [[ -z "$sudo_home" ]] && sudo_home="/home/$SUDO_USER"
         _collect_keys_from "$sudo_home/.ssh/authorized_keys" "$SUDO_USER" "$merged_file" key_count sources
     fi
-
-    # 3. Current user (whoami) - may differ from root in containers; getent for home
-    local current_user
-    current_user=$(whoami 2>/dev/null || true)
-    if [[ -n "$current_user" ]]; then
-        local current_home
-        current_home=$(getent passwd "$current_user" 2>/dev/null | cut -d: -f6 || true)
-        [[ -z "$current_home" ]] && current_home="/home/$current_user"
-        _collect_keys_from "$current_home/.ssh/authorized_keys" "$current_user" "$merged_file" key_count sources
-    fi
-
-    # 4. All /home/* users (ubuntu, admin, deploy, etc) - _collect_keys_from dedupes by key
-    local home_dir
-    for home_dir in /home/*/; do
-        [[ -d "$home_dir" ]] || continue
-        local user_name
-        user_name=$(basename "$home_dir")
-        [[ "$user_name" == "root" ]] && continue
-        _collect_keys_from "${home_dir}.ssh/authorized_keys" "$user_name" "$merged_file" key_count sources
-    done
 
     # Strategy 2 (PR 90): CI fallback - when no keys and in CI, create test keys and retry root
     if [[ $key_count -eq 0 ]] && { [[ "${CI:-}" == "true" ]] || [[ "${GITHUB_ACTIONS:-}" == "true" ]]; }; then
