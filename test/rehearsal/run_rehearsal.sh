@@ -127,6 +127,7 @@ case "$1 $2" in
     printf 'Enter password: '; IFS= read -r _password
     mkdir -p "$keystore_dir"; echo '{}' > "$keystore_dir/$account";;
   "to-checksum-address "*) echo "$2";;
+  "wallet address") echo 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266;;  # address of the step 5 key
   "send "*)
     all="$*"; c="$2"; d=""; while [ $# -gt 0 ]; do [ "$1" = --data ] && d="$2"; shift; done; d="${d#0x}"
     echo "cast send $c ${all#send * }" | sed -E "s/--(password-file|keystore) [^ ]+/--\\1 <redacted-path>/g" >> "$CAST_LOG"
