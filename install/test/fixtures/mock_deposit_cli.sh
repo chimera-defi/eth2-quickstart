@@ -87,3 +87,9 @@ PYEOF
 [[ "${TERM:-}" == dumb ]] || { echo "Error: terminal type ${TERM:-unset}"; exit 1; }
 printf '\nSuccess!\n\nPress any key.'
 IFS= read -r -n 1 _ || true
+case "${MOCK_MODE:-}" in
+    unknown-after-pause)
+        printf '\nPlease choose something new: '
+        IFS= read -r _ || true
+        exit 1 ;;
+esac
