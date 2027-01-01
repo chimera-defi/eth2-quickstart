@@ -143,7 +143,8 @@ def main():
                        "wrong mnemonic, or wrong --key-index.")
         else:
             failure = ("The deposit CLI failed (exit status %d). Its output is not shown, "
-                       "because it can contain the mnemonic." % os.waitstatus_to_exitcode(status))
+                       "because it can contain the mnemonic."
+                       % (os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status)))
     sys.stderr.write(failure + "\n")
     return 130 if failure.startswith("Interrupted") else 1
 

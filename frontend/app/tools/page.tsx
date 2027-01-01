@@ -95,9 +95,8 @@ export default function ToolsPage() {
               signed.
             </li>
             <li>
-              <code className="font-mono text-xs">validator-create-0x01</code>, and{' '}
               <code className="font-mono text-xs">validator-deploy</code> asked for
-              0x01: they can create 0x02 validators.
+              0x01: it creates 0x02 validators.
             </li>
             <li>
               <code className="font-mono text-xs">credentials consolidate-submit</code>{' '}

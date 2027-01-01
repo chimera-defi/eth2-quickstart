@@ -6,8 +6,7 @@
 > - `validator-withdrawal-changes`, `credentials change-prepare` and
 >   `credentials change-submit`: a mistyped all-lowercase address, or the zero
 >   address, is accepted and signed.
-> - `validator-create-0x01`, and `validator-deploy` asked for 0x01: they can
->   create 0x02 validators.
+> - `validator-deploy` asked for 0x01: it creates 0x02 validators.
 > - `credentials consolidate-submit` and `validator-manage --consolidate`: they
 >   do not check that your key owns the validator's withdrawal address.
 
@@ -128,7 +127,9 @@ This helper is the matching entry path for standard non-compounding validators.
 2. Shows the current local validator inventory so you can compare against the
    node you are about to import into.
 3. Launches the local deposit CLI if available, or prints the exact command
-   template with standard / `0x01` withdrawal credentials.
+   template with standard / `0x01` withdrawal credentials. It passes the CLI's
+   regular-withdrawal flag, because ethstaker-deposit-cli 1.4.0 otherwise
+   creates `0x02` validators by default.
 
 ## `validator_create_0x02.sh` — Compounding Entry Flow
 
