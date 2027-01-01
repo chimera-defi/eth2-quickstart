@@ -473,7 +473,55 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh can overwrite existing Monad node keys"
         ok=1
     fi
+    if grep -Eq 'curl .* -o /home/monad/' "$file"; then
+        echo "monad_install.sh downloads directly into monad-owned home (symlink write)"
+        ok=1
+    fi
+    if ! grep -Fq 'mktemp /root/.monad-env.XXXXXX' "$file" || ! grep -Fq 'Refusing to overwrite symlink:' "$file"; then
+        echo "monad_install.sh does not download to root mktemp files and refuse symlinks"
+        ok=1
+    fi
+    if grep -Fq -- '--password "${KEYSTORE_PASSWORD}"' "$file"; then
+        echo "monad_install.sh passes keystore password directly on argv"
+        ok=1
+    fi
+    if ! grep -Fq 'LD_PRELOAD' "$file" || ! grep -Fq '__MONAD_KEYSTORE_PASSWORD__' "$file"; then
+        echo "monad_install.sh does not hide keystore password from process argv"
+        ok=1
+    fi
+    if [[ ! -f "$PROJECT_ROOT/install/utils/monad_keystore_argv_guard.c" ]]; then
+        echo "monad keystore argv guard source is missing"
+        ok=1
+    fi
     return "$ok"
+}
+
+test_monad_keystore_guard_hides_password() {
+    local tmp compiler guard
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    compiler="$(command -v gcc || command -v cc || true)"
+    if [[ -z "$compiler" ]]; then
+        echo "no C compiler available to build the argv guard"
+        return 1
+    fi
+    guard="$tmp/guard.so"
+    "$compiler" -shared -fPIC -O2 -o "$guard" "$PROJECT_ROOT/install/utils/monad_keystore_argv_guard.c" || return 1
+    local out
+    out="$(LD_PRELOAD="$guard" MONAD_KEYSTORE_PASSWORD='s3cr3t-test' MONAD_KEYSTORE_PASSWORD_MARKER='__MARK__' /bin/echo '__MARK__')"
+    [[ "$out" == "s3cr3t-test" ]] || { echo "guard did not substitute placeholder: $out"; return 1; }
+    LD_PRELOAD="$guard" MONAD_KEYSTORE_PASSWORD='s3cr3t-test' MONAD_KEYSTORE_PASSWORD_MARKER='__MARK__' \
+        /bin/bash -c 'sleep 1; :' '__MARK__' &
+    local pid=$!
+    sleep 0.3
+    local cmdline
+    cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    wait "$pid" || true
+    if [[ "$cmdline" != *"__MARK__"* || "$cmdline" == *"s3cr3t-test"* ]]; then
+        echo "guard leaked password into /proc cmdline: $cmdline"
+        return 1
+    fi
+    return 0
 }
 
 test_snort_validates_config_inputs() {
@@ -696,6 +744,7 @@ run_test "github_latest_release_json keeps auth token out of curl argv" test_git
 run_test "TCP port probe treats host/port as data" test_tcp_port_probe_does_not_eval_host
 run_test "privileged scripts avoid predictable /tmp paths" test_privileged_scripts_avoid_predictable_tmp_paths
 run_test "monad_install protects .env, password backup, and triedb device" test_monad_install_protects_secrets_and_device
+run_test "monad keystore argv guard hides password from cmdline" test_monad_keystore_guard_hides_password
 run_test "setup_snort validates interface and HOME_NET inputs" test_snort_validates_config_inputs
 run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
 

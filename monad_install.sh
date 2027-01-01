@@ -75,7 +75,7 @@ log_info "Drive ${MONAD_TRIEDB_DRIVE} has no mountpoints. Safe to proceed."
 # Do NOT use 'sudo install_dependencies' — shell functions are not inherited by sudo subprocesses
 log_info "Updating system and installing dependencies..."
 sudo apt-get update -y
-sudo apt-get install -y curl nvme-cli aria2 jq parted iptables-persistent
+sudo apt-get install -y curl nvme-cli aria2 jq parted iptables-persistent gcc
 
 # Open Monad P2P ports and persist the anti-spam iptables rule now that
 # iptables-persistent is installed. Phase 1 (consolidated_security.sh) opened SSH only;
@@ -118,10 +118,19 @@ else
     log_info "monad user already exists, skipping."
 fi
 
-sudo mkdir -p /home/monad/monad-bft/config \
-              /home/monad/monad-bft/ledger \
-              /home/monad/monad-bft/config/forkpoint \
-              /home/monad/monad-bft/config/validators
+sudo sh -c '
+set -e
+for dir in /home/monad /home/monad/monad-bft /home/monad/monad-bft/config; do
+    if [ -L "$dir" ]; then
+        echo "Refusing symlinked Monad path: $dir" >&2
+        exit 1
+    fi
+done
+mkdir -p /home/monad/monad-bft/config \
+         /home/monad/monad-bft/ledger \
+         /home/monad/monad-bft/config/forkpoint \
+         /home/monad/monad-bft/config/validators
+'
 sudo chown -R monad:monad /home/monad/
 
 # Step 6: Configure TrieDB NVMe device
@@ -151,14 +160,38 @@ sudo systemctl start monad-mpt
 sudo journalctl -u monad-mpt -n 20 -o cat --no-pager
 
 # Step 7: Download official Monad testnet config files
+# Download into root-owned mktemp files and atomically move into place so a
+# pre-existing symlink in the monad-owned home cannot redirect root writes.
 MF_BUCKET="https://bucket.monadinfra.com"
 log_info "Downloading Monad testnet configuration files..."
-sudo curl -fsSL -o /home/monad/.env \
-    "${MF_BUCKET}/config/testnet/latest/.env.example"
-sudo curl -fsSL -o /home/monad/monad-bft/config/node.toml \
-    "${MF_BUCKET}/config/testnet/latest/full-node-node.toml"
-sudo chown monad:monad /home/monad/.env /home/monad/monad-bft/config/node.toml
-sudo chmod 600 /home/monad/.env
+sudo sh -c '
+set -e
+umask 077
+env_tmp="$(mktemp /root/.monad-env.XXXXXX)"
+node_tmp="$(mktemp /root/.monad-node.XXXXXX)"
+trap "rm -f \"$env_tmp\" \"$node_tmp\"" EXIT
+for dir in /home/monad /home/monad/monad-bft /home/monad/monad-bft/config; do
+    if [ -L "$dir" ] || [ ! -d "$dir" ]; then
+        echo "Refusing unsafe Monad directory: $dir" >&2
+        exit 1
+    fi
+done
+curl -fsSL -o "$env_tmp" "$1"
+curl -fsSL -o "$node_tmp" "$2"
+for dest in /home/monad/.env /home/monad/monad-bft/config/node.toml; do
+    if [ -L "$dest" ]; then
+        echo "Refusing to overwrite symlink: $dest" >&2
+        exit 1
+    fi
+done
+chown monad:monad "$env_tmp" "$node_tmp"
+chmod 600 "$env_tmp"
+chmod 644 "$node_tmp"
+mv -f "$env_tmp" /home/monad/.env
+mv -f "$node_tmp" /home/monad/monad-bft/config/node.toml
+chmod 600 /home/monad/.env
+trap - EXIT
+' _ "${MF_BUCKET}/config/testnet/latest/.env.example" "${MF_BUCKET}/config/testnet/latest/full-node-node.toml"
 log_info "Config files downloaded to /home/monad/"
 
 # Step 8: Generate keystore password
@@ -196,23 +229,44 @@ log_info "Keystore password generated and backed up to /opt/monad/backup/keystor
 # umask, so run with umask 077, keep its output in root-only backup files, and
 # enforce 600 on both the backups and the keystores.
 log_info "Generating monad keystore (BLS + SECP keys)..."
+# monad-keystore only accepts --password on argv, which other local users can read
+# via /proc/<pid>/cmdline. Build a tiny LD_PRELOAD helper that swaps a placeholder
+# argv token for the password from the root-only environment before main() runs.
+GUARD_SRC="$SCRIPT_DIR/install/utils/monad_keystore_argv_guard.c"
+GUARD_SO="/opt/monad/backup/monad-keystore-argv-guard.so"
+sudo gcc -shared -fPIC -O2 -o "$GUARD_SO" "$GUARD_SRC"
+sudo chown root:root "$GUARD_SO"
+sudo chmod 600 "$GUARD_SO"
 printf '%s\n' "$KEYSTORE_PASS" | sudo bash -c '
 set -e
 umask 077
 IFS= read -r KEYSTORE_PASSWORD
+GUARD_SO="$1"
 if [ -e /home/monad/monad-bft/config/id-secp ] || [ -e /home/monad/monad-bft/config/id-bls ]; then
     echo "Refusing to overwrite existing Monad keystores." >&2
     exit 1
 fi
+MARKER="__MONAD_KEYSTORE_PASSWORD__"
+probe="$(MONAD_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" MONAD_KEYSTORE_PASSWORD_MARKER="$MARKER" LD_PRELOAD="$GUARD_SO" /bin/echo "$MARKER")"
+if [ "$probe" != "$KEYSTORE_PASSWORD" ]; then
+    echo "Keystore argv guard failed self-test; refusing to pass password on argv." >&2
+    exit 1
+fi
+MONAD_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+MONAD_KEYSTORE_PASSWORD_MARKER="$MARKER" \
+LD_PRELOAD="$GUARD_SO" \
 monad-keystore create \
     --key-type secp \
     --keystore-path /home/monad/monad-bft/config/id-secp \
-    --password "${KEYSTORE_PASSWORD}" \
+    --password "$MARKER" \
     > /opt/monad/backup/secp-backup
+MONAD_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+MONAD_KEYSTORE_PASSWORD_MARKER="$MARKER" \
+LD_PRELOAD="$GUARD_SO" \
 monad-keystore create \
     --key-type bls \
     --keystore-path /home/monad/monad-bft/config/id-bls \
-    --password "${KEYSTORE_PASSWORD}" \
+    --password "$MARKER" \
     > /opt/monad/backup/bls-backup
 chown monad:monad /home/monad/monad-bft/config/id-secp \
                   /home/monad/monad-bft/config/id-bls
@@ -220,7 +274,7 @@ chmod 600 /home/monad/monad-bft/config/id-secp \
           /home/monad/monad-bft/config/id-bls \
           /opt/monad/backup/secp-backup \
           /opt/monad/backup/bls-backup
-'
+' _ "$GUARD_SO"
 log_info "Keystores generated."
 
 # Step 10: Apply Monad performance sysctl
