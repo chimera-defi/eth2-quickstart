@@ -75,6 +75,40 @@ export default function ToolsPage() {
           </p>
         </header>
 
+        <div
+          role="note"
+          className="mt-8 rounded-xl border border-primary bg-muted/30 p-4 sm:p-6 text-sm text-muted-foreground"
+        >
+          <p className="font-medium text-foreground">
+            Not ready for mainnet yet (1 January 2027)
+          </p>
+          <p className="mt-1">
+            Fixes are in progress. Until this note is gone, do not run these on
+            mainnet:
+          </p>
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li>
+              <code className="font-mono text-xs">validator-withdrawal-changes</code>,{' '}
+              <code className="font-mono text-xs">credentials change-prepare</code> and{' '}
+              <code className="font-mono text-xs">credentials change-submit</code>: a
+              mistyped all-lowercase address, or the zero address, is accepted and
+              signed.
+            </li>
+            <li>
+              <code className="font-mono text-xs">validator-create-0x01</code>, and{' '}
+              <code className="font-mono text-xs">validator-deploy</code> asked for
+              0x01: they can create 0x02 validators.
+            </li>
+            <li>
+              <code className="font-mono text-xs">credentials consolidate-submit</code>{' '}
+              and{' '}
+              <code className="font-mono text-xs">validator-manage --consolidate</code>:
+              they do not check that your key owns the validator&apos;s withdrawal
+              address.
+            </li>
+          </ul>
+        </div>
+
         <section id="tools" className="mt-10 sm:mt-16">
           <AnchorHeading
             id="validator-tools"
