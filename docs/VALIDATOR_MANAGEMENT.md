@@ -1,5 +1,16 @@
 # Validator Management
 
+> **Not ready for mainnet yet (1 January 2027).** Fixes are in progress. Until
+> this note is gone, do not run these on mainnet:
+>
+> - `validator-withdrawal-changes`, `credentials change-prepare` and
+>   `credentials change-submit`: a mistyped all-lowercase address, or the zero
+>   address, is accepted and signed.
+> - `validator-create-0x01`, and `validator-deploy` asked for 0x01: they can
+>   create 0x02 validators.
+> - `credentials consolidate-submit` and `validator-manage --consolidate`: they
+>   do not check that your key owns the validator's withdrawal address.
+
 Several standalone helper scripts for managing validators on this node.
 They are also available through the unified `eth2qs.sh` wrapper.
 
