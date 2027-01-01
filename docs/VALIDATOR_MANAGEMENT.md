@@ -143,14 +143,36 @@ withdrawable.
 2. Filters the inventory to the selected credential type (default `0x00`).
 3. Supports `--dry-run` so operators can preview the exact signing and submit
    commands without writing or POSTing anything.
-4. Uses the official deposit CLI to generate signed BLS-to-execution change
-   JSON files from a withdrawal mnemonic and execution address.
+4. Uses [ethstaker-deposit-cli](https://github.com/ethstaker/ethstaker-deposit-cli/releases)
+   **1.4.0** (`deposit` on `PATH`) to generate signed BLS-to-execution change
+   JSON files from a withdrawal mnemonic and execution address. Any other
+   version stops before the mnemonic is asked for, because the helper answers
+   that release's prompts one by one.
 5. Writes a staging manifest alongside the generated JSON and only submits if
    the manifest matches the current selector, inventory snapshot, and file set.
 6. Optionally POSTs the generated JSON files to the local beacon node REST API
    at `/eth/v1/beacon/pool/bls_to_execution_changes`.
 7. Works with the repo's Prysm + geth stack as long as the beacon REST API is
    reachable from the node running the helper.
+
+### Signing
+
+```bash
+./install/utils/validator_withdrawal_changes.sh --generate \
+  --withdrawal-address <addr> --validator-index <index> --key-index <key number> \
+  --validators-json <validator list captured on the node>
+```
+
+- Sign on a machine with no network. The helper refuses otherwise.
+- The mnemonic is read from a hidden prompt (or `--mnemonic-file`, mode 600) and
+  typed into the CLI's own prompt. It is never put on a command line, and the
+  CLI's output is not shown, because the CLI can print the words back.
+- `--key-index` is the mnemonic key number of the first selected validator
+  (default 0); the rest take the following numbers in ascending validator index
+  order. A wrong number or mnemonic is refused by the CLI and nothing is signed.
+- `--validator-index` limits a run to the listed validators, so one can be
+  changed first. Pass the same value to `--submit`.
+- BIP-39 passphrases are not supported.
 
 ## `validator_manage.sh` — Operations
 
@@ -326,7 +348,9 @@ The scripts auto-detect the correct port from the `cl` systemd service.
 - Verify the beacon node is reachable: `curl -s http://127.0.0.1:5052/eth/v1/node/syncing`
 
 **Withdrawal change generation fails**
-- The helper needs the withdrawal mnemonic, the optional mnemonic password, and a valid execution address.
+- The helper needs ethstaker-deposit-cli 1.4.0, the withdrawal mnemonic (no BIP-39 passphrase) and a valid execution address.
+- "does not produce these validators' withdrawal credentials": wrong mnemonic, or wrong `--key-index`.
+- "asked a yes/no question": choose an `--out-dir` only you can write to, with no symlink in the path.
 - If you are using Prysm, make sure the beacon REST API is reachable from the node running the helper, and set `PRYSM_BEACON_RPC_PROVIDER` if your beacon RPC port is not the default `127.0.0.1:4000`.
 - Use `--validators-json` with a fixture if you want to rehearse the flow without touching live keys.
 

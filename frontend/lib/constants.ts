@@ -58,7 +58,7 @@ export const VALIDATOR_TOOLS = [
     script: 'validator_withdrawal_changes.sh',
     command: './scripts/eth2qs.sh validator-withdrawal-changes --dry-run',
     description:
-      'Previews, generates, and submits signed BLS-to-execution changes for legacy 0x00 validators; supports a no-side-effect dry run.',
+      'Previews, signs (offline, with ethstaker-deposit-cli 1.4.0) and submits BLS-to-execution changes for legacy 0x00 validators; supports a no-side-effect dry run.',
   },
   {
     title: 'Consolidation and exits',

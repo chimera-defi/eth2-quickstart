@@ -43,6 +43,10 @@ GENERATED_OUTPUT_DIR=""
 MANIFEST_FILENAME=".eth2qs-withdrawal-manifest"
 DRY_RUN=false
 FORCE_ONLINE=false
+KEY_INDEX=0
+ONLY_INDICES=""
+# The only deposit CLI release whose prompts deposit_prompt_driver.py knows.
+DEPOSIT_CLI_VERSION="1.4.0"
 
 usage() {
     cat <<'USAGE'
@@ -52,6 +56,12 @@ Options:
   --credential-type <0x00|0x01|0x02|all>
                               Filter the local inventory before taking action.
                               Default: 0x00.
+  --validator-index <i[,i]>   Act only on these validator indices (do one first,
+                              then the rest). Give the same list to --submit.
+  --key-index <n>             Mnemonic key number of the first selected validator
+                              (default 0). The rest take n+1, n+2, ... in
+                              ascending validator index order. A wrong number is
+                              refused by the deposit CLI; nothing is signed.
   --generate                  Generate BLS-to-execution change JSON files.
   --submit                    Submit generated JSON files to the beacon node.
   --yes                       Skip the final confirmation prompt before submit.
@@ -70,6 +80,8 @@ Options:
   --help                      Show this help.
 
 Security model for --generate:
+  Needs ethstaker-deposit-cli 1.4.0 exactly; any other version stops before
+  the mnemonic is asked for.
   Signing uses your withdrawal mnemonic.  Run on an air-gapped machine, then
   transfer the generated JSON to the online node and submit with --submit.
   --force-online overrides the network check for test/CI environments.
@@ -229,10 +241,10 @@ filter_inventory_json() {
     local output_file="$2"
     local selector="$3"
 
-    python3 - "$input_file" "$output_file" "$selector" <<'PYEOF'
+    python3 - "$input_file" "$output_file" "$selector" "${4:-}" <<'PYEOF'
 import json, sys
 
-input_path, output_path, selector = sys.argv[1:4]
+input_path, output_path, selector, only = sys.argv[1:5]
 with open(input_path) as fh:
     raw = json.load(fh)
 
@@ -251,6 +263,15 @@ for item in validators:
     row = dict(item)
     row['withdrawal_credential_type'] = cred_type
     selected.append(row)
+
+if only:
+    wanted = set(only.split(','))
+    selected = [row for row in selected if str(row.get('index')) in wanted]
+    missing = wanted - {str(row.get('index')) for row in selected}
+    if missing:
+        sys.exit('--validator-index not in the selected validators: ' + ', '.join(sorted(missing)))
+# Key numbers are handed out in ascending validator index order.
+selected.sort(key=lambda row: int(row['index']) if str(row.get('index', '')).isdigit() else 0)
 
 raw['validators'] = selected
 with open(output_path, 'w') as fh:
@@ -432,6 +453,16 @@ detect_deposit_launcher() {
     return 1
 }
 
+require_deposit_cli_version() {
+    local launcher="$1" reported=""
+    reported=$("$launcher" --version 2>&1 </dev/null) || reported=""
+    if ! grep -qE "version ${DEPOSIT_CLI_VERSION//./\\.}[[:space:]]*$" <<<"$reported"; then
+        log_error "This helper needs ethstaker-deposit-cli $DEPOSIT_CLI_VERSION; it answers that release's prompts one by one."
+        log_error "$launcher --version reported: $(tail -n 1 <<<"${reported:-nothing}")"
+        return 1
+    fi
+}
+
 read_file_or_prompt() {
     local label="$1"
     local path="$2"
@@ -453,7 +484,7 @@ read_file_or_prompt() {
             log_error "$label file is readable by group/others (mode $mode); chmod 600 $path first" >&2
             return 1
         fi
-        value="$(tr -d '\r\n' < "$path")"
+        value="$(tr '\r\n' '  ' < "$path")"
     else
         printf '  %s: ' "$label" >&2
         if [[ "$prompt_hidden" == "true" ]]; then
@@ -473,6 +504,9 @@ read_file_or_prompt() {
 }
 
 generate_changes() {
+    # A traced run (bash -x) would print the mnemonic.
+    { set +x; } 2>/dev/null
+
     # --- Online guard: refuse to sign on a networked machine by default ---
     if [[ "$FORCE_ONLINE" != true ]] && _is_networked; then
         log_error "Refusing to generate signed BLS-to-execution messages on a networked machine."
@@ -493,12 +527,20 @@ generate_changes() {
     fi
 
     local launcher
-    launcher=$(detect_deposit_launcher) || return 1
+    launcher=$(detect_deposit_launcher) || {
+        log_error "Deposit CLI not found: put ethstaker-deposit-cli $DEPOSIT_CLI_VERSION ('deposit') on PATH."
+        return 1
+    }
+    require_deposit_cli_version "$launcher" || return 1
 
     if [[ -z "$WITHDRAWAL_ADDRESS" ]]; then
         log_error "--withdrawal-address is required when generating BLS-to-execution changes."
         return 1
     fi
+
+    # The CLI accepts only the EIP-55 checksummed spelling.
+    local address
+    address=$(_eip55_checksum "$WITHDRAWAL_ADDRESS") || return 1
 
     local mnemonic
     mnemonic=$(read_file_or_prompt "Withdrawal mnemonic" "$MNEMONIC_FILE" true) || return 1
@@ -510,22 +552,46 @@ generate_changes() {
         target_dir="$(mktemp -d "$OUT_DIR/run-XXXXXX")"
         log_info "Using fresh staging directory: $target_dir"
     fi
-    mkdir -p "$target_dir"
+    ( umask 077; mkdir -p "$target_dir" )
     GENERATED_OUTPUT_DIR="$target_dir"
 
-    local args=(
+    # The CLI writes into a bls_to_execution_changes/ subfolder. Sign in a
+    # private folder and move the result up only when the whole run succeeded,
+    # so an interrupted run leaves nothing that --submit would pick up.
+    local stage
+    stage="$(mktemp -d "$target_dir/.signing-XXXXXX")"
+
+    local args=(--language english)
+    if [[ "$FORCE_ONLINE" == true ]]; then
+        args+=(--ignore_connectivity)
+    fi
+    args+=(
         generate-bls-to-execution-change
-        --bls_to_execution_changes_folder="$target_dir"
+        --bls_to_execution_changes_folder="$stage"
         --chain="$CHAIN"
+        --validator_start_index="$KEY_INDEX"
         --validator_indices="$SELECTED_INDICES"
         --bls_withdrawal_credentials_list="$SELECTED_WITHDRAWAL_CREDENTIALS"
-        --execution_address="$WITHDRAWAL_ADDRESS"
+        --withdrawal_address="$address"
     )
 
     log_info "Generating BLS-to-execution changes with $launcher"
-    # Mnemonic is fed on stdin so it never appears in /proc/<pid>/cmdline or ps.
-    # The deposit CLI prompts for it when --mnemonic is omitted and reads from stdin.
-    printf '%s\n' "$mnemonic" | "$launcher" "${args[@]}"
+    log_info "Validator indices $SELECTED_INDICES, key numbers from $KEY_INDEX, withdrawal address $address"
+    # The mnemonic goes to the driver on fd 3 and from there to the CLI's own
+    # prompt: never on a command line, and never back to the screen.
+    local signed=true
+    ( umask 077
+      python3 "$SCRIPT_DIR/deposit_prompt_driver.py" "$address" "$launcher" "${args[@]}" \
+          3< <(printf '%s\n' "$mnemonic")
+    ) || signed=false
+    if [[ "$signed" == true ]]; then
+        mv "$stage"/bls_to_execution_changes/*.json "$target_dir/" || signed=false
+    fi
+    rm -rf "$stage"
+    if [[ "$signed" != true ]]; then
+        log_error "Nothing was signed."
+        return 1
+    fi
     _validate_change_files "$target_dir" "$SELECTED_INDICES" "$WITHDRAWAL_ADDRESS" || return 1
     write_generation_manifest "$target_dir" || return 1
 }
@@ -536,14 +602,15 @@ preview_generation() {
 
     log_info "Dry run: generation is disabled, but the planned command is:"
     if [[ -n "$launcher" ]]; then
-        format_command "$launcher" \
+        format_command "$launcher" --language english \
             generate-bls-to-execution-change \
             --bls_to_execution_changes_folder="$target_dir_hint" \
             --chain="$CHAIN" \
+            --validator_start_index="$KEY_INDEX" \
             --validator_indices="$SELECTED_INDICES" \
             --bls_withdrawal_credentials_list="$SELECTED_WITHDRAWAL_CREDENTIALS" \
-            --execution_address="$WITHDRAWAL_ADDRESS"
-        log_info "  (the mnemonic is fed to the deposit CLI on stdin, not via --mnemonic on the command line)"
+            --withdrawal_address="$WITHDRAWAL_ADDRESS"
+        log_info "  (the mnemonic is typed into the CLI's own prompt, not passed on the command line)"
     else
         log_warn "Deposit CLI not found; install deposit.sh or deposit before generating for real."
     fi
@@ -731,13 +798,8 @@ preview_submission() {
     mapfile -t files < <(list_json_files "$input_dir")
     if [[ ${#files[@]} -eq 0 ]]; then
         if [[ -n "$SELECTED_INDICES" ]]; then
-            local idx
-            IFS=',' read -r -a idxs <<< "$SELECTED_INDICES"
-            log_info "Dry run: submission would target these generated files:"
-            for idx in "${idxs[@]}"; do
-                [[ -n "$idx" ]] || continue
-                printf '  %s\n' "bls_to_execution_change-${idx}.json"
-            done
+            log_info "Dry run: submission would POST the file generation writes for validators $SELECTED_INDICES:"
+            printf '  %s\n' "bls_to_execution_change-<time>.json"
         else
             log_warn "Dry run: no JSON files are available to submit."
         fi
@@ -873,6 +935,16 @@ main() {
                 [[ $# -gt 0 ]] || { echo "Missing value for --withdrawal-address" >&2; exit 1; }
                 WITHDRAWAL_ADDRESS="$1"
                 ;;
+            --validator-index)
+                shift
+                [[ $# -gt 0 && "$1" =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "--validator-index takes indices such as 12 or 12,13" >&2; exit 1; }
+                ONLY_INDICES="$1"
+                ;;
+            --key-index)
+                shift
+                [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]] || { echo "--key-index takes a number" >&2; exit 1; }
+                KEY_INDEX="$1"
+                ;;
             --mnemonic-file)
                 shift
                 [[ $# -gt 0 ]] || { echo "Missing value for --mnemonic-file" >&2; exit 1; }
@@ -936,7 +1008,7 @@ main() {
         return 1
     fi
 
-    filter_inventory_json "$inventory_file" "$selected_file" "$SELECTOR"
+    filter_inventory_json "$inventory_file" "$selected_file" "$SELECTOR" "$ONLY_INDICES"
 
     local client
     client=$(python3 - "$selected_file" <<'PYEOF'

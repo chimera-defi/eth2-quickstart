@@ -134,6 +134,14 @@ jobs:
           docker run --rm --privileged -e USE_MOCKS=false -e CI=true -e SKIP_SHELLCHECK=true -e GITHUB_TOKEN="$GITHUB_TOKEN" eth-node-test /workspace/test/docker_test.sh
           echo "::endgroup::"
 
+  withdrawal-signing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign with the pinned deposit CLI and the public test mnemonic
+        run: bash install/test/test_withdrawal_sign_real_cli.sh
+
   run-1-structure:
     needs: [build-docker]
     runs-on: ubuntu-latest
