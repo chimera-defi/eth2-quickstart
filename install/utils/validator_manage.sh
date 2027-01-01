@@ -540,12 +540,16 @@ consolidation_source_address() {
     python3 - "$1" "$2" <<'PYEOF'
 import json, re, sys
 
-data_file, source = sys.argv[1], sys.argv[2].strip().lower()
+def bare(pubkey):  # 0x optional, as in validate_consolidation_selection
+    pubkey = str(pubkey).strip().lower()
+    return pubkey[2:] if pubkey.startswith('0x') else pubkey
+
+data_file, source = sys.argv[1], bare(sys.argv[2])
 with open(data_file) as fh:
     rows = json.load(fh).get('validators', [])
 for row in rows:
     validator = row.get('validator', {})
-    if str(validator.get('pubkey', '')).strip().lower() == source:
+    if bare(validator.get('pubkey', '')) == source:
         cred = str(validator.get('withdrawal_credentials', '')).strip().lower()
         if re.fullmatch(r'0x0[12]0{22}[0-9a-f]{40}', cred):
             print('0x' + cred[-40:])
