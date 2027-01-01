@@ -34,13 +34,46 @@ ensure_directory "$PRYSM_DIR"
 
 cd "$PRYSM_DIR" || exit
 
-# Download Prysm
-log_info "Downloading Prysm..."
-if ! download_file "https://raw.githubusercontent.com/prysmaticlabs/prysm/master/prysm.sh" "prysm.sh"; then
-    log_error "Failed to download Prysm"
+# Download Prysm wrapper pinned to a tagged upstream release and verify its digest.
+# Upstream's wrapper verifies every binary it downloads (sha256 + GPG signature)
+# unless PRYSM_ALLOW_UNVERIFIED_BINARIES=1 is set; we never set it.
+PRYSM_SCRIPT_TAG="v7.5.0"
+PRYSM_SCRIPT_SHA256="0b18cdf69bacbb5e50ad95d200a70f90de60ca7a042c7e838fdb8ce46b0cc7a7"
+PRYSM_SCRIPT_URL="https://raw.githubusercontent.com/prysmaticlabs/prysm/${PRYSM_SCRIPT_TAG}/prysm.sh"
+PRYSM_SIGNING_KEY="0AE0051D647BA3C1A917AF4072E33E4DF1A5036E"
+
+# Upstream verification needs gpg plus the Prysmatic Labs signing key.
+if ! command -v gpg >/dev/null 2>&1; then
+    log_info "gpg not found; installing gnupg for Prysm binary verification..."
+    if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get update -y || \
+       ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gnupg; then
+        log_error "gpg is required to verify Prysm binaries"
+        exit 1
+    fi
+fi
+if ! gpg --list-keys "$PRYSM_SIGNING_KEY" >/dev/null 2>&1; then
+    log_info "Importing Prysmatic Labs release signing key..."
+    if ! curl -fsSL https://prysmaticlabs.com/releases/pgp_keys.asc | gpg --import; then
+        log_error "Failed to import Prysmatic Labs signing key"
+        exit 1
+    fi
+fi
+if ! gpg --list-keys "$PRYSM_SIGNING_KEY" >/dev/null 2>&1; then
+    log_error "Prysmatic Labs signing key $PRYSM_SIGNING_KEY is not trusted/imported"
     exit 1
 fi
 
+log_info "Downloading Prysm wrapper ${PRYSM_SCRIPT_TAG}..."
+if ! download_file "$PRYSM_SCRIPT_URL" "prysm.sh.download"; then
+    log_error "Failed to download Prysm"
+    exit 1
+fi
+if ! verify_asset_sha256 "prysm.sh.download" "$PRYSM_SCRIPT_SHA256" "prysm.sh"; then
+    rm -f prysm.sh.download
+    log_error "Refusing to use Prysm wrapper: digest does not match pinned $PRYSM_SCRIPT_TAG"
+    exit 1
+fi
+mv -f prysm.sh.download prysm.sh
 chmod +x prysm.sh
 
 # Verify download

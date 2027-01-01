@@ -211,7 +211,8 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 
 #### prysm.sh
 - **Language: Go**
-- Creates `~/prysm`, downloads `prysm.sh`, generates `jwt.hex`
+- Creates `~/prysm`, downloads the `prysm.sh` wrapper pinned to a release tag and verifies its SHA-256 digest, generates `jwt.hex`
+- Keeps Prysm's upstream binary verification enabled (installs `gnupg` if missing and imports the Prysmatic Labs signing key; does not set `PRYSM_ALLOW_UNVERIFIED_BINARIES`)
 - Generates config files:
   - `prysm_validator_conf.yaml`: sets `graffiti`, `suggested-fee-recipient`, `wallet-password-file`
   - `prysm_beacon_conf.yaml`: sets `graffiti`, `suggested-fee-recipient`, `p2p-host-ip`, `p2p-max-peers`, `checkpoint-sync-url`, `genesis-beacon-api-url`, `jwt-secret`

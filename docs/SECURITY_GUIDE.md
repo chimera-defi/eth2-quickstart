@@ -135,6 +135,15 @@ This disables the unit, drops the nft table, and deletes the nft and systemd dro
 `net.mptcp.enabled` line. MPTCP stays off until the next reboot. Units already generated keep their
 harmless `GODEBUG=multipathtcp=0` line until they are regenerated with the opt-out set.
 
+## Download Verification
+
+- **Prysm wrapper**: `install/consensus/prysm.sh` downloads `prysm.sh` from a pinned release tag
+  and verifies its SHA-256 digest before running it. Prysm's own binary verification (SHA-256 +
+  GPG signature from the Prysmatic Labs signing key) stays enabled; `PRYSM_ALLOW_UNVERIFIED_BINARIES`
+  is not set.
+- **Client release assets**: execution and consensus client installers verify downloaded release
+  archives against the SHA-256 digest published by the upstream GitHub release before extraction.
+
 ## Security Workflow
 
 ### Installation Security
