@@ -28,6 +28,9 @@ if [[ -f "$ROOT_DIR/config/user_config.env" ]]; then
     # shellcheck source=/dev/null
     source "$ROOT_DIR/config/user_config.env" 2>/dev/null || true
 fi
+# exports.sh's CHAIN ("ethereum" or "monad") picks the software to install. cast
+# reads the same name as its --chain and rejects "ethereum", so keep it from cast.
+export -n CHAIN
 
 # EIP-7251 consolidation request contract (mainnet)
 DEFAULT_CONSOLIDATION_CONTRACT_MAINNET="0x0000BBdDc7CE488642fb579F8B00f3a590007251"
@@ -531,6 +534,30 @@ print(result)
 "
 }
 
+# The address the source validator withdraws to. Only a request sent from it
+# counts: the chain ignores any other sender and the fee is gone.
+consolidation_source_address() {
+    python3 - "$1" "$2" <<'PYEOF'
+import json, re, sys
+
+def bare(pubkey):  # 0x optional, as in validate_consolidation_selection
+    pubkey = str(pubkey).strip().lower()
+    return pubkey[2:] if pubkey.startswith('0x') else pubkey
+
+data_file, source = sys.argv[1], bare(sys.argv[2])
+with open(data_file) as fh:
+    rows = json.load(fh).get('validators', [])
+for row in rows:
+    validator = row.get('validator', {})
+    if bare(validator.get('pubkey', '')) == source:
+        cred = str(validator.get('withdrawal_credentials', '')).strip().lower()
+        if re.fullmatch(r'0x0[12]0{22}[0-9a-f]{40}', cred):
+            print('0x' + cred[-40:])
+            sys.exit(0)
+sys.exit(1)
+PYEOF
+}
+
 prepare_consolidation_signer() {
     local priv_key="$1"
     local keystore_dir="$2"
@@ -782,6 +809,12 @@ EOF
     local fee_eth
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
 
+    local source_address
+    if ! source_address=$(consolidation_source_address "$tmpfile" "$src_pubkey"); then
+        log_error "Could not read the source validator's withdrawal address from its credentials."
+        return 1
+    fi
+
     # Calldata: source_pubkey_bytes (48) + target_pubkey_bytes (48) = 96 bytes total
     local src_hex="${src_pubkey#0x}"
     local tgt_hex="${tgt_pubkey#0x}"
@@ -793,6 +826,7 @@ EOF
 " "$src_pubkey"
     printf "    Target  : %s
 " "$tgt_pubkey"
+    printf "    Sender  : %s (only this address can send it)\n" "$source_address"
     printf "    Chain   : %s
 " "$CONSOLIDATION_CHAIN"
     printf "    Contract: %s
@@ -852,6 +886,17 @@ EOF
 
     local signer_keystore_path
     signer_keystore_path=$(prepare_consolidation_signer "$priv_key" "$signer_keystore_dir" "$signer_password_file") || return 1
+
+    local signer_address
+    if ! signer_address=$(cast wallet address --keystore "${signer_keystore_path}" --password-file "${signer_password_file}"); then
+        log_error "Could not read the address of that key. Nothing was sent."
+        return 1
+    fi
+    if [[ "${signer_address,,}" != "$source_address" ]]; then
+        log_error "That key is for ${signer_address}, but the source validator withdraws to ${source_address}."
+        log_error "The chain would ignore the request and keep the fee. Nothing was sent."
+        return 1
+    fi
 
     log_info "Submitting consolidation transaction via temporary keystore..."
     cast send "${consolidation_contract}"         --value "${fee_dec}wei"         --data "${calldata}"         --rpc-url "${el_rpc}"         --keystore "${signer_keystore_path}"         --password-file "${signer_password_file}"

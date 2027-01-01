@@ -1,11 +1,5 @@
 # Validator Management
 
-> **Not ready for mainnet yet (1 January 2027).** Fixes are in progress. Until
-> this note is gone, do not run these on mainnet:
->
-> - `credentials consolidate-submit` and `validator-manage --consolidate`: they
->   do not check that your key owns the validator's withdrawal address.
-
 Several standalone helper scripts for managing validators on this node.
 They are also available through the unified `eth2qs.sh` wrapper.
 
@@ -262,9 +256,12 @@ The consolidation flow:
    0x01/0x02 source for a merge, 0x02 target, and `active_ongoing` status) —
    before any transaction is sent.
 3. Queries the current fee from the consolidation contract.
-4. Imports the withdrawal key into a temporary keystore, then displays the
-   fully populated `cast send` command with the keystore-based signing flow.
-5. Optionally executes it (requires [Foundry](https://getfoundry.sh) `cast`).
+4. Shows the calldata, the `cast send` command and the **sender**: the source
+   validator's withdrawal address. The chain ignores a request from any other
+   address and keeps the fee.
+5. Imports the withdrawal key into a temporary keystore, checks that it is the
+   key for that sender, and only then sends (requires
+   [Foundry](https://getfoundry.sh) `cast`).
 
 `./scripts/eth2qs.sh credentials consolidate-prepare ...` runs the checks and preparation steps (it does not import keys) as a
 dry-run preview; `credentials consolidate-submit ... --yes` runs the full flow.
