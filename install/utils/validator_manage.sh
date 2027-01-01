@@ -830,8 +830,14 @@ EOF
         return 1
     fi
 
-    if [[ "${consolidation_contract,,}" == "${DEFAULT_CONSOLIDATION_CONTRACT_MAINNET,,}" && "$chain_id_dec" -ne 1 ]]; then
-        log_error "Mainnet consolidation contract requires chainId 1, but the connected execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN/CONSOLIDATION_CONTRACT explicitly before using a non-mainnet network."
+    # The predeploy has the same address on every network, so check the
+    # configured network against the node, not the address.
+    if [[ "${CONSOLIDATION_CHAIN,,}" == "mainnet" && "$chain_id_dec" -ne 1 ]]; then
+        log_error "CONSOLIDATION_CHAIN is mainnet, which requires chainId 1, but the execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN and CONSOLIDATION_CONTRACT for the network your node runs."
+        return 1
+    fi
+    if [[ "${CONSOLIDATION_CHAIN,,}" != "mainnet" && "$chain_id_dec" -eq 1 ]]; then
+        log_error "CONSOLIDATION_CHAIN is '${CONSOLIDATION_CHAIN}', but the execution layer is mainnet (chainId 1). Nothing was sent."
         return 1
     fi
 

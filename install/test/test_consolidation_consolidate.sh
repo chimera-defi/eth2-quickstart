@@ -267,12 +267,21 @@ if HEAD_SLOT=31999 run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"
 else
     fail "a young validator can still switch itself to 0x02"
 fi
-if OUT=$(run_vm "0x5" 'CONSOLIDATION_CONTRACT=0x0000bbddc7ce488642fb579f8b00f3a590007251; CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1); then
-    fail "lowercase mainnet contract with wrong chainId rejected"
-elif echo "$OUT" | grep -q "requires chainId 1"; then
-    pass "lowercase mainnet contract with wrong chainId rejected"
+# The configured network must be the node's: the predeploy address is the same
+# everywhere, so it cannot tell them apart.
+DRY='CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate'
+OTHER='CONSOLIDATION_CHAIN=hoodi; CONSOLIDATION_CONTRACT=0x0000BBdDc7CE488642fb579F8B00f3a590007251; '
+if run_vm "0x88bb0" "$OTHER$DRY" </dev/null >/dev/null 2>&1; then
+    pass "another network with the predeploy address is accepted"
 else
-    fail "lowercase mainnet contract with wrong chainId rejected (unexpected msg)"
+    fail "another network with the predeploy address is accepted"
+fi
+if OUT=$(run_vm "0x1" "$OTHER$DRY" </dev/null 2>&1); then
+    fail "another network configured on a mainnet node is rejected"
+elif echo "$OUT" | grep -q "the execution layer is mainnet"; then
+    pass "another network configured on a mainnet node is rejected"
+else
+    fail "another network configured on a mainnet node is rejected (unexpected msg)"
 fi
 
 # 11/12. RPC-supplied chainId and fee hex must be treated as data, not Python source

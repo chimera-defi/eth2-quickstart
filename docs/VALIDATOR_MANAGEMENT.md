@@ -246,8 +246,8 @@ silently drops invalid requests and the fee would be lost:
   and have no partial withdrawal still pending. The chain ignores a merge that
   breaks either rule; the helper reads both from the beacon node and stops.
 - A dynamic fee is required (queried live from the contract).
-- The mainnet contract only accepts `chainId` 1; non-mainnet use requires
-  setting `CONSOLIDATION_CHAIN`/`CONSOLIDATION_CONTRACT` explicitly.
+- `CONSOLIDATION_CHAIN` (default `mainnet`) must match the node: `mainnet` means
+  `chainId` 1. On another network set it and `CONSOLIDATION_CONTRACT`.
 
 **Contract:** `0x0000BBdDc7CE488642fb579F8B00f3a590007251` (mainnet)
 
