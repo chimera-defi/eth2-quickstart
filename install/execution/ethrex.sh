@@ -61,7 +61,13 @@ ensure_directory "$ETHREX_DIR/data"
 DOWNLOAD_URL="https://github.com/lambdaclass/ethrex/releases/download/${ETHREX_VERSION}/${ETHREX_BINARY}"
 log_info "Downloading ethrex binary from: $DOWNLOAD_URL"
 
-if ! secure_download "$DOWNLOAD_URL" "$ETHREX_DIR/ethrex"; then
+if secure_download "$DOWNLOAD_URL" "$ETHREX_DIR/ethrex"; then
+    if ! verify_github_release_asset_digest "$ETHREX_DIR/ethrex" "lambdaclass/ethrex" "$ETHREX_BINARY"; then
+        rm -f "$ETHREX_DIR/ethrex"
+        log_error "Failed to verify Ethrex release digest"
+        exit 1
+    fi
+else
     log_warn "Pre-built binary not available, attempting to build from source..."
     
     # Fallback: Build from source
@@ -80,7 +86,7 @@ if ! secure_download "$DOWNLOAD_URL" "$ETHREX_DIR/ethrex"; then
     # Clone and build ethrex
     log_info "Cloning ethrex repository..."
     TEMP_BUILD_DIR=$(mktemp -d)
-    if ! git clone https://github.com/lambdaclass/ethrex.git "$TEMP_BUILD_DIR/ethrex"; then
+    if ! git clone --depth 1 --branch "$ETHREX_VERSION" https://github.com/lambdaclass/ethrex.git "$TEMP_BUILD_DIR/ethrex"; then
         log_error "Failed to clone ethrex repository"
         rm -rf "$TEMP_BUILD_DIR"
         exit 1

@@ -156,6 +156,13 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 
 ## Client Installation Scripts
 
+All execution and consensus client installers verify the downloaded release archive against the
+SHA-256 digest published in the upstream GitHub release metadata before extracting it (via
+`verify_github_release_asset_digest` in `lib/common_functions.sh`). Client source fallbacks and
+helper clones are pinned to release tags/commits with digests: rustup-init (pinned version +
+`.sha256`), ethdo (release tag), ethstaker-deposit-cli (tag + commit), ethrex fallback (release
+tag), ETHGas source/Docker image (release tag), and acme.sh (tag + commit).
+
 ### Execution Clients
 
 #### geth.sh
@@ -273,7 +280,7 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 - Ports: PBS (18550, same as MEV-Boost), Signer (20000), Metrics (10000+)
 
 #### install_ethgas.sh
-- Clones and builds ETHGas preconfirmation module
+- Clones and builds ETHGas preconfirmation module pinned to the latest published release tag (Docker image uses the same tag, never `latest`)
 - **Requires Commit-Boost** to be installed first
 - Enables validators to sell preconfirmations
 - Creates systemd unit `ethgas.service`
@@ -301,6 +308,7 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 
 ### install_acme_ssl.sh / install_ssl_certbot.sh
 - Installs SSL certificates (ACME.sh or Certbot flow)
+- acme.sh is cloned at pinned release tag `3.1.8` and its commit is verified
 - Configures HTTPS redirect
 - Sets up certificate renewal
 

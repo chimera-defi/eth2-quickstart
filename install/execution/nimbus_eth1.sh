@@ -44,6 +44,11 @@ ARCHIVE_FILE="${NIMBUS_URL##*/}"
 
 log_info "Downloading Nimbus-eth1 release build..."
 if download_file "$NIMBUS_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "status-im/nimbus-eth1" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Nimbus-eth1 release digest"
+        exit 1
+    fi
     if ! extract_archive "$ARCHIVE_FILE" "$NIMBUS_ETH1_DIR" 1; then
         log_error "Failed to extract Nimbus-eth1 archive"
         exit 1

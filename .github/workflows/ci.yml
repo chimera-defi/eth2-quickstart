@@ -194,6 +194,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify Prysm wrapper pinning and verification
         run: bash ./test/ci_test_prysm_verification.sh
+      - name: Verify client release digests and pinned clones
+        run: bash ./test/ci_test_download_verification.sh
 
   nethermind-history-modes:
     runs-on: ubuntu-latest

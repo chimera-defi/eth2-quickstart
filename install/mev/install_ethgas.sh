@@ -102,32 +102,27 @@ install_ethgas_source() {
     fi
     log_info "✓ Using Rust: $(rustc --version)"
 
-    # Clone ETHGas repository into a dedicated source directory.
-    log_info "Preparing ETHGas source directory..."
+    # Clone ETHGas repository pinned to the latest published release tag.
+    local release_tag
+    if ! release_tag="$(detect_latest_ethgas_tag)" || [[ -z "$release_tag" ]]; then
+        log_error "Could not resolve an ETHGas release tag; refusing to build from an unpinned branch"
+        return 1
+    fi
+    log_info "Preparing ETHGas source directory at $release_tag..."
     ensure_directory "$src_dir"
     cd "$src_dir" || return 1
     if [[ -d ".git" ]]; then
-        log_info "Updating existing ETHGas repository..."
-        git fetch origin
-        git checkout main
-        git pull origin main
+        log_info "Updating existing ETHGas repository to $release_tag..."
+        git fetch --tags origin
     else
-        log_info "Cloning ETHGas repository..."
-        if ! git clone https://github.com/ethgas-developer/ethgas-preconf-commit-boost-module.git .; then
+        log_info "Cloning ETHGas repository at $release_tag..."
+        if ! git clone --depth 1 --branch "$release_tag" https://github.com/ethgas-developer/ethgas-preconf-commit-boost-module.git .; then
             log_error "Failed to clone ETHGas repository"
             return 1
         fi
     fi
-
-    # Get the latest stable release tag
-    log_info "Fetching latest ETHGas release..."
-    LATEST_TAG=$(git describe --tags "$(git rev-list --tags --max-count=1)" 2>/dev/null || echo "main")
-    if [[ "$LATEST_TAG" != "main" ]]; then
-        log_info "Checking out version: $LATEST_TAG"
-        git checkout "$LATEST_TAG"
-    else
-        log_warn "No stable release tag found, using main branch"
-    fi
+    log_info "Checking out version: $release_tag"
+    git checkout -f "$release_tag"
 
     # Build ETHGas binary
     log_info "Building ETHGas binary... This may take 2-5 minutes."
@@ -157,17 +152,15 @@ install_ethgas_docker() {
         :
     fi
 
-    # Try official release tag first, then "latest" for forward compatibility.
+    # Require the image for the published release tag (never an unpinned latest tag).
     ETHGAS_IMAGE_TAG=""
-    for candidate in "${latest_tag:-}" latest; do
-        [[ -z "$candidate" ]] && continue
-        image="${repo}:${candidate}"
+    if [[ -n "$latest_tag" ]]; then
+        image="${repo}:${latest_tag}"
         log_info "Trying ETHGas Docker image: $image"
         if docker pull "$image" >/dev/null 2>&1; then
-            ETHGAS_IMAGE_TAG="$candidate"
-            break
+            ETHGAS_IMAGE_TAG="$latest_tag"
         fi
-    done
+    fi
 
     if [[ -z "$ETHGAS_IMAGE_TAG" ]]; then
         log_error "Could not pull ETHGas Docker image from $repo"

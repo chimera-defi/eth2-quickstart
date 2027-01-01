@@ -30,6 +30,23 @@ SH
     cat > "$work/bin/curl" <<'SH'
 #!/bin/sh
 printf 'curl %s\n' "$*" >> "${CALL_LOG:?}"
+out=""
+url=""
+prev=""
+for a in "$@"; do
+    if [ "$prev" = "-o" ]; then out="$a"; fi
+    case "$a" in http*) url="$a" ;; esac
+    prev="$a"
+done
+if [ -n "$out" ]; then
+    body='#!/bin/sh
+exit 0'
+    if [ "${url%.sha256}" != "$url" ]; then
+        printf '%s  *rustup-init\n' "$(printf '%s\n' "$body" | sha256sum | awk '{print $1}')" > "$out"
+    else
+        printf '%s\n' "$body" > "$out"
+    fi
+fi
 exit 0
 SH
     cat > "$work/bin/timedatectl" <<'SH'
@@ -77,7 +94,7 @@ test_production_runs_phase1_and_phase2_once() {
     printf '%s\n' "$output" | grep -Fq "Installing Phase 2 user-level tools"
     printf '%s\n' "$output" | grep -Fq "All production dependencies installed successfully"
     [[ "$(grep -c 'apt-get update' "$work/home/calls")" -eq 1 ]]
-    [[ "$(grep -c '^curl ' "$work/home/calls")" -eq 1 ]]
+    [[ "$(grep -c '^curl ' "$work/home/calls")" -eq 2 ]]
 }
 
 test_production_uses_phase2_cargo_skip() {
