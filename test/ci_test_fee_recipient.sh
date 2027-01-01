@@ -5,6 +5,8 @@
 # 3. client scripts require it; Lighthouse passes --suggested-fee-recipient
 # 4. doctor.sh reports missing/zero/malformed fee recipient as a failure
 
+# Single-quoted $ here is meant for the inner bash -c or a literal grep.
+# shellcheck disable=SC2016
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,6 +21,13 @@ trap cleanup EXIT
 
 VALID_FEE="0x1234567890abcdef1234567890abcdef12345678"
 ZERO_FEE="0x0000000000000000000000000000000000000000"
+
+# "! cmd" does not trip errexit, so negative checks go through this.
+refute() {
+    if "$@"; then
+        return 1
+    fi
+}
 
 make_temp_repo() {
     local dest="$1"
@@ -58,12 +67,12 @@ test_validator() {
     source "$PROJECT_ROOT/lib/common_functions.sh"
     is_valid_fee_recipient "$VALID_FEE"
     is_valid_fee_recipient "0xABCDEF0123456789abcdef0123456789ABCDEF01"
-    ! is_valid_fee_recipient ""
-    ! is_valid_fee_recipient "$ZERO_FEE"
-    ! is_valid_fee_recipient "0x0"
-    ! is_valid_fee_recipient "1234567890abcdef1234567890abcdef12345678"
-    ! is_valid_fee_recipient "0x1234567890abcdef1234567890abcdef1234567g"
-    ! is_valid_fee_recipient "0x1234567890abcdef1234567890abcdef123456789"
+    refute is_valid_fee_recipient ""
+    refute is_valid_fee_recipient "$ZERO_FEE"
+    refute is_valid_fee_recipient "0x0"
+    refute is_valid_fee_recipient "1234567890abcdef1234567890abcdef12345678"
+    refute is_valid_fee_recipient "0x1234567890abcdef1234567890abcdef1234567g"
+    refute is_valid_fee_recipient "0x1234567890abcdef1234567890abcdef123456789"
 }
 
 test_helper_accepts_valid_env() {
@@ -211,12 +220,12 @@ test_configure_no_terminal_finishes_without_line() {
     out="$(cd "$t" && env -u FEE_RECIPIENT ETH2_NON_INTERACTIVE=1 HOME="$t" setsid bash "$t/install/utils/configure.sh" --non-interactive </dev/null 2>&1)"
     [[ -f "$t/config/user_config.env" ]]
     grep -Fq "Phase 2 will stop until" <<< "$out"
-    ! grep -Eq "^export FEE_RECIPIENT=['\"]?0x0{40}" "$t/config/user_config.env"
-    ! grep -Fq "0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e" "$t/config/user_config.env"
+    refute grep -Eq "^export FEE_RECIPIENT=['\"]?0x0{40}" "$t/config/user_config.env"
+    refute grep -Fq "0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e" "$t/config/user_config.env"
     grep -Fq "export EXEC_CLIENT=" "$t/config/user_config.env"
     # Wizard never offers holesky and never prefills a fee value.
-    ! grep -q '"holesky"' "$PROJECT_ROOT/install/utils/configure.sh"
-    ! grep -q '0x0000000000000000000000000000000000000000' "$PROJECT_ROOT/install/utils/configure.sh"
+    refute grep -q '"holesky"' "$PROJECT_ROOT/install/utils/configure.sh"
+    refute grep -q '0x0000000000000000000000000000000000000000' "$PROJECT_ROOT/install/utils/configure.sh"
 }
 
 test_configure_prompts_and_saves_on_tty() {
@@ -328,8 +337,13 @@ STUB
 }
 
 run_check() {
-    local name="$1" fn="$2"
-    if "$fn"; then
+    local name="$1" fn="$2" rc
+    # Not inside "if": that would switch errexit off and only the last line would count.
+    set +e
+    (set -e; "$fn")
+    rc=$?
+    set -e
+    if [[ $rc -eq 0 ]]; then
         record_test "$name" "PASS"
     else
         record_test "$name" "FAIL"
