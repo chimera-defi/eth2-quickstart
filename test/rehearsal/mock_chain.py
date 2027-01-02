@@ -37,7 +37,10 @@ class Beacon(H):
             return self.send({"data": out})
         if "/validators" in p: return self.send({"data": [vobj(i) for i in VALS]})
         if "bls_to_execution_changes" in p: return self.send({"data": []})
-        if "/config/spec" in p: return self.send({"data": {}})
+        if "/config/spec" in p:
+            return self.send({"data": {"SLOTS_PER_EPOCH": "32", "SHARD_COMMITTEE_PERIOD": "256", "SECONDS_PER_SLOT": "12"}})
+        if "/headers/head" in p: return self.send({"data": {"header": {"message": {"slot": "32000"}}}})
+        if "/pending_partial_withdrawals" in p: return self.send({"data": []})
         self.send({"message": "not found"}, 404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0)); body = json.loads(self.rfile.read(n) or b"[]")

@@ -59,7 +59,7 @@ Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)  
 
 
 ## Step 5a: consolidate-prepare via validator_manage.sh --consolidate --dry-run (self-upgrade 0x01 -> 0x02)
-$ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+$ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
 
 [INFO] === EIP-7251 Validator Consolidation ===
 
@@ -108,7 +108,7 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
 [INFO] Dry run requested. No keystore import or transaction will be sent.
 
 ## Step 5b: consolidate-submit via validator_manage.sh --consolidate (self-upgrade)
-$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
+$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
 
 [INFO] === EIP-7251 Validator Consolidation ===
 
@@ -160,7 +160,7 @@ tx sent: status 1 (success)  [fake cast]
 [INFO] Transaction submitted. Monitor the source validator for a pending exit.
 
 ## Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)
-$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
+$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
 
 [INFO] === EIP-7251 Validator Consolidation ===
 

@@ -267,9 +267,12 @@ silently drops invalid requests and the fee would be lost:
   private key signs the transaction.
 - Both validators must be `active_ongoing` (not `active_exiting`, `pending_*`,
   `exited_*`, etc.).
+- The source of a merge must have been active for 256 epochs (about 27 hours)
+  and have no partial withdrawal still pending. The chain ignores a merge that
+  breaks either rule; the helper reads both from the beacon node and stops.
 - A dynamic fee is required (queried live from the contract).
-- The mainnet contract only accepts `chainId` 1; non-mainnet use requires
-  setting `CONSOLIDATION_CHAIN`/`CONSOLIDATION_CONTRACT` explicitly.
+- `CONSOLIDATION_CHAIN` (default `mainnet`) must match the node: `mainnet` means
+  `chainId` 1. On another network set it and `CONSOLIDATION_CONTRACT`.
 
 **Contract:** `0x0000BBdDc7CE488642fb579F8B00f3a590007251` (mainnet)
 
@@ -278,8 +281,9 @@ The consolidation flow:
 1. Shows all local validators.
 2. Prompts for source pubkey and target pubkey, then validates both against the
    local inventory — enforcing the table above (0x01 for self-consolidation,
-   0x01/0x02 source for a merge, 0x02 target, and `active_ongoing` status) —
-   before any transaction is sent.
+   0x01/0x02 source for a merge, 0x02 target, and `active_ongoing` status; for
+   a merge also the source's age and pending partial withdrawals) — before any
+   transaction is sent.
 3. Queries the current fee from the consolidation contract.
 4. Shows the calldata, the `cast send` command and the **sender**: the source
    validator's withdrawal address. The chain ignores a request from any other
