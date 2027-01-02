@@ -220,6 +220,15 @@ else
     exit 1
 fi
 
+# Test 5c3: Guided 0x00 -> 0x01 -> 0x02 upgrade and hardware-wallet signing
+log_info "Test 5c3: Validator upgrade tests..."
+if bash "$PROJECT_ROOT/install/test/test_validator_upgrade.sh"; then
+    log_info "  ✓ validator upgrade tests passed"
+else
+    log_error "  ✗ validator upgrade tests failed"
+    exit 1
+fi
+
 # Test 5d: Validator list batching regression
 log_info "Test 5d: Validator list batching regression..."
 if bash "$PROJECT_ROOT/install/test/test_validator_list.sh"; then
