@@ -6,7 +6,7 @@ A local chain (geth 1.17.12, Prysm v7.5.0, ethstaker-deposit-cli v1.4.0, cast 1.
 bash test/devnet/run_devnet_proof.sh   # linux amd64, about 18 minutes
 ```
 
-Last run: 2 January 2027, 04:20 UTC, **PASS**, against the tools at master commit `03acbbb994f50f637ff9a0420e30676760e5f790`.
+Last run: 2 January 2027, 07:19 UTC, **PASS**, against the tools at master commit `34390b9476dd0c950a066fd51ced5a16cdc8d21a`.
 
 ## What passed
 
