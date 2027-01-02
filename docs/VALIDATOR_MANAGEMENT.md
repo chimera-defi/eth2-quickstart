@@ -570,13 +570,13 @@ The scripts auto-detect the correct port from the `cl` systemd service.
 
 **"No validator data returned from beacon node"**
 - The beacon node may still be syncing. Check with `./scripts/eth2qs.sh doctor`.
-- Verify the beacon node is reachable: `curl -s http://127.0.0.1:5052/eth/v1/node/syncing`
+- Verify the beacon node is reachable: `curl -s http://127.0.0.1:3500/eth/v1/node/syncing` (Prysm; other clients use the port in the table above)
 
 **Withdrawal change generation fails**
 - The helper needs ethstaker-deposit-cli 1.4.0, the withdrawal mnemonic (no BIP-39 passphrase) and a valid execution address.
 - "does not produce these validators' withdrawal credentials": wrong mnemonic, or wrong `--key-index`.
 - "asked a yes/no question": choose an `--out-dir` only you can write to, with no symlink in the path.
-- If you are using Prysm, make sure the beacon REST API is reachable from the node running the helper, and set `PRYSM_BEACON_RPC_PROVIDER` if your beacon RPC port is not the default `127.0.0.1:4000`.
+- If you are using Prysm, make sure the beacon REST API is reachable from the node running the helper (default port `3500`), and set `BEACON_URL` (or pass `--beacon-url`) if the beacon REST API listens elsewhere.
 - Use `--validators-json` with a fixture if you want to rehearse the flow without touching live keys.
 
 **Exit command fails with unknown flag**
