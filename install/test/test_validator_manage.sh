@@ -104,7 +104,7 @@ EOF
 
     output="$(printf '%s\n%s\n%s\n' "$source_pubkey" "$target_pubkey" "$priv_key" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner" 2>&1 || true)"
 
-    printf '%s\n' "$output" | grep -q 'Target pubkey not found in local inventory:'
+    grep -q 'Target pubkey not found in local inventory:' <<< "$output"
     [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
 
     rm -rf "$temp_root"

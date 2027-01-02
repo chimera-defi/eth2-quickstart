@@ -73,14 +73,10 @@ test_dry_run_reports_without_invoking_tools() {
 
     output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh"         --validators-json "$temp_root/validators.json"         --credential-type 0x00         --dry-run         --generate         --submit         --yes         --withdrawal-address 0x1111111111111111111111111111111111111111         --mnemonic-file "$temp_root/mnemonic.txt"         --mnemonic-password-file "$temp_root/password.txt"         --out-dir "$temp_root/generated"         --deposit-tool deposit-sh         --beacon-url http://127.0.0.1:5052)"
 
-    printf '%s
-' "$output" | grep -q "Dry run: no files will be written or submitted."
-    printf '%s
-' "$output" | grep -q "Would affect 1 validator(s): 101"
-    printf '%s
-' "$output" | grep -q "generate-bls-to-execution-change"
-    printf '%s
-' "$output" | grep -qF "bls_to_execution_change-<time>.json"
+    grep -q "Dry run: no files will be written or submitted." <<< "$output"
+    grep -q "Would affect 1 validator(s): 101" <<< "$output"
+    grep -q "generate-bls-to-execution-change" <<< "$output"
+    grep -qF "bls_to_execution_change-<time>.json" <<< "$output"
     assert_file_empty "$deposit_log"
     assert_file_empty "$curl_log"
 
@@ -117,8 +113,7 @@ test_submit_requires_generation_manifest() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s
-' "$output" | grep -q 'Missing generation manifest'
+    grep -q 'Missing generation manifest' <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
