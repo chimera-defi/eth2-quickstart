@@ -233,8 +233,15 @@ The exit flow:
 **Universal alternative — ethdo:**
 
 ```bash
-# Install
-go install github.com/wealdtech/ethdo@latest
+# Install (pinned release binary, checksum-verified — not `go install ...@latest`)
+tag=v1.39.1
+base="https://github.com/wealdtech/ethdo/releases/download/$tag"
+curl -fsSL -o ethdo.tar.gz "$base/ethdo-1.39.1-linux-amd64.tar.gz"
+curl -fsSL -o ethdo.tar.gz.sha256 "$base/ethdo-1.39.1-linux-amd64.tar.gz.sha256"
+test "$(cat ethdo.tar.gz.sha256)" = "$(sha256sum ethdo.tar.gz | cut -d' ' -f1)" \
+  || { echo "ethdo checksum mismatch"; exit 1; }
+mkdir -p ~/.local/bin && tar -xzf ethdo.tar.gz -C ~/.local/bin && rm ethdo.tar.gz ethdo.tar.gz.sha256
+# arm64: replace linux-amd64 with linux-arm64 in both URLs
 
 # Exit a specific validator
 ethdo validator exit \
@@ -309,8 +316,20 @@ cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 \
   --keystore <TEMP_KEYSTORE> \
   --password-file <TEMP_PASSWORD_FILE>
 
-# Install Foundry if needed:
-curl -L https://foundry.paradigm.xyz | bash && foundryup
+# The temporary keystore holds the withdrawal key; its password file must be
+# private (chmod 600 <TEMP_PASSWORD_FILE>) and both go away afterwards:
+rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
+
+# Install Foundry if needed (pinned release, checksum-verified against the
+# release's own .sha256 asset — never pipe curl to bash):
+tag=v1.11.0
+base="https://github.com/foundry-rs/foundry/releases/download/$tag"
+curl -fsSL -o foundry_v1.11.0_linux_amd64.tar.gz "$base/foundry_v1.11.0_linux_amd64.tar.gz"
+curl -fsSL -o foundry_v1.11.0_linux_amd64.tar.gz.sha256 "$base/foundry_v1.11.0_linux_amd64.sha256"
+sha256sum -c foundry_v1.11.0_linux_amd64.tar.gz.sha256 || { echo "foundry checksum mismatch"; exit 1; }
+mkdir -p ~/.local/bin && tar -xzf foundry_v1.11.0_linux_amd64.tar.gz -C ~/.local/bin
+rm foundry_v1.11.0_linux_amd64.tar.gz foundry_v1.11.0_linux_amd64.tar.gz.sha256
+# arm64: replace linux_amd64 with linux_arm64 in both URLs
 ```
 
 #### Worked example (from `eth2qs_rehearsal.txt`)
