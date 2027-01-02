@@ -1,9 +1,9 @@
 # Frontend Guide
 
 This repo includes a marketing frontend in `frontend/`. It is live at
-**[eth2quickstart.com](https://eth2quickstart.com)** (no hyphen), and **merging to `master`
-publishes it automatically** — within minutes, edits included. `.github/workflows/pages.yml`
-builds the Next.js static export and publishes it to GitHub Pages, so a merged `frontend/` change is public immediately: build and preview it
+**[eth2quickstart.com](https://eth2quickstart.com)** (no hyphen), **`master` is published once a day**
+(06:17 UTC), not on each merge. `.github/workflows/pages.yml` builds the Next.js static export and publishes it to GitHub Pages;
+`gh workflow run pages.yml` publishes at once. A merged `frontend/` change goes public at the next run: build and preview it
 locally first. Details in [`frontend/README.md`](../frontend/README.md#deployment); the blog and
 slide deck are covered in [`BLOG_GUIDE.md`](BLOG_GUIDE.md).
 

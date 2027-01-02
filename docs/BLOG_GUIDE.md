@@ -13,8 +13,8 @@ The blog lives in the Next.js frontend (`frontend/app/blog/`). Articles are **ha
 | `/blog/bakeoff-results` | the raw results |
 
 All of it is live at **[eth2quickstart.com](https://eth2quickstart.com)** — e.g.
-[`/blog`](https://eth2quickstart.com/blog). **Merging to `master` publishes automatically**
-(within minutes, edits included), so a merged article change is public immediately. Preview
+[`/blog`](https://eth2quickstart.com/blog). **`master` is published once a day**
+(06:17 UTC, or at once with `gh workflow run pages.yml`), so a merged article change goes public at the next run. Preview
 locally with `bun run build && bunx serve out` in `frontend/` first — see
 [frontend/README.md](../frontend/README.md#deployment).
 
@@ -87,7 +87,7 @@ light/dark preference.
 
 ### Editing a deck
 
-Each deck is one HTML file (inline CSS/JS, no build step) — edit `frontend/public/deck/bakeoff.html` or `frontend/public/deck/how-we-tested.html` directly: slide content is in the `<section class="slide">` blocks; speaker notes are the `NOTES` array in the `<script>`, index-matched 1:1 to slide order; the data-gauge values are the `--v` CSS custom properties on each bar. A new deck must also be added to `frontend/app/sitemap.ts`'s route list, `test/ci_test_campaign_constants.sh`'s `ALL_ARTIFACTS`, `.github/workflows/campaign-constants.yml`'s path filters, and the post-deploy smoke test in `.github/workflows/frontend.yml` — see the comments at each site. Miss the sitemap and the deck ships unlisted; miss the smoke test and a broken deck ships silently.
+Each deck is one HTML file (inline CSS/JS, no build step) — edit `frontend/public/deck/bakeoff.html` or `frontend/public/deck/how-we-tested.html` directly: slide content is in the `<section class="slide">` blocks; speaker notes are the `NOTES` array in the `<script>`, index-matched 1:1 to slide order; the data-gauge values are the `--v` CSS custom properties on each bar. A new deck must also be added to `frontend/app/sitemap.ts`'s route list, `test/ci_test_campaign_constants.sh`'s `ALL_ARTIFACTS`, `.github/workflows/campaign-constants.yml`'s path filters, and the post-deploy smoke test in `.github/workflows/pages.yml` — see the comments at each site. Miss the sitemap and the deck ships unlisted; miss the smoke test and a broken deck ships silently.
 
 ---
 
