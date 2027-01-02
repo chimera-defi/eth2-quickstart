@@ -7,6 +7,30 @@ They are also available through the unified `eth2qs.sh` wrapper.
 
 ## Moving from 0x00 to 0x01 (and optionally 0x02)
 
+An existing validator cannot go from `0x00` to `0x02` in one step. It takes two
+signatures: a credential change signed with your 24 words (`0x00` → `0x01`, steps
+3-5), then, if you want compounding, a transaction from the withdrawal address
+(`0x01` → `0x02`, step 6). See [0x01 or 0x02](#0x01-or-0x02) before step 6.
+
+**One command for both.** On the node:
+
+```bash
+./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> \
+  --withdrawal-address 0x<MixedCaseChecksum>
+```
+
+Each run reads the chain and does only the next step. Once the switch
+transaction was sent, rerun with `--own-wallet`, which only waits; `--ledger`,
+`--trezor` and `--paste-key` would send it again and cost the fee and gas twice.
+
+- `0x00`: prints the offline signing command (step 3). Rerun with
+  `--changes-dir /path/to/changes` to submit it and wait for `0x01`.
+- `0x01`: offers the switch to `0x02` (step 6) and waits until the chain reads
+  `0x02`. Add `--to 0x01` to stop before this.
+- Exit code 3 means it is waiting on you or on the chain.
+
+Steps 1-7 are the same path by hand.
+
 **0. Before you start.** You need the validators' 24-word withdrawal mnemonic
 (offline computer only), a withdrawal address whose wallet you control, and a
 synced, up-to-date node. Cannot be undone: the `0x01` withdrawal address is
@@ -99,28 +123,64 @@ lowest-index validator in the list, and the others must follow it (n+1, n+2,
 ...) in validator-index order: if your key numbers run in index order, the batch
 after key `N` starts at `N+1`. A wrong number signs nothing.
 
-**6. Optional `0x02`: self-consolidation.** To let this repo send the
-transaction (the temporary-keystore flow here and in step 7), the node needs
-Foundry `cast`: use the pinned, checksum-verified install at the end of
-**Manual execution** under
-[Consolidation](#2-consolidation-eip-7251). Preview with
+**6. Optional `0x02`: switch with a hardware wallet.** The switch is a
+"consolidation" of the validator into itself, sent from the withdrawal address.
+It cannot be undone. Do one validator first and wait for it to read `0x02`.
+Any balance above 32 ETH is staked again at the switch, not paid out; to have it
+paid out, wait for the sweep to pay it before switching.
+
+*Your wallet is on your own computer and the node is a remote server* (hardware
+or browser wallet):
 
 ```bash
-./scripts/eth2qs.sh credentials consolidate-prepare \
-  --el-rpc http://127.0.0.1:8545 \
-  --source-pubkey <PK> --target-pubkey <same PK>
+./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> --own-wallet
 ```
 
-and send the printed `From` / `To` / `Value` / `Data` from the withdrawal
-address's own wallet (hardware or browser). Or the temporary-keystore flow:
-`credentials consolidate-submit --el-rpc http://127.0.0.1:8545 --source-pubkey
-<PK> --target-pubkey <PK> --yes` reads the private key from a hidden stdin
-prompt into a temporary keystore and refuses a key that is not the withdrawal
-address (`That key is for X, but the source validator withdraws to Y. ...
-Nothing was sent.`). Success means the transaction succeeded **and** later
-`credentials audit` reads `0x02` — the chain can ignore a request even after a
-successful transaction (`Transaction <hash> succeeded. The beacon chain applies
-the switch later: check that the credentials read 0x02.`).
+It sends nothing and asks for no key. It waits for `0x02` while you:
+
+1. Type `https://launchpad.ethereum.org/en/validator-actions` into your browser
+   and connect the wallet that holds the withdrawal address (a hardware wallet
+   connects through its browser wallet).
+2. Select the validator. Check its index and public key.
+3. In the row **Upgrade account to compounding**, press **Upgrade account**, read
+   the warning, press **Upgrade account** again, and confirm in the wallet.
+4. On the device screen the recipient must be
+   `0x0000BBdDc7CE488642fb579F8B00f3a590007251`. Reject anything else.
+
+The same command also prints the `From` / `To` / `Value` / `Data` fields and a
+`cast send` line, if you would rather send the transaction yourself.
+
+*The device is plugged into the computer running the command.* Install Foundry
+`cast` with the pinned, checksum-verified install at the end of **Manual
+execution** under [Consolidation](#2-consolidation-eip-7251), unlock the device,
+open its Ethereum app, then:
+
+```bash
+./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> --ledger   # or --trezor
+```
+
+To keep the device on your own computer while the node is remote, run the same
+command from a copy of this repo there (Linux; on a Mac use the browser route
+above), through an SSH tunnel (no validator keys are needed on it). The beacon port is 5052 on Lighthouse, Nimbus and Grandine,
+3500 on Prysm, 5051 on Teku, 9596 on Lodestar:
+
+```bash
+ssh -N -L 5052:127.0.0.1:5052 -L 8545:127.0.0.1:8545 user@your-server   # leave running
+./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> --ledger \
+  --beacon-url http://127.0.0.1:5052 --el-rpc http://127.0.0.1:8545
+```
+
+It finds the withdrawal address among the first ten accounts (otherwise give
+`--hd-path`), tells you what to check on the screen, and sends. If a Ledger
+rejects the data, turn on blind signing in its Ethereum app. The Ledger and
+Trezor paths are tested with a stand-in for `cast`, not with a device.
+
+*Pasting the private key* (`--paste-key`) imports it into a temporary keystore on
+this machine. It is the least safe choice.
+
+The same flags work on `credentials consolidate-submit --source-pubkey <PK>
+--target-pubkey <same PK>`. Success means `credentials audit` reads `0x02`: the
+chain can ignore a request even when its transaction succeeds.
 
 **7. Merging validators.** `credentials consolidate-submit --source-pubkey
 <SOURCE> --target-pubkey <TARGET>` (`--yes` skips only the confirmation). The
@@ -148,6 +208,35 @@ exit (`credentials audit`).
 - `cast send failed. Check the sender's recent transactions before sending again.` / `Transaction <hash> reverted, so no request was made. Only the gas was spent.` / `Sent <hash>, but could not read its receipt. Check that transaction before sending again.`
 - Wrong key: `That key is for X, but the source validator withdraws to Y. The chain would ignore the request and keep the fee. Nothing was sent.`
 - `Could not query the consolidation fee from the execution layer. Refusing to submit an underpaid consolidation transaction.` / `CONSOLIDATION_CHAIN is '<X>', but the execution layer is mainnet (chainId 1). Nothing was sent.`
+
+### 0x01 or 0x02
+
+| | `0x01` | `0x02` (compounding) | Source |
+|---|---|---|---|
+| Rewards above 32 ETH | Paid to the withdrawal address automatically, every few days, no gas | Stay staked and earn, up to 2048 ETH; only the part above 2048 is paid automatically. The counted balance grows in 1 ETH steps, each reached 0.25 ETH late (33.25 counts as 33) | [ethereum.org][maxeb] |
+| Balance already above 32 ETH when you switch | — | Staked again through the deposit queue; not paid out | [Launchpad source][lp-up], [consensus specs][specs] |
+| Taking some ETH out | Only the automatic payout | A request from the withdrawal address: a fee (1 wei minimum, rising with demand; overpayment is not refunded) plus gas. At least 32 ETH stays. It waits in the exit queue, then about 27 hours, then the next payout | [EIP-7002][7002], [consensus specs][specs] |
+| Leaving entirely | Voluntary exit (validator key), or a request from the withdrawal address | Same | [EIP-7002][7002], [Launchpad][lp-wd] |
+| Cannot be undone | The withdrawal address | No way back to `0x01` short of exiting and depositing again | [ethereum.org][maxeb] |
+| Merging | Can be merged into a `0x02` validator (it then exits) | Can be merged away, and is the only kind that can receive | [EIP-7251][7251] |
+| Glamsterdam | These rules do not change. Exit capacity rises about 4x and merge capacity about 2x, so queues shorten | Same | [ethereum.org][glam], [EIP-7773][7773] |
+
+Pick `0x01` if you want rewards to arrive in your wallet by themselves. Pick
+`0x02` to compound them or to merge validators. You can switch from `0x01` at any
+later time. On 2 January 2027 [validatorqueue.com](https://www.validatorqueue.com)
+showed about 5 days for a full payout sweep and 20 days for the exit queue, so
+taking ETH out of a `0x02` validator was the slower of the two. A draft for a
+later upgrade ([EIP-8483](https://eips.ethereum.org/EIPS/eip-8483)) accepts
+post-quantum key registration from `0x01` as well as `0x02`.
+
+[maxeb]: https://ethereum.org/roadmap/pectra/maxeb/
+[lp-up]: https://github.com/ethereum/staking-launchpad/blob/dev/src/pages/Actions/components/UpgradeCompounding.tsx
+[specs]: https://github.com/ethereum/consensus-specs/blob/master/specs/electra/beacon-chain.md
+[7002]: https://eips.ethereum.org/EIPS/eip-7002
+[lp-wd]: https://launchpad.ethereum.org/en/withdrawals
+[7251]: https://eips.ethereum.org/EIPS/eip-7251
+[glam]: https://ethereum.org/roadmap/glamsterdam/
+[7773]: https://eips.ethereum.org/EIPS/eip-7773
 
 ---
 
@@ -188,7 +277,7 @@ exit (`credentials audit`).
 
 # Submit a consolidation (use consolidate-prepare first; `--yes` skips only the confirmation, the key is still read from stdin)
 ./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:8545 \
-  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes
+  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes --paste-key
 ```
 
 ---

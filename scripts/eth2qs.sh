@@ -56,7 +56,9 @@ Credential migration (Swiss-army-knife flow for 0x00→0x01→0x02):
                                    unless --force-online; triple address checksum)
   credentials change-submit [opts]   POST signed BLS-to-execution change messages to beacon node
   credentials consolidate-prepare [opts]  Preview EIP-7251 consolidation TX (source→target or self-upgrade)
-  credentials consolidate-submit [opts]   Send EIP-7251 consolidation TX via temporary keystore
+  credentials consolidate-submit [opts]   Send EIP-7251 consolidation TX (--ledger, --trezor, --own-wallet, --paste-key)
+  credentials upgrade --validator-index N [opts]  Guided, resumable 0x00→0x01→0x02 for one existing
+                                   validator (Ledger, Trezor or your own wallet; see --help)
   credentials check-address --address ADDR [--el-rpc URL]  Classify EOA / EIP-7702 / contract wallet; show pubkey-exposure advice
 
 Utility:
@@ -205,6 +207,7 @@ case "$cmd" in
         # change-submit     → validator_withdrawal_changes.sh --submit
         # consolidate-prepare → validator_manage.sh --consolidate --dry-run
         # consolidate-submit  → validator_manage.sh --consolidate
+        # upgrade             → validator_upgrade.sh
         cred_subcmd="${1:-help}"
         if [[ $# -gt 0 ]]; then shift; fi
         case "$cred_subcmd" in
@@ -218,6 +221,10 @@ case "$cmd" in
             change-submit)
                 # POST signed BLS-to-execution change messages to the beacon node
                 run_cmd "$ROOT_DIR/install/utils/validator_withdrawal_changes.sh" --submit "$@"
+                ;;
+            upgrade)
+                # Guided 0x00 -> 0x01 -> 0x02 for one validator
+                run_cmd "$ROOT_DIR/install/utils/validator_upgrade.sh" "$@"
                 ;;
             check-address)
                 # Classify withdrawal address: EOA / EIP-7702 / contract wallet

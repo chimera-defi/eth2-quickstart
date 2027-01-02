@@ -16,6 +16,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../../" && pwd)"
 
 # shellcheck source=../../lib/common_functions.sh
 source "$ROOT_DIR/lib/common_functions.sh"
+# shellcheck source=./validator_common.sh
+source "$SCRIPT_DIR/validator_common.sh"
 # shellcheck source=../../exports.sh
 if [[ -f "$ROOT_DIR/exports.sh" ]]; then
     source "$ROOT_DIR/exports.sh" 2>/dev/null || true
@@ -77,6 +79,7 @@ Options:
                               Select the local deposit CLI launcher.
   --force-online              Allow --generate to run on a networked machine.
                               Default: refuse if a default route is detected.
+  --check-address             Check --withdrawal-address (format, EIP-55) and exit.
   --help                      Show this help.
 
 Security model for --generate:
@@ -977,23 +980,6 @@ for vidx in sorted(rejected, key=lambda x: (not x.isdigit(), int(x) if x.isdigit
 PYEOF
 }
 
-_beacon_is_syncing() {
-    local beacon_url="$1"
-    local response
-    response=$(curl -sf --max-time 10 "$beacon_url/eth/v1/node/syncing" 2>/dev/null || true)
-    [[ -n "$response" ]] || return 1
-    printf '%s' "$response" | python3 -c '
-import json, sys
-try:
-    payload = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-data = payload.get("data", payload) if isinstance(payload, dict) else {}
-if isinstance(data, dict) and data.get("is_syncing") is True:
-    sys.exit(0)
-sys.exit(1)
-'
-}
 
 submit_changes() {
     local input_dir="$1"
@@ -1117,6 +1103,7 @@ PYEOF
 }
 
 main() {
+    local check_address_only=false
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --credential-type|--select)
@@ -1129,6 +1116,9 @@ main() {
                 ;;
             --submit)
                 SUBMIT=true
+                ;;
+            --check-address)
+                check_address_only=true
                 ;;
             --dry-run)
                 DRY_RUN=true
@@ -1201,6 +1191,11 @@ main() {
         esac
         shift
     done
+
+    if [[ "$check_address_only" == true ]]; then
+        _verify_typed_address "$WITHDRAWAL_ADDRESS" "--withdrawal-address"
+        return
+    fi
 
     local inventory_file
     inventory_file=$(mktemp /tmp/vwc_inventory_XXXXXX.json)
