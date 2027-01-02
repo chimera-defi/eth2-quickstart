@@ -56,7 +56,7 @@ PY
     fi
 }
 
-test_extract_archive_rejects_zip_symlink_escape() {
+test_extract_archive_rejects_zip_symlink_escape_relative_and_absolute() {
     local tmp
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' RETURN
@@ -725,7 +725,7 @@ echo "=========================================="
 run_test "extract_archive rejects tar path traversal" test_extract_archive_rejects_tar_path_traversal
 run_test "installers use validated extract_archive" test_installers_use_validated_extract_archive
 run_test "extract_archive rejects zip path traversal" test_extract_archive_rejects_zip_path_traversal
-run_test "extract_archive rejects zip symlink escape" test_extract_archive_rejects_zip_symlink_escape
+run_test "extract_archive rejects zip symlink escape (relative and absolute)" test_extract_archive_rejects_zip_symlink_escape_relative_and_absolute
 run_test "extract_archive rejects chained zip symlink escape" test_extract_archive_rejects_zip_chained_symlink_escape
 run_test "extract_archive allows safe zip symlink" test_extract_archive_allows_safe_zip_symlink
 run_test "extract_archive rejects strip-components symlink escape" test_extract_archive_rejects_strip_components_symlink_escape
@@ -748,5 +748,17 @@ run_test "monad_install protects .env, password backup, and triedb device" test_
 run_test "monad keystore argv guard hides password from cmdline" test_monad_keystore_guard_hides_password
 run_test "setup_snort validates interface and HOME_NET inputs" test_snort_validates_config_inputs
 run_test "configure.sh shell-quotes user values in user_config.env" test_configure_quotes_user_values_in_env_file
+
+test_test_suite_has_no_duplicate_function_names() {
+    local script="$SCRIPT_DIR/test_security_hardening.sh"
+    local dups
+    dups="$(grep -oE '^[a-zA-Z_][a-zA-Z0-9_]*\(\)' "$script" | sort | uniq -d)"
+    if [[ -n "$dups" ]]; then
+        echo "duplicate test function names: $dups"
+        return 1
+    fi
+}
+
+run_test "security test suite has no duplicate function names" test_test_suite_has_no_duplicate_function_names
 
 print_summary

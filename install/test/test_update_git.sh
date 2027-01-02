@@ -187,7 +187,73 @@ run_test "forced update restores tracked local changes" test_force_update_restor
 run_test "forced update keeps colliding untracked file in stash" test_force_update_keeps_colliding_untracked_file_in_stash
 run_test "forced update aborts a conflicting merge and restores changes" test_force_update_conflicting_pull_aborts_merge_and_restores
 run_test "forced update aborts a conflicting rebase and restores changes" test_force_update_conflicting_rebase_is_aborted_and_restores
+test_rollback_preserves_user_stash() {
+    local work repo
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_repo "$work"
+    repo="$work/repo"
+    mkdir -p "$work/home/eth2-quickstart-backups"
+    cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
+    printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    local snap_head
+    snap_head="$(git -C "$repo" rev-parse HEAD)"
+    printf 'UPDATED\n' >> "$repo/README.md"
+    git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "update"
+    printf 'STASHED\n' >> "$repo/config.txt"
+    git -C "$repo" stash push -q -m "user stash"
+
+    HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1
+    git -C "$repo" stash list | grep -Fq "user stash"
+    [[ "$(git -C "$repo" rev-parse HEAD)" == "$snap_head" ]]
+    [[ -z "$(git -C "$repo" -c core.fileMode=false status --porcelain --untracked-files=no)" ]]
+    grep -Fq 'orig' "$repo/README.md"
+}
+
 run_test "rollback rejects invalid backup name without deleting root" test_rollback_rejects_invalid_backup_name_without_deleting_root
 run_test "rollback restores backup" test_rollback_restores_backup
+run_test "rollback preserves user stash" test_rollback_preserves_user_stash
+
+test_rollback_with_unknown_backup_commit_changes_nothing() {
+    local work repo
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_repo "$work"
+    repo="$work/repo"
+    mkdir -p "$work/home/eth2-quickstart-backups"
+    cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
+    printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    git -C "$work/home/eth2-quickstart-backups/snap1" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "only in the backup"
+    printf 'LOCAL\n' >> "$repo/README.md"
+
+    if HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1; then return 1; fi
+    grep -Fq 'Nothing was changed' "$work/out"
+    grep -Fq 'LOCAL' "$repo/README.md"
+    [[ -d "$repo/.git" ]]
+}
+run_test "rollback with an unknown backup commit changes nothing" test_rollback_with_unknown_backup_commit_changes_nothing
+
+test_rollback_from_detached_backup_keeps_live_branch() {
+    local work repo
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_repo "$work"
+    repo="$work/repo"
+    mkdir -p "$work/home/eth2-quickstart-backups"
+    local branch snap_head
+    branch="$(git -C "$repo" branch --show-current)"
+    snap_head="$(git -C "$repo" rev-parse HEAD)"
+    git -C "$repo" checkout -q --detach
+    cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
+    printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    git -C "$repo" checkout -q "$branch"
+    printf 'UPDATED\n' >> "$repo/README.md"
+    git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "update"
+
+    HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1 || return 1
+    [[ "$(git -C "$repo" branch --show-current)" == "$branch" ]] || return 1
+    [[ "$(git -C "$repo" rev-parse HEAD)" == "$snap_head" ]]
+}
+run_test "rollback from a detached backup keeps the live branch" test_rollback_from_detached_backup_keeps_live_branch
 
 print_summary
