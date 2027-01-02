@@ -81,3 +81,42 @@ if ! grep -q "Configuration Complete" "$LOG_FILE"; then
 fi
 
 echo "[INFO] install.sh smoke test passed"
+
+expect_rejected_install_dir() {
+    local label="$1" dir="$2"
+    local out="$TMP_DIR/reject-${label}.log"
+    if ETH2_REPO_URL="$REPO_SOURCE" \
+       ETH2_REF="$REF" \
+       ETH2_INSTALL_DIR="$dir" \
+       ETH2_NON_INTERACTIVE=1 \
+       bash "$PROJECT_ROOT/install.sh" --non-interactive >"$out" 2>&1; then
+        echo "[ERROR] install.sh accepted unsafe install dir ($label): $dir"
+        cat "$out"
+        exit 1
+    fi
+    if ! grep -q "Refusing" "$out"; then
+        echo "[ERROR] install.sh rejected $label for the wrong reason"
+        cat "$out"
+        exit 1
+    fi
+    echo "[INFO] install.sh rejected unsafe install dir ($label)"
+}
+
+# Pre-existing root-owned repo that is group/world-writable by unprivileged users
+UNSAFE_WRITABLE="$TMP_DIR/install-writable"
+git clone -q "$REPO_SOURCE" "$UNSAFE_WRITABLE"
+chmod 777 "$UNSAFE_WRITABLE"
+expect_rejected_install_dir "writable-dir" "$UNSAFE_WRITABLE"
+
+# Pre-existing install path that is a symlink
+UNSAFE_LINK="$TMP_DIR/install-symlink"
+ln -s "$INSTALL_DIR" "$UNSAFE_LINK"
+expect_rejected_install_dir "symlink-dir" "$UNSAFE_LINK"
+
+# Pre-existing root-owned directory containing a non-root-owned file
+UNSAFE_MIXED="$TMP_DIR/install-mixed"
+git clone -q "$REPO_SOURCE" "$UNSAFE_MIXED"
+chown 65534:65534 "$UNSAFE_MIXED/lib/common_functions.sh"
+expect_rejected_install_dir "non-root-file" "$UNSAFE_MIXED"
+
+echo "[INFO] install.sh unsafe-directory regression tests passed"

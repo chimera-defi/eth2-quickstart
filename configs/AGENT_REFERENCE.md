@@ -65,5 +65,6 @@ When updating configs, verify against current client docs and remove deprecated 
 - **Nimbus**: Use REST API (`rest = true`); JSON-RPC removed v22.6+
 - **Prysm**: `min-builder-bid` in Gwei (2e6 = 0.002 ETH)
 - **Nethermind**: SnapSync enabled by default; Merge.TerminalTotalDifficulty kept for config compatibility
+- **Local API CORS**: Besu, Lodestar, Nimbus and Teku templates do not allow wildcard (`*`) CORS origins; CORS is disabled unless explicitly configured
 
 Refer to `docs/CONFIGURATION_GUIDE.md` for complete configuration architecture details.

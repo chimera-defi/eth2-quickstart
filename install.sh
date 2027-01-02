@@ -31,6 +31,43 @@ bootstrap_log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
+# Root runs scripts and sources files from INSTALL_DIR. Refuse symlinks,
+# non-root ownership, or group/world-writable trees so an unprivileged user
+# cannot plant code that executes as root.
+check_root_owned_tree() {
+    local dir="$1"
+    local critical owner mode
+    if [[ -L "$dir" ]]; then
+        bootstrap_log_error "Refusing symlinked install directory: $dir"
+        return 1
+    fi
+    if [[ ! -d "$dir" ]]; then
+        bootstrap_log_error "Install directory is not a directory: $dir"
+        return 1
+    fi
+    owner="$(stat -c '%u' "$dir" 2>/dev/null || true)"
+    mode="$(stat -c '%a' "$dir" 2>/dev/null || true)"
+    if [[ "$owner" != "0" ]]; then
+        bootstrap_log_error "Refusing install directory not owned by root (uid 0): $dir"
+        return 1
+    fi
+    if [[ -n "$mode" ]] && (( (8#$mode & 8#022) != 0 )); then
+        bootstrap_log_error "Refusing group/world-writable install directory: $dir"
+        return 1
+    fi
+    for critical in "$dir/.git" "$dir/lib" "$dir/lib/common_functions.sh" "$dir/install/utils/configure.sh"; do
+        if [[ -L "$critical" ]]; then
+            bootstrap_log_error "Refusing symlinked path in install tree: $critical"
+            return 1
+        fi
+    done
+    if [[ -n "$(find "$dir" -xdev ! -user 0 -print -quit 2>/dev/null)" ]]; then
+        bootstrap_log_error "Refusing install tree containing files not owned by root: $dir"
+        return 1
+    fi
+    return 0
+}
+
 # =============================================================================
 # CONFIGURATION
 # =============================================================================
@@ -156,7 +193,10 @@ if ! command -v git &>/dev/null; then
 fi
 
 # Clone or update repository
-if [[ -d "$INSTALL_DIR" ]]; then
+if [[ -e "$INSTALL_DIR" || -L "$INSTALL_DIR" ]]; then
+    if ! check_root_owned_tree "$INSTALL_DIR"; then
+        exit 1
+    fi
     bootstrap_log_info "Updating existing repository at $INSTALL_DIR..."
     cd "$INSTALL_DIR"
     git fetch origin "$REF"
@@ -167,6 +207,10 @@ else
     cd "$INSTALL_DIR"
     git fetch origin "$REF"
     git checkout -f FETCH_HEAD
+fi
+
+if ! check_root_owned_tree "$INSTALL_DIR"; then
+    exit 1
 fi
 
 bootstrap_log_info "Repository ready at $INSTALL_DIR"

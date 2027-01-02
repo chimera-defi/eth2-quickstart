@@ -20,3 +20,7 @@ Workflows run only when relevant files change. Docs-only changes skip most CI.
 |-----------------|------------|-----------|
 | coverage-report | frontend   | 7 days    |
 | nextjs-build    | frontend   | 7 days    |
+
+## Supply-chain pinning
+
+All third-party GitHub Actions in `.github/workflows/` and `.github/actions/` are pinned to full commit SHAs with a version comment; Dependabot (`.github/dependabot.yml`) proposes updates. `test/ci_test_workflow_pins.sh` fails CI if a mutable tag is reintroduced.

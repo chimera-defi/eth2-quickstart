@@ -40,8 +40,14 @@ fi
 log_info "Cloning acme.sh repository..."
 cd "$HOME" || exit
 
-if ! git clone https://github.com/acmesh-official/acme.sh.git; then
-    log_error "Failed to clone acme.sh repository"
+ACME_SH_TAG="3.1.8"
+ACME_SH_COMMIT="b97f768379c96213161ff2f8d2ae8a67dbf0411b"
+if ! git clone --depth 1 --branch "$ACME_SH_TAG" https://github.com/acmesh-official/acme.sh.git; then
+    log_error "Failed to clone acme.sh repository at $ACME_SH_TAG"
+    exit 1
+fi
+if [[ "$(git -C ./acme.sh rev-parse HEAD 2>/dev/null || true)" != "$ACME_SH_COMMIT" ]]; then
+    log_error "acme.sh check-out does not match pinned $ACME_SH_TAG commit $ACME_SH_COMMIT"
     exit 1
 fi
 

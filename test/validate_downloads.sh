@@ -221,7 +221,10 @@ check_download_url_nimbus_consensus() {
 }
 
 check_download_url_prysm() {
-    check_http_code_200 "https://raw.githubusercontent.com/prysmaticlabs/prysm/master/prysm.sh"
+    local tag
+    tag="$(sed -n 's/^PRYSM_SCRIPT_TAG="\([^"]*\)".*/\1/p' "$PROJECT_ROOT/install/consensus/prysm.sh" | head -1)"
+    [[ -n "$tag" ]] || return 1
+    check_http_code_200 "https://raw.githubusercontent.com/prysmaticlabs/prysm/${tag}/prysm.sh"
 }
 
 # Upstream consolidated its artifacts at v0.10.0 (2026-08-10): one
