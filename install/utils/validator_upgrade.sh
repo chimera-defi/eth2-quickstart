@@ -106,7 +106,8 @@ print_offline_steps() {
     printf '\n  This validator is still 0x00. The change is signed with your mnemonic on an offline computer.\n\n'
     printf '  1. On the node:\n'
     printf '       ./install/utils/validator_list.sh --json > withdrawal-inventory.json\n'
-    printf '  2. Copy that file to the offline computer and run, in this repository:\n'
+    printf '  2. Copy that file to the offline computer (deposit tool setup: docs/VALIDATOR_MANAGEMENT.md,\n'
+    printf '     "Moving from 0x00 to 0x01", step 3) and run, in this repository:\n'
     printf '       ./scripts/eth2qs.sh credentials change-prepare --validators-json withdrawal-inventory.json --validator-index %s --withdrawal-address %s --out-dir changes-%s --key-index <N>%s\n' \
         "$VALIDATOR_INDEX" "$WITHDRAWAL_ADDRESS" "$VALIDATOR_INDEX" "$chain_flag"
     printf '     <N> is the number of this validator'"'"'s key in your mnemonic (the first key made from it is 0,\n'
