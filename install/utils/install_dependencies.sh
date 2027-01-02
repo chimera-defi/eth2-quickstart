@@ -177,8 +177,40 @@ configure_time_sync() {
 }
 
 # Rustup install command used by install_phase2().
+# Downloads a pinned rustup-init binary and verifies its published SHA-256
+# instead of piping the mutable https://sh.rustup.rs script into sh.
 install_rust_toolchain() {
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1
+    local rustup_version="${RUSTUP_INIT_VERSION:-1.29.4}"
+    local target rustup_url tmp_dir expected actual
+    case "$(uname -m)" in
+        x86_64|amd64) target="x86_64-unknown-linux-gnu" ;;
+        aarch64|arm64) target="aarch64-unknown-linux-gnu" ;;
+        *)
+            log_warn "Unsupported architecture for pinned rustup-init: $(uname -m)"
+            return 1
+            ;;
+    esac
+    rustup_url="https://static.rust-lang.org/rustup/archive/${rustup_version}/${target}/rustup-init"
+    tmp_dir="$(mktemp -d)"
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp_dir/rustup-init" "$rustup_url" || \
+       ! curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp_dir/rustup-init.sha256" "${rustup_url}.sha256"; then
+        log_error "Failed to download rustup-init ${rustup_version}"
+        rm -rf "$tmp_dir"
+        return 1
+    fi
+    expected="$(awk '{print $1; exit}' "$tmp_dir/rustup-init.sha256")"
+    actual="$(sha256sum "$tmp_dir/rustup-init" | awk '{print $1}')"
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || [[ "${actual,,}" != "${expected,,}" ]]; then
+        log_error "rustup-init checksum verification failed (expected '$expected', got '$actual')"
+        rm -rf "$tmp_dir"
+        return 1
+    fi
+    chmod +x "$tmp_dir/rustup-init"
+    if ! "$tmp_dir/rustup-init" -y > /dev/null 2>&1; then
+        rm -rf "$tmp_dir"
+        return 1
+    fi
+    rm -rf "$tmp_dir"
     [[ -d "$HOME/.cargo/bin" ]] && export PATH="$HOME/.cargo/bin:${PATH:-}"
     return 0
 }
@@ -191,11 +223,12 @@ install_rust_toolchain() {
 # Graceful: if installation fails, script continues and prints manual instructions
 install_ethdo() {
     log_info "Installing ethdo (validator management tool)..."
+    local ethdo_version="${ETHDO_VERSION:-v1.39.1}"
 
     # Check if Go is available
     if ! command -v go &>/dev/null; then
         log_warn "Go not found. Skipping ethdo installation."
-        log_info "Manual install: go install github.com/wealdtech/ethdo@latest"
+        log_info "Manual install: go install github.com/wealdtech/ethdo@${ethdo_version}"
         return 0
     fi
 
@@ -205,8 +238,8 @@ install_ethdo() {
         return 0
     fi
 
-    # Install ethdo
-    if go install github.com/wealdtech/ethdo@latest &>/dev/null; then
+    # Install ethdo (pinned release tag)
+    if go install "github.com/wealdtech/ethdo@${ethdo_version}" &>/dev/null; then
         # Ensure GOPATH/bin is in PATH
         local go_bin
         go_bin="$(go env GOPATH)/bin"
@@ -217,7 +250,7 @@ install_ethdo() {
         log_info "ethdo installed successfully"
     else
         log_warn "Failed to install ethdo via Go"
-        log_info "Manual install: go install github.com/wealdtech/ethdo@latest"
+        log_info "Manual install: go install github.com/wealdtech/ethdo@${ethdo_version}"
     fi
 }
 
@@ -229,6 +262,7 @@ install_ethstaker_deposit_cli() {
     local deposit_cli_name="ethstaker-deposit-cli"
     local venv_dir="$HOME/.${deposit_cli_name}-venv"
     local repo_url="https://github.com/ethstaker/ethstaker-deposit-cli.git"
+    local repo_tag="${DEPOSIT_CLI_TAG:-v1.4.0}"
 
     # Check if already installed
     if [[ -d "$venv_dir" && -x "$venv_dir/bin/python" ]]; then
@@ -239,7 +273,7 @@ install_ethstaker_deposit_cli() {
     # Check Python requirements
     if ! command -v python3 &>/dev/null; then
         log_warn "python3 not found. Skipping $deposit_cli_name installation."
-        log_info "Manual install: git clone $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
+        log_info "Manual install: git clone --branch $repo_tag --depth 1 $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
         return 0
     fi
 
@@ -257,16 +291,25 @@ install_ethstaker_deposit_cli() {
     trap "rm -rf '$tmp_dir'" EXIT
 
     log_info "Cloning $deposit_cli_name repository..."
-    if ! git clone --depth 1 --branch v1.4.0 "$repo_url" "$tmp_dir/repo" 2>/dev/null; then
+    if ! git clone --depth 1 --branch "$repo_tag" "$repo_url" "$tmp_dir/repo" 2>/dev/null; then
         log_warn "Failed to clone $deposit_cli_name repository"
-        log_info "Manual install: git clone $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
+        log_info "Manual install: git clone --branch $repo_tag --depth 1 $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
         return 0
+    fi
+
+    # Pin the expected commit for the release tag so a moved tag fails closed.
+    local expected_commit="f5bb1faf8a72f2aaedca806c3b46ffaa8162eb0e"
+    local actual_commit
+    actual_commit="$(git -C "$tmp_dir/repo" rev-parse HEAD 2>/dev/null || true)"
+    if [[ "$actual_commit" != "$expected_commit" ]]; then
+        log_error "Unexpected $deposit_cli_name commit for $repo_tag: ${actual_commit:-unknown} (expected $expected_commit)"
+        return 1
     fi
 
     log_info "Creating virtual environment at $venv_dir..."
     if ! python3 -m venv "$venv_dir" 2>/dev/null; then
         log_warn "Failed to create virtual environment"
-        log_info "Manual install: git clone $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
+        log_info "Manual install: git clone --branch $repo_tag --depth 1 $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
         return 0
     fi
 
@@ -280,7 +323,7 @@ install_ethstaker_deposit_cli() {
     if ! pip install -e "$tmp_dir/repo" &>/dev/null; then
         log_warn "Failed to install $deposit_cli_name"
         deactivate 2>/dev/null || true
-        log_info "Manual install: git clone $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
+        log_info "Manual install: git clone --branch $repo_tag --depth 1 $repo_url && python3 -m venv venv && ./venv/bin/pip install -e ."
         return 0
     fi
     deactivate 2>/dev/null || true

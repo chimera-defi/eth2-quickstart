@@ -49,6 +49,12 @@ if ! download_file "$LODESTAR_DOWNLOAD_URL" "$LODESTAR_ARCHIVE"; then
     exit 1
 fi
 
+if ! verify_github_release_asset_digest "$LODESTAR_ARCHIVE" "ChainSafe/lodestar" "$LODESTAR_ARCHIVE"; then
+    rm -f "$LODESTAR_ARCHIVE"
+    log_error "Failed to verify Lodestar release digest"
+    exit 1
+fi
+
 if ! extract_archive "$LODESTAR_ARCHIVE" "$LODESTAR_DIR" 0; then
     log_error "Failed to extract Lodestar archive"
     exit 1
