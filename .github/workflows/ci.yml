@@ -193,7 +193,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verify Prysm wrapper pinning and verification
         run: bash ./test/ci_test_prysm_verification.sh
       - name: Verify client release digests and pinned clones
