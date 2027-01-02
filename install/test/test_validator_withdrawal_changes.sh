@@ -1096,6 +1096,16 @@ test_one_validator_first_with_its_key_number() {
 }
 
 # shellcheck disable=SC2317
+test_stops_on_unknown_prompt_after_pause() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    _sign "$temp_root" unknown-after-pause
+    _nothing_signed "$temp_root"
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "waiting at a prompt this helper does not know"
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_generate_skips_already_0x01_validator() {
     local temp_root output deposit_log out_dir
     temp_root="$(setup_fake_env)"
@@ -1349,6 +1359,7 @@ run_test "signing failures never show the mnemonic" test_sign_failures_never_sho
 run_test "interrupted signing leaves nothing behind" test_sign_interrupted_leaves_nothing
 run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_still_sign
 run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
+run_test "stops on an unknown prompt after the pause" test_stops_on_unknown_prompt_after_pause
 run_test "generate skips already 0x01 validator" test_generate_skips_already_0x01_validator
 run_test "submit reports partial 400 split and retry succeeds" test_submit_reports_partial_400_split_and_retry_succeeds
 run_test "submit maps a 400 failure index by request position" test_submit_400_failure_index_is_the_request_position

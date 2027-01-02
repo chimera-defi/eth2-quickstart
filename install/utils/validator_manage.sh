@@ -474,7 +474,7 @@ _print_manual_exit_instructions() {
     printf "  Option A — ethdo (works with all clients):\n"
     printf "    ethdo validator exit --validator=<index_or_pubkey> \\\\\n"
     printf "      --connection=%s\n\n" "$beacon_url"
-    printf "  Install ethdo:  go install github.com/wealdtech/ethdo@latest\n\n"
+    printf "  Install ethdo:  pinned v1.39.1 release binary, checksum-verified (docs/VALIDATOR_MANAGEMENT.md)\n\n"
     printf "  Option B — Beacon API (requires signed VoluntaryExit message):\n"
     printf "    POST %s/eth/v1/beacon/pool/voluntary_exits\n\n" "$beacon_url"
 }
@@ -616,7 +616,7 @@ prepare_consolidation_signer() {
     local password_file="$3"
 
     if ! command -v cast &>/dev/null; then
-        log_warn "'cast' not found. Install Foundry: curl -L https://foundry.paradigm.xyz | bash && foundryup"
+        log_warn "'cast' not found. Install Foundry pinned v1.11.0, checksum-verified (docs/VALIDATOR_MANAGEMENT.md)"
         return 1
     fi
 
@@ -957,6 +957,11 @@ EOF
     printf "      --keystore <TEMP_KEYSTORE> \
 "
     printf "      --password-file <TEMP_PASSWORD_FILE>
+
+"
+    printf "    Keep <TEMP_PASSWORD_FILE> at mode 600; afterwards remove the temporary
+"
+    printf "    keystore and its password file: rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
 
 "
 
