@@ -1,0 +1,58 @@
+#!/bin/sh
+# scripts/quality check|fix [path...]
+#   fix    format and apply safe lint fixes
+#   check  report lint, format and type errors (exit 1 if there are any)
+RUFF="uvx --from ruff==0.17.8 ruff"
+TY="uvx --from ty==1.5.0 ty"
+if command -v bunx > /dev/null; then NPX=bunx; else NPX="npx --yes"; fi
+BIOME="$NPX @biomejs/biome@2.6.12"
+TSC="npx --yes -p typescript@7.1.2 tsc" # bunx has no -p form
+
+mode=${1:-check}
+[ $# -gt 0 ] && shift
+[ $# -eq 0 ] && set -- .
+for p; do
+    [ -e "$p" ] || { echo "no such path: $p" >&2; exit 2; }
+done
+has() { [ -n "$(git ls-files -co --exclude-standard "$@" | head -n 1)" ]; }
+# run "COMMAND" EXTENSIONS path...: COMMAND on the directories and the files with those extensions
+run() {
+    cmd=$1 ext=$2
+    shift 2
+    n=$#
+    for p; do
+        if [ -d "$p" ] || echo "$p" | grep -qE "\.($ext)\$"; then set -- "$@" "$p"; fi
+    done
+    shift "$n"
+    [ $# -eq 0 ] || $cmd "$@"
+}
+JS='js|mjs|cjs|ts|tsx|jsx'
+has_js() { has '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.jsx'; }
+rc=0
+
+case $mode in
+fix)
+    if has '*.py'; then
+        run "$RUFF check --fix" py "$@"
+        run "$RUFF format" py "$@"
+    fi
+    if has_js; then run "$BIOME check --no-errors-on-unmatched --write" "$JS" "$@"; fi
+    ;;
+check)
+    if has '*.py'; then
+        run "$RUFF check" py "$@" || rc=1
+        run "$RUFF format --check" py "$@" || rc=1
+        run "$TY check" py "$@" || rc=1
+    fi
+    if has_js; then
+        run "$BIOME check --no-errors-on-unmatched" "$JS" "$@" || rc=1
+        # tsc checks the whole project, whatever paths were given
+        if [ -f tsconfig.json ]; then $TSC --noEmit -p . || rc=1; else echo "tsc: skipped, no tsconfig.json here" >&2; fi
+    fi
+    ;;
+*)
+    echo "usage: $0 check|fix [path...]" >&2
+    exit 2
+    ;;
+esac
+exit $rc
