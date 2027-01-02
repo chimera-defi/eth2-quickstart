@@ -178,18 +178,19 @@ generate_keys() {
         return 1
     fi
 
-    # Build command based on withdrawal type. Pass every choice explicitly
-    # (notably the mnemonic word-list language, which would otherwise prompt
-    # and abort when stdin is not a TTY). The keystore password is not passed
-    # at all: the CLI asks for it (hide_input), so it never appears in the
-    # child process command line.
+    # Build command based on withdrawal type. --non_interactive does NOT
+    # suppress missing-option prompts, so pass every choice explicitly
+    # (notably the mnemonic word-list language, which otherwise prompts and
+    # aborts when stdin is not a TTY).
     deposit_cmd=(
         "$cli_python" -m ethstaker_deposit
         --language english
+        --non_interactive
         new-mnemonic
         --mnemonic_language english
         --num_validators "$num_validators"
         --chain mainnet
+        --keystore_password "$keystore_password"
         --folder "$output_dir"
     )
 
@@ -229,10 +230,10 @@ generate_keys() {
         return 1
     fi
 
-    # NOTE: the keystore password is deliberately not passed to the deposit CLI
-    # (neither as --keystore_password nor through --non_interactive, which would
-    # make the CLI skip its own hidden prompt). The CLI reads it from the
-    # terminal, so it never appears in a process command line.
+    # NOTE: ethstaker-deposit-cli's --non_interactive mode takes --keystore_password
+    # as an argument, so the value is briefly visible in the child process command
+    # line (e.g. `ps`) for the duration of key generation. This is a limitation of
+    # the upstream tool's non-interactive interface.
 
     if ! chmod 700 "$output_dir" 2>/dev/null; then
         log_warn "Could not restrict permissions on $output_dir; generated files will still be private."
@@ -358,6 +359,7 @@ Options:
   --num-validators <N>           Number of validators to generate [required]
   --withdrawal-type <type>       Withdrawal type: 0x01 (execution address) or 0x02 (compounding) [required]
   --withdrawal-address <addr>    Execution withdrawal address (required for 0x01 and 0x02)
+  --keystore-password <pwd>      Password for keystore encryption [required]
   --output-dir <dir>             Output directory for keystores [default: $HOME/secrets/validator_keys_<timestamp>]
   --amount <eth>                 Deposit amount in ETH for 0x02 compounding (32-2048, default 32)
   --import-keys                  Print the exact client-specific import command for the generated keys
@@ -366,7 +368,8 @@ Options:
   --help, -h                     Show this help message
 
 The keystore password is taken from the ETHQS_KEYSTORE_PASSWORD env var or an
-interactive prompt.
+interactive prompt; --keystore-password also works but is discouraged (visible
+in process listings and shell history).
 
 Examples:
   # Generate 1 validator with execution withdrawal (0x01)
@@ -405,7 +408,12 @@ main() {
                 WITHDRAWAL_ADDRESS="$2"
                 shift
                 ;;
-            
+            --keystore-password)
+                [[ $# -ge 2 ]] || { echo "Error: --keystore-password requires a value" >&2; exit 2; }
+                KEYSTORE_PASSWORD="$2"
+                log_warn "Passing --keystore-password on the command line is visible in process listings and shell history. Prefer the ETHQS_KEYSTORE_PASSWORD env var or the interactive prompt."
+                shift
+                ;;
             --output-dir)
                 [[ $# -ge 2 ]] || { echo "Error: --output-dir requires a value" >&2; exit 2; }
                 OUTPUT_DIR="$2"
@@ -488,7 +496,7 @@ main() {
                 exit 1
             fi
         else
-            log_error "Keystore password required: set ETHQS_KEYSTORE_PASSWORD or run interactively."
+            log_error "Keystore password required: set ETHQS_KEYSTORE_PASSWORD, run interactively, or pass --keystore-password (discouraged; visible in process listings)."
             exit 1
         fi
     fi

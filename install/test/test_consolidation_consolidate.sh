@@ -43,12 +43,12 @@ if [[ "$1 $2" == "wallet address" ]]; then
     # The fixtures' withdrawal address unless a test sends as someone else.
     echo "${MOCK_SIGNER:-0xABABABABABABABABABABABABABABABABABABABAB}"
 elif [[ "$1" == "send" ]]; then
-    # cast send --async prints only the transaction hash.
+    # cast send --async prints only the transaction hash; receipt --json gives status 0x1/0x0.
     if [[ " $* " == *" --async "* ]]; then
         echo "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     fi
 elif [[ "$1" == "receipt" ]]; then
-    echo "${MOCK_RECEIPT_STATUS:-0x1}"
+    echo "{\"status\":\"${MOCK_RECEIPT_STATUS:-0x1}\"}"
 fi
 EOF
 chmod +x "$TMP_DIR/bin/cast"
@@ -379,7 +379,7 @@ if echo "$OUT" | grep -q "From : 0xabababababababababababababababababababab" \
    && echo "$OUT" | grep -q "To   : 0x0000BBdDc7CE488642fb579F8B00f3a590007251" \
    && echo "$OUT" | grep -q "Value: 1000000000000000000 wei (1.00000000 ETH)" \
    && echo "$OUT" | grep -q "Data : 0x" \
-   && echo "$OUT" | grep -q "These are the fields to send from that wallet." \
+   && echo "$OUT" | grep -q "send these from your own wallet" \
    && echo "$OUT" | grep -q "The fee changes block by block; a value too low for the current fee reverts the transaction." \
    && [[ ! -s "$CAST_LOG" ]]; then
     pass "dry-run prints From/To/Value/Data for a wallet signer"
@@ -397,7 +397,7 @@ for v in d['validators']:
 json.dump(d, open(sys.argv[2], 'w'))
 PY
 rm -f "$CAST_LOG"
-OUT=$(VM_FIXTURE="$TMP_DIR/fixture_diff_addr.json" run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1)
+OUT=$(VM_FIXTURE="$TMP_DIR/fixture_diff_addr.json" run_vm "0x1" 'SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1)
 if echo "$OUT" | grep -q "Withdrawal addresses differ" \
    && echo "$OUT" | grep -q "Source withdrawal: 0xabababababababababababababababababababab" \
    && echo "$OUT" | grep -q "Target withdrawal: 0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" \
@@ -411,12 +411,19 @@ fi
 # 16. A reverted consolidation transaction is reported as failure
 rm -f "$CAST_LOG"
 OUT=$(MOCK_RECEIPT_STATUS=0x0 run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; confirm_destructive() { return 0; }; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1) || true
-if echo "$OUT" | grep -q "Consolidation transaction reverted" \
-   && echo "$OUT" | grep -q "receipt status: 0x0" \
-   && ! echo "$OUT" | grep -q "Transaction submitted"; then
+if echo "$OUT" | grep -q "reverted, so no request was made" \
+   && ! echo "$OUT" | grep -q "succeeded"; then
     pass "reverted consolidation transaction is reported as failure"
 else
     fail "reverted consolidation transaction is reported as failure"
+fi
+
+rm -f "$CAST_LOG"
+OUT=$(run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; confirm_destructive() { return 0; }; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1) || true
+if echo "$OUT" | grep -q "succeeded. The beacon chain processes the request later"; then
+    pass "successful consolidation receipt is reported as success"
+else
+    fail "successful consolidation receipt is reported as success"
 fi
 
 # 17. Self-consolidation does not claim the source validator exits

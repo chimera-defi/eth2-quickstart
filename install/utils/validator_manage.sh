@@ -774,8 +774,8 @@ cmd_consolidate() {
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
     • To sign with your own wallet (hardware or browser), do not paste a
-      private key: send the EIP-7251 transaction fields printed above from
-      that wallet.
+      private key: run with --dry-run and send the
+      transaction fields it prints from that wallet.
 
   Chain    : ${CONSOLIDATION_CHAIN}
   Contract : ${consolidation_contract}
@@ -897,7 +897,8 @@ EOF
             printf "    Source withdrawal: %s\n" "$source_address"
             printf "    Target withdrawal: %s\n" "$target_address"
             printf "  The consolidation moves the stake to the target's withdrawal credentials.\n"
-            if ! confirm_destructive "The source and target withdrawal addresses differ." "The source validator's stake and fee would move to a different withdrawal address."; then
+            if [[ "$CONSOLIDATE_DRY_RUN" != "true" ]] &&
+                ! confirm_destructive "The source and target withdrawal addresses differ." "The source validator's stake would move to the target's withdrawal address."; then
                 log_warn "Aborted."
                 return 0
             fi
@@ -916,7 +917,6 @@ EOF
     printf "    Target  : %s
 " "$tgt_pubkey"
     printf "    Sender  : %s (only this address can send it)\n" "$source_address"
-    printf "    Source withdrawal: %s\n" "$source_address"
     if [[ -n "$target_address" ]]; then
         printf "    Target withdrawal: %s\n" "$target_address"
     fi
@@ -936,7 +936,6 @@ EOF
     printf "    To   : %s\n" "$consolidation_contract"
     printf "    Value: %s wei (%s ETH)\n" "$fee_dec" "$fee_eth"
     printf "    Data : %s\n" "$calldata"
-    printf "  These are the fields to send from that wallet.\n"
     printf "  The fee changes block by block; a value too low for the current fee reverts the transaction.\n"
     printf "\n"
     printf "  Command to run (imports the withdrawal key into a temporary keystore):
@@ -1009,7 +1008,7 @@ EOF
     log_info "Submitting consolidation transaction via temporary keystore..."
     local send_output tx_hash receipt_status
     if ! send_output=$(cast send "${consolidation_contract}"         --value "${fee_dec}wei"         --data "${calldata}"         --rpc-url "${el_rpc}"         --keystore "${signer_keystore_path}"         --password-file "${signer_password_file}"         --async); then
-        log_error "cast send failed. Nothing was sent."
+        log_error "cast send failed. Check the sender's recent transactions before sending again."
         return 1
     fi
     tx_hash=$(printf '%s\n' "$send_output" | grep -oE '0x[0-9a-fA-F]{64}' | tail -n 1 || true)
@@ -1017,23 +1016,21 @@ EOF
         log_error "Could not read the consolidation transaction hash from cast send output."
         return 1
     fi
-    if ! receipt_status=$(cast receipt "$tx_hash" --rpc-url "${el_rpc}" status 2>/dev/null); then
-        log_error "Could not read the consolidation transaction receipt for ${tx_hash}."
+    # The JSON receipt's status is 0x1/0x0; the plain field output differs between cast releases.
+    if ! receipt_status=$(cast receipt "$tx_hash" --rpc-url "${el_rpc}" --json 2>/dev/null |
+        python3 -c 'import json, sys; print(int(json.load(sys.stdin)["status"], 16))' 2>/dev/null); then
+        log_error "Sent ${tx_hash}, but could not read its receipt. Check that transaction before sending again."
         return 1
     fi
-    case "$receipt_status" in
-        0x1|1)
-            ;;
-        *)
-            log_error "Consolidation transaction reverted (receipt status: ${receipt_status:-unknown}). Nothing was sent."
-            return 1
-            ;;
-    esac
+    if [[ "$receipt_status" != "1" ]]; then
+        log_error "Transaction ${tx_hash} reverted, so no request was made. Only the gas was spent."
+        return 1
+    fi
 
     if [[ "$is_switch" == "true" ]]; then
-        log_info "Transaction submitted. The validator's credentials are upgraded to 0x02."
+        log_info "Transaction ${tx_hash} succeeded. The beacon chain applies the switch later: check that the credentials read 0x02."
     else
-        log_info "Transaction submitted. Monitor the source validator for a pending exit."
+        log_info "Transaction ${tx_hash} succeeded. The beacon chain processes the request later: check the source validator for a pending exit."
     fi
 }
 
