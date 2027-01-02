@@ -688,6 +688,32 @@ test_validate_user_input_pattern_form() {
     return 0
 }
 
+test_log_error_reaches_terminal_when_captured() {
+    local tmp
+    tmp="$(mktemp -d)"
+    bash -c 'source "$1"; captured=$(log_error "boom")' _ "$PROJECT_ROOT/lib/common_functions.sh" >"$tmp/out" 2>"$tmp/err"
+    if [[ -s "$tmp/err" ]] && ! grep -q "boom" "$tmp/out"; then
+        rm -rf "$tmp"
+        return 0
+    fi
+    rm -rf "$tmp"
+    echo "  ERROR: log_error output was captured instead of reaching the terminal"
+    return 1
+}
+
+test_log_warn_reaches_terminal_when_captured() {
+    local tmp
+    tmp="$(mktemp -d)"
+    bash -c 'source "$1"; captured=$(log_warn "careful")' _ "$PROJECT_ROOT/lib/common_functions.sh" >"$tmp/out" 2>"$tmp/err"
+    if [[ -s "$tmp/err" ]] && ! grep -q "careful" "$tmp/out"; then
+        rm -rf "$tmp"
+        return 0
+    fi
+    rm -rf "$tmp"
+    echo "  ERROR: log_warn output was captured instead of reaching the terminal"
+    return 1
+}
+
 # Main test execution
 main() {
     echo "=========================================="
@@ -721,6 +747,8 @@ main() {
     run_test "secure_download preserves output on failure" test_secure_download_preserves_output_on_failure
     run_test "TCP port probe survives large ss listing" test_tcp_port_probe_survives_large_ss_listing
     run_test "validate_user_input supports pattern and length forms" test_validate_user_input_pattern_form
+    run_test "log_error reaches the terminal when captured" test_log_error_reaches_terminal_when_captured
+    run_test "log_warn reaches the terminal when captured" test_log_warn_reaches_terminal_when_captured
 
     print_summary
 

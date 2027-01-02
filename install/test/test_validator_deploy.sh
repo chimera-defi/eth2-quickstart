@@ -51,6 +51,21 @@ test_lodestar_import_uses_import_keystores_flag() {
 }
 
 # shellcheck disable=SC2317
+test_generate_keys_keystore_password_not_on_argv() {
+    local src="$PROJECT_ROOT/install/utils/validator_deploy.sh"
+    local needle="--keystore_password \"\$keystore_password\""
+    if grep -Fq -- "$needle" "$src"; then
+        echo "validator_deploy.sh still passes the keystore password via --keystore_password"
+        return 1
+    fi
+    if grep -Fq '        --keystore_password' "$src"; then
+        echo "validator_deploy.sh still adds --keystore_password to the deposit CLI argv"
+        return 1
+    fi
+    echo "validator_deploy.sh keeps the keystore password out of the deposit CLI argv"
+}
+
+# shellcheck disable=SC2317
 test_import_commands_quote_paths_with_spaces() {
     local temp_root space_dir output
     temp_root="$(mktemp -d)"
@@ -71,5 +86,6 @@ run_test "prysm keystore dir uses wallet dir" test_prysm_keystore_dir_uses_walle
 run_test "prysm import includes wallet dir and password file" test_prysm_import_uses_wallet_and_password_files
 run_test "lodestar import uses importKeystores and validator dataDir" test_lodestar_import_uses_import_keystores_flag
 run_test "import commands quote paths with spaces" test_import_commands_quote_paths_with_spaces
+run_test "generate_keys keeps the keystore password off the deposit CLI argv" test_generate_keys_keystore_password_not_on_argv
 
 print_summary

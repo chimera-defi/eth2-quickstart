@@ -178,19 +178,18 @@ generate_keys() {
         return 1
     fi
 
-    # Build command based on withdrawal type. --non_interactive does NOT
-    # suppress missing-option prompts, so pass every choice explicitly
-    # (notably the mnemonic word-list language, which otherwise prompts and
-    # aborts when stdin is not a TTY).
+    # Build command based on withdrawal type. Pass every choice explicitly
+    # (notably the mnemonic word-list language, which would otherwise prompt
+    # and abort when stdin is not a TTY). The keystore password is not passed
+    # at all: the CLI asks for it (hide_input), so it never appears in the
+    # child process command line.
     deposit_cmd=(
         "$cli_python" -m ethstaker_deposit
         --language english
-        --non_interactive
         new-mnemonic
         --mnemonic_language english
         --num_validators "$num_validators"
         --chain mainnet
-        --keystore_password "$keystore_password"
         --folder "$output_dir"
     )
 
@@ -230,10 +229,10 @@ generate_keys() {
         return 1
     fi
 
-    # NOTE: ethstaker-deposit-cli's --non_interactive mode takes --keystore_password
-    # as an argument, so the value is briefly visible in the child process command
-    # line (e.g. `ps`) for the duration of key generation. This is a limitation of
-    # the upstream tool's non-interactive interface.
+    # NOTE: the keystore password is deliberately not passed to the deposit CLI
+    # (neither as --keystore_password nor through --non_interactive, which would
+    # make the CLI skip its own hidden prompt). The CLI reads it from the
+    # terminal, so it never appears in a process command line.
 
     if ! chmod 700 "$output_dir" 2>/dev/null; then
         log_warn "Could not restrict permissions on $output_dir; generated files will still be private."
