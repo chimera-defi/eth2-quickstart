@@ -40,13 +40,13 @@ frontend/
 (`eth2-quickstart.com`, with a hyphen, does not resolve; it was a stale reference in the code
 until it was corrected, so don't reintroduce it.)
 
-**Merging to `master` publishes automatically.** `.github/workflows/pages.yml`
+**`master` is published once a day** (cron 06:17 UTC; GitHub has started it 6 to 11 h later), not on each merge. `.github/workflows/pages.yml`
 builds the static export (`output: 'export'` in `next.config.js`, written to
 `frontend/out/`) and deploys it to GitHub Pages; `public/CNAME` holds the domain.
 There is no server: the only route handler (`app/rss.xml/route.ts`) is `force-static`, and
-build-time data (client versions) refreshes through a daily scheduled rebuild.
-A merge goes live within minutes, for both new routes and edits to existing
-pages, so treat a merge to `master` as publishing to a public website.
+build-time data (network figures and client versions) refreshes with that daily run.
+To publish without waiting, run `gh workflow run pages.yml`. Treat a merge to `master` as publishing to a
+public website: it goes live at the next run.
 
 GitHub Pages caches pages for about 10 minutes; force-reload if you still see the old version.
 

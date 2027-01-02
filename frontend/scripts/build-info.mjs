@@ -5,7 +5,7 @@
  * Why this exists: on 2026-07-29 a broken prebuild step meant nothing deployed
  * for ~35 minutes while master moved on. The site kept serving the previous
  * build and returning 200, so the only reason anyone noticed was a manual curl.
- * A published commit SHA lets the post-deploy smoke check in frontend.yml tell
+ * A published commit SHA lets the post-deploy smoke check in pages.yml tell
  * "the new build is live" from "the old build is still being served", which a
  * plain 200 check cannot do.
  *
