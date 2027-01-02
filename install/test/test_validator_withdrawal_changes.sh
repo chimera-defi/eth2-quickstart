@@ -1211,8 +1211,7 @@ test_submit_400_failure_index_is_the_request_position() {
     temp_root="$(mktemp -d)"
     printf '[{"message":{"validator_index":"2"}},{"message":{"validator_index":"0"}}]' > "$temp_root/changes.json"
     printf '{"code":400,"failures":[{"index":0,"message":"bad sig"}]}' > "$temp_root/response.json"
-    # shellcheck disable=SC1090
-    source <(sed -n '/^_parse_submission_failures() {/,/^}/p' "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh")
+    eval "$(sed -n '/^_parse_submission_failures() {/,/^}/p' "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh")"
     output="$(_parse_submission_failures "$temp_root/response.json" "$temp_root/changes.json")"
     rm -rf "$temp_root"
     [[ "$output" == $'ACCEPTED\t1\nREJECTED\t2\tbad sig' ]]
