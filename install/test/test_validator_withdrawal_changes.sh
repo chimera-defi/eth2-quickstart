@@ -23,6 +23,12 @@ setup_fake_env() {
 #!/bin/bash
 set -Eeuo pipefail
 : "${MOCK_CURL_LOG:?missing MOCK_CURL_LOG}"
+for arg in "$@"; do
+    if [[ "$arg" == *"/eth/v1/node/syncing" ]]; then
+        printf '{"data":{"is_syncing":false}}'
+        exit 0
+    fi
+done
 echo "[MOCK] curl $*" >> "$MOCK_CURL_LOG"
 printf '200'
 exit 0
@@ -433,7 +439,7 @@ test_change_prepare_requires_mnemonic() {
 }
 
 # shellcheck disable=SC2317
-test_change_prepare_warns_on_0x01_already() {
+test_change_prepare_skips_0x01_already() {
     local temp_root output deposit_log
     temp_root="$(setup_fake_env)"
     deposit_log="$temp_root/deposit.log"
@@ -449,9 +455,8 @@ test_change_prepare_warns_on_0x01_already() {
         --beacon-url http://127.0.0.1:5052 \
         --force-online --dry-run 2>&1)"
 
-    printf '%s\n' "$output" | grep -q "may not require a withdrawal change"
-    printf '%s\n' "$output" | grep -q "Would affect 1 validator(s): 102"
-    printf '%s\n' "$output" | grep -q "bls_withdrawal_credentials_list=0x01"
+    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
+    if printf '%s\n' "$output" | grep -q "Would affect"; then return 1; fi
     assert_file_empty "$deposit_log"
 
     rm -rf "$temp_root"
@@ -965,7 +970,7 @@ test_generate_fails_on_partial_batch() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "validator_index 102 is missing"
+    printf '%s\n' "$output" | grep -q "validator_index 103 is missing"
     [[ ! -e "$out_dir/.eth2qs-withdrawal-manifest" ]]
 
     rm -rf "$temp_root"
@@ -1077,16 +1082,226 @@ test_slow_step_and_unset_term_still_sign() {
 test_one_validator_first_with_its_key_number() {
     local temp_root
     temp_root="$(setup_fake_env)"
-    _sign "$temp_root" "" --credential-type all --validator-index 102 --key-index 2 \
+    _sign "$temp_root" "" --credential-type all --validator-index 101 --key-index 2 \
         --deposit-tool deposit-sh
     [[ $SIGN_RC -eq 0 ]]
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "Validator indices 102, key numbers from 2"
+    printf '%s\n' "$SIGN_OUTPUT" | grep -q "Validator indices 101, key numbers from 2"
     rm -rf "$temp_root"
 
     temp_root="$(setup_fake_env)"
     _sign "$temp_root" "" --validator-index 999
     _nothing_signed "$temp_root"
     printf '%s\n' "$SIGN_OUTPUT" | grep -q "not in the selected validators: 999"
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_generate_skips_already_0x01_validator() {
+    local temp_root output deposit_log out_dir
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    out_dir="$temp_root/generated"
+
+    output="$(MOCK_DEPOSIT_LOG="$deposit_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --generate \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+
+    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
+    assert_contains "--validator_indices=101,103" "$deposit_log"
+    python3 - "$out_dir/bls_to_execution_change-1700000000.json" <<'PYEOF'
+import json, sys
+idxs = [r['message']['validator_index'] for r in json.load(open(sys.argv[1]))]
+assert idxs == ['101', '103'], idxs
+PYEOF
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_submit_reports_partial_400_split_and_retry_succeeds() {
+    local temp_root output curl_log count_file out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    count_file="$temp_root/curl.count"
+    out_dir="$temp_root/generated"
+    _write_multi_record_fixture "$out_dir" "0x1111111111111111111111111111111111111111"
+
+    cat > "$temp_root/bin/curl" <<'EOF'
+#!/bin/bash
+set -Eeuo pipefail
+out=""
+url=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        -X|-H|-d|--data-binary|-w|--max-time) shift 2 ;;
+        -sS|-sf|-s|-f) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+if [[ "$url" == *"/eth/v1/node/syncing" ]]; then
+    printf '{"data":{"is_syncing":false}}'
+    exit 0
+fi
+if [[ "$url" == *"/eth/v1/beacon/pool/bls_to_execution_changes" ]]; then
+    echo "POST $url" >> "$MOCK_CURL_LOG"
+    count=0
+    [[ -f "$MOCK_COUNT_FILE" ]] && count=$(cat "$MOCK_COUNT_FILE")
+    count=$((count + 1))
+    echo "$count" > "$MOCK_COUNT_FILE"
+    if [[ "$count" -eq 1 ]]; then
+        printf '%s' '{"code":400,"message":"batch partially rejected","failures":[{"index":1,"message":"validator already 0x01"}]}' > "$out"
+        printf '400'
+    else
+        printf '%s' '{"data":[]}' > "$out"
+        printf '200'
+    fi
+    exit 0
+fi
+printf '404'
+EOF
+    chmod +x "$temp_root/bin/curl"
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" MOCK_COUNT_FILE="$count_file" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --submit --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "Accepted bls_to_execution_change-1700000000.json: 2 change(s) into the pool (not yet applied on chain); 1 rejected (HTTP 400)"
+    printf '%s\n' "$output" | grep -q "Rejected validator 102: validator already 0x01"
+    printf '%s\n' "$output" | grep -q "Submission summary: 2 accepted into the pool (not yet applied on chain), 1 rejected."
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" MOCK_COUNT_FILE="$count_file" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --submit --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -eq 0 ]]
+    printf '%s\n' "$output" | grep -q "Submission summary: 3 accepted into the pool (not yet applied on chain), 0 rejected."
+
+    rm -rf "$temp_root"
+}
+
+# A failure "index" is the position in the request, not a validator index.
+# shellcheck disable=SC2317
+test_submit_400_failure_index_is_the_request_position() {
+    local temp_root output
+    temp_root="$(mktemp -d)"
+    printf '[{"message":{"validator_index":"2"}},{"message":{"validator_index":"0"}}]' > "$temp_root/changes.json"
+    printf '{"code":400,"failures":[{"index":0,"message":"bad sig"}]}' > "$temp_root/response.json"
+    eval "$(sed -n '/^_parse_submission_failures() {/,/^}/p' "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh")"
+    output="$(_parse_submission_failures "$temp_root/response.json" "$temp_root/changes.json")"
+    rm -rf "$temp_root"
+    [[ "$output" == $'ACCEPTED\t1\nREJECTED\t2\tbad sig' ]]
+}
+
+# shellcheck disable=SC2317
+test_submit_refuses_when_beacon_is_syncing() {
+    local temp_root output curl_log out_dir rc
+    temp_root="$(setup_fake_env)"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+    mkdir -p "$out_dir"
+    printf '[{"message":{"to_execution_address":"0x1111111111111111111111111111111111111111","validator_index":"101"},"signature":"0xdeadbeef"}]\n' > "$out_dir/bls_to_execution_change-101.json"
+    cat > "$out_dir/.eth2qs-withdrawal-manifest" <<'JSONEOF'
+{
+  "chain": "mainnet",
+  "selector": "0x00",
+  "validator_indices": "101",
+  "withdrawal_credentials": "0x00aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "withdrawal_address": "0x1111111111111111111111111111111111111111",
+  "expected_files": ["bls_to_execution_change-101.json"]
+}
+JSONEOF
+
+    cat > "$temp_root/bin/curl" <<'EOF'
+#!/bin/bash
+set -Eeuo pipefail
+out=""
+url=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        -X|-H|-d|--data-binary|-w|--max-time) shift 2 ;;
+        -sS|-sf|-s|-f) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+if [[ "$url" == *"/eth/v1/node/syncing" ]]; then
+    printf '{"data":{"is_syncing":true,"sync_distance":"12"}}'
+    exit 0
+fi
+echo "POST $url" >> "$MOCK_CURL_LOG"
+[[ -n "$out" ]] && printf '{}' > "$out"
+printf '200'
+EOF
+    chmod +x "$temp_root/bin/curl"
+
+    set +e
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --submit --yes \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    printf '%s\n' "$output" | grep -q "is_syncing=true"
+    assert_file_empty "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
+test_early_interrupt_no_traceback() {
+    local temp_root
+    temp_root="$(setup_fake_env)"
+    python3 - "$PROJECT_ROOT/install/utils/deposit_prompt_driver.py" <<'PYEOF'
+import os, signal, subprocess, sys, time
+driver = sys.argv[1]
+r, w = os.pipe()
+def setup():
+    os.dup2(r, 3)
+proc = subprocess.Popen(
+    [sys.executable, driver, '0x' + '11' * 20, '/bin/true'],
+    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    pass_fds=(r,), preexec_fn=setup, start_new_session=True)
+os.close(r)
+time.sleep(0.5)
+os.killpg(proc.pid, signal.SIGINT)
+out = proc.communicate(timeout=10)[0].decode()
+os.close(w)
+assert 'Traceback' not in out, out
+assert 'KeyboardInterrupt' not in out, out
+assert proc.returncode == 130, (proc.returncode, out)
+assert 'Interrupted. Nothing was submitted.' in out, out
+PYEOF
     rm -rf "$temp_root"
 }
 
@@ -1113,7 +1328,7 @@ run_test "generate refuses group-writable mnemonic file" test_generate_refuses_g
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum
 run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemonic
-run_test "change-prepare warns on 0x01 already" test_change_prepare_warns_on_0x01_already
+run_test "change-prepare skips 0x01 already" test_change_prepare_skips_0x01_already
 run_test "change-submit rejects unknown validator index" test_change_submit_rejects_unknown_index
 run_test "change-submit rejects file index outside manifest" test_change_submit_rejects_file_index_outside_manifest
 run_test "change-submit rejects incomplete manifest coverage" test_change_submit_rejects_incomplete_manifest_coverage
@@ -1134,6 +1349,11 @@ run_test "signing failures never show the mnemonic" test_sign_failures_never_sho
 run_test "interrupted signing leaves nothing behind" test_sign_interrupted_leaves_nothing
 run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_still_sign
 run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
+run_test "generate skips already 0x01 validator" test_generate_skips_already_0x01_validator
+run_test "submit reports partial 400 split and retry succeeds" test_submit_reports_partial_400_split_and_retry_succeeds
+run_test "submit maps a 400 failure index by request position" test_submit_400_failure_index_is_the_request_position
+run_test "submit refuses when beacon is syncing" test_submit_refuses_when_beacon_is_syncing
+run_test "early interrupt exits without Python traceback" test_early_interrupt_no_traceback
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean
 
 print_summary

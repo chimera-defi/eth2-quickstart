@@ -143,6 +143,8 @@ withdrawable.
 1. Shows the current local validator inventory, including withdrawal credential
    type and inventory freshness metadata.
 2. Filters the inventory to the selected credential type (default `0x00`).
+   Validators already on `0x01` are reported with their withdrawal address and
+   skipped before the deposit CLI is invoked.
 3. Supports `--dry-run` so operators can preview the exact signing and submit
    commands without writing or POSTing anything.
 4. Uses [ethstaker-deposit-cli](https://github.com/ethstaker/ethstaker-deposit-cli/releases)
@@ -197,11 +199,16 @@ cp -r <folder named by --generate> /media/usb/changes
 
 - Pass the same `--validator-index`, `--credential-type`, `--chain` and
   `--withdrawal-address` (same upper and lower case) as when signing.
-- Nothing is sent unless the manifest matches that selection, the listed JSON
-  files are exactly those in the folder, and the node still shows the validators'
-  old credentials. After a change is applied, sending it again is refused.
-- `Accepted` means the node took the message, not that the chain applied it.
-  Check later with `validator_list.sh` that the credentials start with `0x01`.
+- Submission first checks `/eth/v1/node/syncing` and refuses to submit while the
+  node reports `is_syncing: true`.
+- Nothing is sent unless the manifest matches that selection and the listed JSON
+  files are exactly those in the folder. A batch response with HTTP 400 and a
+  per-index failure list reports how many changes the node accepted and each
+  rejected validator's reason; retrying the same files after fixing the rejected
+  entries is allowed.
+- `Accepted` means the node took the message into its pool, not that the chain
+  applied it. Check later with `validator_list.sh` that the credentials start
+  with `0x01`.
 - The next `--generate` deletes `run-*` folders older than 7 days.
 
 ## `validator_manage.sh` — Operations

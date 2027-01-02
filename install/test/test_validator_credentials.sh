@@ -534,6 +534,61 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Test: pool entries match validators by validator_index, labelled accepted
+# ---------------------------------------------------------------------------
+
+echo ""
+echo "=== BLS-to-execution pool matching ==="
+POOL_DIR="$FIXTURE_DIR/pool_path"
+mkdir -p "$POOL_DIR"
+cat > "$POOL_DIR/curl" <<EOF
+#!/bin/bash
+URL=""
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    --max-time|-X|-H|-d) shift 2 ;;
+    -sf|-s|-f) shift ;;
+    *) URL="\$1"; shift ;;
+  esac
+done
+if [[ "\$URL" == *bls_to_execution* ]]; then
+  echo '{"data":[{"message":{"validator_index":"2","from_bls_pubkey":"0xdeadbeef","to_execution_address":"0x11223344556677889900aabbccddeeff11223344"},"signature":"0x01"}]}'
+elif [[ "\$URL" == *validators* ]]; then
+  cat "$VALIDATORS_FIXTURE_FILE"
+fi
+EOF
+chmod +x "$POOL_DIR/curl"
+
+# shellcheck disable=SC2031
+POOL_JSON=$(PATH="$POOL_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$PUBKEY_FILE" \
+    --json 2>/dev/null) || POOL_JSON=""
+
+if python3 -c "
+import json, sys
+d = json.loads(sys.argv[1])
+rows = {v['index']: v for v in d.get('validators', [])}
+assert rows['2'].get('pending_bls_change') is True, rows
+assert rows['1'].get('pending_bls_change') is False, rows
+" "$POOL_JSON" 2>/dev/null; then
+    pass "pool entry matches validator by validator_index"
+else
+    fail "pool entry matches validator by validator_index"
+fi
+
+# shellcheck disable=SC2031
+POOL_TABLE=$(PATH="$POOL_DIR:$PATH" bash "$CREDS_SCRIPT" audit \
+    --beacon-url "$BEACON" \
+    --pubkey-file "$PUBKEY_FILE" 2>/dev/null) || POOL_TABLE=""
+
+if printf '%s\n' "$POOL_TABLE" | grep -Eq '^2[[:space:]].*accepted'; then
+    pass "status table labels pooled change accepted, not applied"
+else
+    fail "status table labels pooled change accepted, not applied"
+fi
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 
