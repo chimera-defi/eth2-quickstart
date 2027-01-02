@@ -74,11 +74,9 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
       TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
       validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
-    • The withdrawal key is imported into a temporary keystore so it does not
-      appear in the send command line.
-    • To sign with your own wallet (hardware or browser), do not paste a
-      private key: run with --dry-run and send the
-      transaction fields it prints from that wallet.
+    • Signing: --own-wallet (your hardware or browser wallet on another
+      computer; nothing is sent from here), --ledger or --trezor (plugged into
+      this computer), or --paste-key. --dry-run only prints the fields.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -119,6 +117,7 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
 
     Keep <TEMP_PASSWORD_FILE> at mode 600; afterwards remove the temporary
     keystore and its password file: rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
+
 
 [INFO] Dry run requested. No keystore import or transaction will be sent.
 
@@ -138,11 +137,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
       TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
       validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
-    • The withdrawal key is imported into a temporary keystore so it does not
-      appear in the send command line.
-    • To sign with your own wallet (hardware or browser), do not paste a
-      private key: run with --dry-run and send the
-      transaction fields it prints from that wallet.
+    • Signing: --own-wallet (your hardware or browser wallet on another
+      computer; nothing is sent from here), --ledger or --trezor (plugged into
+      this computer), or --paste-key. --dry-run only prints the fields.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -185,7 +182,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
     keystore and its password file: rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
 
 
+
 [INFO] Submitting consolidation transaction via temporary keystore...
+[INFO] Sent 0x0000000000000000000000000000000000000000000000000000000000000001. Do not send it again; if this run stops here, rerun with --own-wallet (it only waits).
 [INFO] Transaction 0x0000000000000000000000000000000000000000000000000000000000000001 succeeded. The beacon chain applies the switch later: check that the credentials read 0x02.
 
 ## Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)
@@ -204,11 +203,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
       TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
       validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
-    • The withdrawal key is imported into a temporary keystore so it does not
-      appear in the send command line.
-    • To sign with your own wallet (hardware or browser), do not paste a
-      private key: run with --dry-run and send the
-      transaction fields it prints from that wallet.
+    • Signing: --own-wallet (your hardware or browser wallet on another
+      computer; nothing is sent from here), --ledger or --trezor (plugged into
+      this computer), or --paste-key. --dry-run only prints the fields.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -251,7 +248,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
     keystore and its password file: rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
 
 
+
 [INFO] Submitting consolidation transaction via temporary keystore...
+[INFO] Sent 0x0000000000000000000000000000000000000000000000000000000000000001. Do not send it again; if this run stops here, check that transaction.
 [INFO] Transaction 0x0000000000000000000000000000000000000000000000000000000000000001 succeeded. The beacon chain processes the request later: check the source validator for a pending exit.
 
 ## Step 6: ethdo passthrough version
