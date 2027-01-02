@@ -1135,6 +1135,41 @@ PYEOF
 }
 
 # shellcheck disable=SC2317
+test_submit_all_matches_generate_that_skipped_0x01() {
+    local temp_root output curl_log deposit_log out_dir
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    curl_log="$temp_root/curl.log"
+    out_dir="$temp_root/generated"
+
+    MOCK_DEPOSIT_LOG="$deposit_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --generate \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 >/dev/null 2>&1
+
+    output="$(MOCK_CURL_LOG="$curl_log" PATH="$temp_root/bin:$PATH" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type all \
+        --submit --yes \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --out-dir "$out_dir" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 2>&1)"
+
+    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
+    assert_contains "/eth/v1/beacon/pool/bls_to_execution_changes" "$curl_log"
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_submit_reports_partial_400_split_and_retry_succeeds() {
     local temp_root output curl_log count_file out_dir rc
     temp_root="$(setup_fake_env)"
@@ -1361,6 +1396,7 @@ run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_sti
 run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
 run_test "stops on an unknown prompt after the pause" test_stops_on_unknown_prompt_after_pause
 run_test "generate skips already 0x01 validator" test_generate_skips_already_0x01_validator
+run_test "submit all matches generate that skipped 0x01" test_submit_all_matches_generate_that_skipped_0x01
 run_test "submit reports partial 400 split and retry succeeds" test_submit_reports_partial_400_split_and_retry_succeeds
 run_test "submit maps a 400 failure index by request position" test_submit_400_failure_index_is_the_request_position
 run_test "submit refuses when beacon is syncing" test_submit_refuses_when_beacon_is_syncing

@@ -304,10 +304,12 @@ PYEOF
 
 skip_already_0x01_validators() {
     local selected_file="$1"
+    local keep_indices="${2:-}"
     local skipped_lines
-    skipped_lines=$(python3 - "$selected_file" <<'PYEOF'
+    skipped_lines=$(python3 - "$selected_file" "$keep_indices" <<'PYEOF'
 import json, sys
-path = sys.argv[1]
+path, keep_csv = sys.argv[1:3]
+keep = {token.strip() for token in keep_csv.split(',') if token.strip()}
 with open(path) as fh:
     raw = json.load(fh)
 rows = raw.get('validators', [])
@@ -318,7 +320,7 @@ for row in rows:
     cred = validator.get('withdrawal_credentials', '') if isinstance(validator, dict) else ''
     if not isinstance(cred, str):
         cred = ''
-    if cred.lower().startswith('0x01'):
+    if cred.lower().startswith('0x01') and str(row.get('index', '?')) not in keep:
         tail = cred[-40:]
         if len(cred) >= 66 and all(c in '0123456789abcdefABCDEF' for c in tail):
             address = '0x' + tail
@@ -1216,6 +1218,17 @@ main() {
 
     if [[ "$GENERATE" == true ]]; then
         skip_already_0x01_validators "$selected_file"
+    elif [[ "$SUBMIT" == true ]]; then
+        local manifest_indices=""
+        if [[ -f "$OUT_DIR/$MANIFEST_FILENAME" ]]; then
+            manifest_indices=$(python3 - "$OUT_DIR/$MANIFEST_FILENAME" 2>/dev/null <<'PYEOF' || true
+import json, sys
+with open(sys.argv[1]) as fh:
+    print(json.load(fh).get('validator_indices', '') or '')
+PYEOF
+)
+        fi
+        skip_already_0x01_validators "$selected_file" "$manifest_indices"
     fi
 
     local client
