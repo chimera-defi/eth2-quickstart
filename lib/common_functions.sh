@@ -450,16 +450,24 @@ github_latest_release_json() {
     local response=""
     local curl_opts=(-sfL --retry 3 --retry-delay 2 --retry-all-errors)
     local attempt token="" auth_config=""
+    local xtrace_was_on=false
+    case $- in *x*) xtrace_was_on=true ;; esac
+    # A traced run (bash -x) would print the token on assignment and in printf.
+    { set +x; } 2>/dev/null
     token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
     if [[ -n "$token" ]]; then
         if [[ "$token" == *$'\n'* || "$token" == *'"'* || "$token" == *\\* ]]; then
             log_error "Refusing to use an auth token containing quotes, backslashes, or newlines"
+            unset token
+            if [[ "$xtrace_was_on" == true ]]; then set -x; fi
             return 1
         fi
     fi
 
     if ! command_exists curl; then
         log_error "curl is not installed"
+        unset token
+        if [[ "$xtrace_was_on" == true ]]; then set -x; fi
         return 1
     fi
 
@@ -469,15 +477,21 @@ github_latest_release_json() {
         # available across retries.
         if ! auth_config="$(mktemp)"; then
             log_error "Failed to create temporary curl config"
+            unset token
+            if [[ "$xtrace_was_on" == true ]]; then set -x; fi
             return 1
         fi
         if ! chmod 600 "$auth_config" || ! printf 'header = "Authorization: Bearer %s"\n' "$token" > "$auth_config"; then
             rm -f "$auth_config" 2>/dev/null || true
             log_error "Failed to prepare temporary curl config"
+            unset token
+            if [[ "$xtrace_was_on" == true ]]; then set -x; fi
             return 1
         fi
+        unset token
         curl_opts+=(--config "$auth_config")
     fi
+    if [[ "$xtrace_was_on" == true ]]; then set -x; fi
 
     for attempt in 1 2 3; do
         if response=$(curl "${curl_opts[@]}" "$release_url" 2>/dev/null) && [[ -n "$response" ]]; then
@@ -1495,12 +1509,19 @@ ensure_secret_env_var() {
 
     if [[ ! -s "$env_file" ]] || ! grep -Eq "^${var_name}=.+" "$env_file"; then
         local secret
+        local xtrace_was_on=false
+        case $- in *x*) xtrace_was_on=true ;; esac
+        # A traced run (bash -x) would print the generated secret.
+        { set +x; } 2>/dev/null
         secret="$(openssl rand -hex 32)"
         if ! (umask 077 && printf '%s=%s\n' "$var_name" "$secret" > "$env_file"); then
+            unset secret
+            if [[ "$xtrace_was_on" == true ]]; then set -x; fi
             log_error "Failed to write $var_name to $env_file"
             return 1
         fi
         unset secret
+        if [[ "$xtrace_was_on" == true ]]; then set -x; fi
         log_info "Generated $var_name at $env_file"
     else
         log_info "$var_name already configured at $env_file"
