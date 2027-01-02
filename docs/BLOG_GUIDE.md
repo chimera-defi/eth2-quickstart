@@ -14,7 +14,7 @@ The blog lives in the Next.js frontend (`frontend/app/blog/`). Articles are **ha
 
 All of it is live at **[eth2quickstart.com](https://eth2quickstart.com)** — e.g.
 [`/blog`](https://eth2quickstart.com/blog). **`master` is published once a day**
-(06:17 UTC, or at once with `gh workflow run pages.yml`), so a merged article change goes public at the next run. Preview
+(cron 06:17 UTC, started hours late by GitHub; or at once with `gh workflow run pages.yml`), so a merged article change goes public at the next run. Preview
 locally with `bun run build && bunx serve out` in `frontend/` first — see
 [frontend/README.md](../frontend/README.md#deployment).
 

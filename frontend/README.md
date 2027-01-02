@@ -40,7 +40,7 @@ frontend/
 (`eth2-quickstart.com`, with a hyphen, does not resolve; it was a stale reference in the code
 until it was corrected, so don't reintroduce it.)
 
-**`master` is published once a day** (06:17 UTC), not on each merge. `.github/workflows/pages.yml`
+**`master` is published once a day** (cron 06:17 UTC; GitHub has started it 6 to 11 h later), not on each merge. `.github/workflows/pages.yml`
 builds the static export (`output: 'export'` in `next.config.js`, written to
 `frontend/out/`) and deploys it to GitHub Pages; `public/CNAME` holds the domain.
 There is no server: the only route handler (`app/rss.xml/route.ts`) is `force-static`, and

@@ -11,7 +11,7 @@ This file provides essential context for AI assistants working in this repositor
 The project also includes a **Next.js marketing website** (`frontend/`) and comprehensive **CI pipelines** via GitHub Actions.
 
 **The website is live at [eth2quickstart.com](https://eth2quickstart.com)** (no hyphen), and
-**`master` is published to it once a day** (06:17 UTC, or on demand with `gh workflow run pages.yml`),
+**`master` is published to it once a day** (cron 06:17 UTC, which GitHub starts hours late; on demand: `gh workflow run pages.yml`),
 edits as well as new routes. `.github/workflows/pages.yml` builds the Next.js static export and
 publishes it to GitHub Pages; the daily run also refreshes build-time data. Treat any `frontend/` change reaching
 `master` as publishing to a public website: verify it with a production build and a local preview
