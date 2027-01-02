@@ -489,7 +489,7 @@ echo "$out"
 step "done"
 grep '^Validator 5: credentials 0x02' <<< "$out" >/dev/null
 for device in ledger trezor; do
-  rc=0; out=$(upgrade 3 "--$device" 2>&1) || rc=$?
+  rc=0; out=$(printf 'yes\n' | upgrade 3 "--$device" 2>&1) || rc=$?
   [[ "$rc" -eq 1 ]] || { echo "$out"; echo "FAIL: --$device with no device exited $rc"; exit 1; }
   grep -E "Could not connect to|Could not read the $device" <<< "$out"
 done
