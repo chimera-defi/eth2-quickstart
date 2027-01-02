@@ -351,15 +351,22 @@ echo "-- same change sent twice (validator 2) --"
 "$VWC" --generate --force-online --credential-type all --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_v2" >/dev/null
 "$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1 | tail -3
-"$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1 | tail -3 || true # refused once the change is on chain
-echo "-- node not synced / unreachable --"
-if out=$("$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" --beacon-url http://127.0.0.1:3599 2>&1); then
+echo "-- same change sent again after it is applied --"
+wait_cred 2 0x01
+if out=$("$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1); then
+  echo "FAIL: a change that is already on chain was sent again"; exit 1
+fi
+grep 'withdrawal_credentials mismatch' <<< "$out"
+echo "-- node unreachable (validator 4, a change that is still valid) --"
+"$VWC" --generate --force-online --validator-index 4 --key-index 4 --withdrawal-address "$WITHDRAWAL_ADDR" \
+  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_v4" >/dev/null
+if out=$("$VWC" --submit --yes --validator-index 4 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v4" --beacon-url http://127.0.0.1:3599 2>&1); then
   echo "FAIL: a submission to an unreachable node was reported as successful"; exit 1
 fi
-tail -4 <<< "$out"
+grep 'HTTP 000' <<< "$out"
 echo "-- interrupted run --"
 rm -rf "$DEVNET/bad_interrupted"
-timeout -s INT 0.5 "$VWC" --generate --force-online --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
+timeout -s INT 0.5 "$VWC" --generate --force-online --validator-index 4 --key-index 4 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_interrupted" 2>&1 | tail -3 || true
 nothing_signed "$DEVNET/bad_interrupted"
 echo "interrupted run left no signed files"
