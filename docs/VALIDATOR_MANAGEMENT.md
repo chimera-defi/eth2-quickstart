@@ -170,10 +170,9 @@ exit (`credentials audit`).
 ./scripts/eth2qs.sh validator-create-0x02
 ./install/utils/validator_create_0x02.sh
 
-# Preview / generate / submit BLS-to-execution changes for 0x00 validators
-./scripts/eth2qs.sh validator-withdrawal-changes --dry-run --generate --submit --yes
-./scripts/eth2qs.sh validator-withdrawal-changes --generate --submit --yes
-./install/utils/validator_withdrawal_changes.sh --dry-run --generate --submit --yes
+# 0x00 to 0x01: sign on an offline computer, submit from the node.
+# Commands: "Moving from 0x00 to 0x01" above, steps 3 and 4. All options:
+./scripts/eth2qs.sh validator-withdrawal-changes --help
 
 # Interactive management menu (exit / consolidate)
 ./scripts/eth2qs.sh validator-manage
