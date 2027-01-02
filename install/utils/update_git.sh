@@ -124,17 +124,50 @@ rollback_update() {
     log_info "Stopping services for rollback..."
     stop_all_services || true
     
+    # Keep the live git metadata (including user stashes) across the restore.
+    local saved_git_dir=""
+    if [[ -d "$PROJECT_ROOT/.git" ]]; then
+        if ! saved_git_dir="$(mktemp -d)"; then
+            log_error "Failed to create temporary directory for git metadata"
+            return 1
+        fi
+        if ! mv "$PROJECT_ROOT/.git" "$saved_git_dir/.git"; then
+            log_error "Failed to preserve git metadata before restore"
+            rmdir "$saved_git_dir" 2>/dev/null || true
+            return 1
+        fi
+    fi
+
     # Restore from backup
     if [[ -d "$PROJECT_ROOT" ]]; then
         if ! rm -rf -- "$PROJECT_ROOT"; then
+            if [[ -n "$saved_git_dir" ]]; then
+                mkdir -p "$PROJECT_ROOT" && mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"
+                rmdir "$saved_git_dir" 2>/dev/null || true
+            fi
             log_error "Failed to remove project root before restore: $PROJECT_ROOT"
             return 1
         fi
     fi
-    
+
     if ! cp -r "$backup_path" "$PROJECT_ROOT"; then
+        if [[ -n "$saved_git_dir" ]]; then
+            mkdir -p "$PROJECT_ROOT"
+            rm -rf -- "$PROJECT_ROOT/.git"
+            mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"
+            rmdir "$saved_git_dir" 2>/dev/null || true
+        fi
         log_error "Failed to restore backup into: $PROJECT_ROOT"
         return 1
+    fi
+
+    if [[ -n "$saved_git_dir" ]]; then
+        rm -rf -- "$PROJECT_ROOT/.git"
+        if ! mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"; then
+            log_error "Failed to restore git metadata after rollback"
+            return 1
+        fi
+        rmdir "$saved_git_dir" 2>/dev/null || true
     fi
     
     # Restore permissions
