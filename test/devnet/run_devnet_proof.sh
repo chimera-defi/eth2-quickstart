@@ -213,9 +213,11 @@ EOF
 
 # --- start geth + Prysm ---
 "$GETH" --datadir "$DEVNET/gethdata" init "$DEVNET/genesis.json" > "$DEVNET/geth_init.log" 2>&1
-"$GETH" --datadir "$DEVNET/gethdata" --networkid 424242 --http --http.addr 127.0.0.1 --http.port 8545 \
+# geth has no flag for the peer-to-peer listen address; a config file keeps it on localhost.
+printf '[Node.P2P]\nListenAddr = "127.0.0.1:30303"\n' > "$DEVNET/geth.toml"
+"$GETH" --config "$DEVNET/geth.toml" --datadir "$DEVNET/gethdata" --networkid 424242 --http --http.addr 127.0.0.1 --http.port 8545 \
   --http.api eth,net,web3,txpool --authrpc.addr 127.0.0.1 --authrpc.port 8551 \
-  --authrpc.jwtsecret "$HOME/secrets/jwt.hex" --port 30303 --nodiscover --maxpeers 0 --syncmode full --cache 512 \
+  --authrpc.jwtsecret "$HOME/secrets/jwt.hex" --nodiscover --maxpeers 0 --syncmode full --cache 512 \
   --miner.gasprice 1 > "$DEVNET/geth.log" 2>&1 &
 PIDS+=($!); GETH_PID=$!
 sleep 2
@@ -340,9 +342,10 @@ echo "-- wrong key index --"
 must_refuse "$DEVNET/bad_keyindex" 7 "$WITHDRAWAL_ADDR" "$DEVNET/mnemonic600.txt"
 echo "-- wrong address checksum --"
 must_refuse "$DEVNET/bad_addr" 2 0xf39fd6e51aad88F6F4ce6aB8827279cffFb92266 "$DEVNET/mnemonic600.txt"
-echo "-- already 0x01 --"
-"$VWC" --generate --force-online --credential-type 0x01 --validator-index 1 --key-index 1 --withdrawal-address "$WITHDRAWAL_ADDR" \
-  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_01" 2>&1 | tail -3 || true
+echo "-- already 0x01 (validator 3) --"
+out=$("$VWC" --generate --force-online --credential-type all --validator-index 3 --key-index 3 --withdrawal-address "$WITHDRAWAL_ADDR" \
+  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_01" 2>&1) || true
+grep 'already 0x01' <<< "$out"
 nothing_signed "$DEVNET/bad_01"
 echo "-- same change sent twice (validator 2) --"
 "$VWC" --generate --force-online --credential-type all --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
