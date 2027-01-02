@@ -168,6 +168,10 @@ case "$1" in
         printf '%s
 ' "$*" >> "$log_file"
         cat >/dev/null || true
+        echo "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        ;;
+    receipt)
+        echo '{"status":"0x1"}'
         ;;
     *)
         echo "unsupported cast command: $*" >&2
