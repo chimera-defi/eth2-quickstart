@@ -320,6 +320,35 @@ test_prompted_mnemonic_keeps_prompts_off_stdout() {
 }
 
 # shellcheck disable=SC2317
+test_generate_refuses_group_writable_mnemonic() {
+    local temp_root deposit_log rc
+    temp_root="$(setup_fake_env)"
+    deposit_log="$temp_root/deposit.log"
+    chmod 620 "$temp_root/mnemonic.txt"
+
+    set +e
+    PATH="$temp_root/bin:$PATH" MOCK_DEPOSIT_LOG="$deposit_log" \
+        "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" \
+        --validators-json "$temp_root/validators.json" \
+        --credential-type 0x00 \
+        --generate \
+        --force-online \
+        --withdrawal-address 0x1111111111111111111111111111111111111111 \
+        --mnemonic-file "$temp_root/mnemonic.txt" \
+        --out-dir "$temp_root/generated" \
+        --deposit-tool deposit-sh \
+        --beacon-url http://127.0.0.1:5052 >/dev/null 2>&1
+    rc=$?
+    set -e
+
+    [[ $rc -ne 0 ]]
+    assert_file_empty "$deposit_log"
+    [[ ! -e "$temp_root/generated/.eth2qs-withdrawal-manifest" ]]
+
+    rm -rf "$temp_root"
+}
+
+# shellcheck disable=SC2317
 test_passphrase_file_refused() {
     local temp_root output
     temp_root="$(setup_fake_env)"
@@ -1080,6 +1109,7 @@ run_test "submit rejects record missing address in multi-record file" test_submi
 run_test "submit rejects file address mismatching manifest" test_submit_rejects_file_address_mismatching_manifest
 run_test "generate and submit 0x00 changes" test_generate_and_submit_0x00_changes
 run_test "prompted mnemonic keeps prompts off stdout" test_prompted_mnemonic_keeps_prompts_off_stdout
+run_test "generate refuses group-writable mnemonic file" test_generate_refuses_group_writable_mnemonic
 run_test "passphrase file refused for non-dry-run generate" test_passphrase_file_refused
 run_test "change-prepare rejects bad address checksum" test_change_prepare_rejects_bad_address_checksum
 run_test "change-prepare requires mnemonic" test_change_prepare_requires_mnemonic

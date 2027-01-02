@@ -75,6 +75,27 @@ config_files_not_writable() {
     return 0
 }
 
+# Capture command output before matching: piping a producer into `grep -q`
+# under pipefail can make the producer die with SIGPIPE (141) after grep exits
+# on the first match, flipping the check result.
+no_public_bindings() {
+    local listeners
+    listeners="$(ss -tuln 2>/dev/null || true)"
+    ! grep -q '0.0.0.0' <<< "$listeners"
+}
+
+ufw_is_active() {
+    local status_output
+    status_output="$(ufw status 2>/dev/null || true)"
+    grep -q 'Status: active' <<< "$status_output"
+}
+
+system_is_up_to_date() {
+    local upgradable
+    upgradable="$(apt list --upgradable 2>/dev/null || true)"
+    ! grep -q 'upgradable' <<< "$upgradable"
+}
+
 # Function to run a check
 run_check() {
     local check_name="$1"
@@ -103,13 +124,14 @@ run_check() {
 # Network Security Checks
 log_section "Network Security Verification"
 
-run_check "No services binding to 0.0.0.0" "! ss -tuln | grep -q '0.0.0.0'"
-run_check "UFW firewall is active" "ufw status | grep -q 'Status: active'"
+run_check "No services binding to 0.0.0.0" "no_public_bindings"
+run_check "UFW firewall is active" "ufw_is_active"
 run_check "Fail2ban is running" "systemctl is-active --quiet fail2ban"
 run_check "SSH service is running" "systemctl is-active --quiet ssh"
 
 # Check for proper localhost bindings
-if ss -tuln | grep -q "127.0.0.1"; then
+listeners="$(ss -tuln 2>/dev/null || true)"
+if grep -q "127.0.0.1" <<< "$listeners"; then
     log_info "✓ Services properly bound to localhost"
     passed_checks=$((passed_checks + 1))
 else
@@ -195,7 +217,8 @@ fi
 total_checks=$((total_checks + 1))
 
 # Check for any failed services
-if systemctl --failed --no-pager | grep -q "0 loaded units listed"; then
+failed_units="$(systemctl --failed --no-pager 2>/dev/null || true)"
+if grep -q "0 loaded units listed" <<< "$failed_units"; then
     log_info "✓ No failed systemd services"
     passed_checks=$((passed_checks + 1))
 else
@@ -209,7 +232,7 @@ echo
 # System Security Checks
 log_section "System Security Verification"
 
-run_check "System is up to date" "apt list --upgradable 2>/dev/null | grep -q 'upgradable' && false || true"
+run_check "System is up to date" "system_is_up_to_date"
 run_check "Automatic security updates enabled" "test -f /etc/apt/apt.conf.d/50unattended-upgrades"
 run_check "Root login is disabled" "grep -q '^PermitRootLogin no' /etc/ssh/sshd_config"
 run_check "Password authentication is disabled" "grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config"
