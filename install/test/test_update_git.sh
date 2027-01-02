@@ -233,4 +233,27 @@ test_rollback_with_unknown_backup_commit_changes_nothing() {
 }
 run_test "rollback with an unknown backup commit changes nothing" test_rollback_with_unknown_backup_commit_changes_nothing
 
+test_rollback_from_detached_backup_keeps_live_branch() {
+    local work repo
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_repo "$work"
+    repo="$work/repo"
+    mkdir -p "$work/home/eth2-quickstart-backups"
+    local branch snap_head
+    branch="$(git -C "$repo" branch --show-current)"
+    snap_head="$(git -C "$repo" rev-parse HEAD)"
+    git -C "$repo" checkout -q --detach
+    cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
+    printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    git -C "$repo" checkout -q "$branch"
+    printf 'UPDATED\n' >> "$repo/README.md"
+    git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "update"
+
+    HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1 || return 1
+    [[ "$(git -C "$repo" branch --show-current)" == "$branch" ]] || return 1
+    [[ "$(git -C "$repo" rev-parse HEAD)" == "$snap_head" ]]
+}
+run_test "rollback from a detached backup keeps the live branch" test_rollback_from_detached_backup_keeps_live_branch
+
 print_summary

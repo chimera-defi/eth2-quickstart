@@ -181,11 +181,16 @@ rollback_update() {
         fi
         rmdir "$saved_git_dir" 2>/dev/null || true
         # The live metadata still points at the updated commit; point it back at the backup's.
+        local live_ref=""
+        live_ref="$(git -C "$PROJECT_ROOT" symbolic-ref --quiet HEAD 2>/dev/null || true)"
         if [[ -z "$backup_head" ]]; then
             log_warn "The backup holds no git data: files restored, git HEAD unchanged."
         else
             local point_head=(update-ref --no-deref HEAD "$backup_head")
-            [[ -n "$backup_ref" ]] && point_head=(symbolic-ref HEAD "$backup_ref")
+            # A backup taken with a detached HEAD leaves the live branch checked out.
+            if [[ -n "${backup_ref:-$live_ref}" ]]; then
+                point_head=(symbolic-ref HEAD "${backup_ref:-$live_ref}")
+            fi
             if ! git -C "$PROJECT_ROOT" "${point_head[@]}" || ! git -C "$PROJECT_ROOT" reset --quiet "$backup_head"; then
                 log_error "Files restored, but git HEAD could not be moved back to $backup_head"
                 return 1
