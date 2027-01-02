@@ -125,8 +125,9 @@ rollback_update() {
     stop_all_services || true
     
     # Keep the live git metadata (including user stashes) across the restore.
-    local saved_git_dir=""
+    local saved_git_dir="" backup_head=""
     if [[ -d "$PROJECT_ROOT/.git" ]]; then
+        backup_head="$(git -C "$backup_path" rev-parse --quiet --verify HEAD 2>/dev/null || true)"
         if ! saved_git_dir="$(mktemp -d)"; then
             log_error "Failed to create temporary directory for git metadata"
             return 1
@@ -168,6 +169,10 @@ rollback_update() {
             return 1
         fi
         rmdir "$saved_git_dir" 2>/dev/null || true
+        # The live metadata still points at the updated commit; point it back at the backup's.
+        if [[ -n "$backup_head" ]] && ! git -C "$PROJECT_ROOT" reset --quiet "$backup_head"; then
+            log_warn "Files restored, but git HEAD could not be moved back to $backup_head"
+        fi
     fi
     
     # Restore permissions

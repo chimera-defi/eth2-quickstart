@@ -196,11 +196,17 @@ test_rollback_preserves_user_stash() {
     mkdir -p "$work/home/eth2-quickstart-backups"
     cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
     printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    local snap_head
+    snap_head="$(git -C "$repo" rev-parse HEAD)"
+    printf 'UPDATED\n' >> "$repo/README.md"
+    git -C "$repo" -c user.name=t -c user.email=t@t commit -qam "update"
     printf 'STASHED\n' >> "$repo/config.txt"
     git -C "$repo" stash push -q -m "user stash"
 
     HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1
     git -C "$repo" stash list | grep -Fq "user stash"
+    [[ "$(git -C "$repo" rev-parse HEAD)" == "$snap_head" ]]
+    [[ -z "$(git -C "$repo" -c core.fileMode=false status --porcelain --untracked-files=no)" ]]
     grep -Fq 'orig' "$repo/README.md"
 }
 
