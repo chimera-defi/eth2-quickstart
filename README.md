@@ -98,6 +98,8 @@ Use one stable entrypoint for common workflows:
 ./scripts/eth2qs.sh validator-manage --consolidate        # EIP-7251 merge (0x01/0x02 source -> 0x02 target) or self-upgrade (0x01 -> 0x02)
 ```
 
+Moving existing validators from 0x00 to 0x01 (and optionally 0x02): [step-by-step guide](docs/VALIDATOR_MANAGEMENT.md#moving-from-0x00-to-0x01-and-optionally-0x02).
+
 For agent integrations, the published skill source lives at `skills/eth2-quickstart/` and is intended to be used inside an `eth2-quickstart` checkout.
 The skill entrypoint is [`skills/eth2-quickstart/SKILL.md`](skills/eth2-quickstart/SKILL.md) and includes operator, sizing, safety, and improvement references for agent users.
 
