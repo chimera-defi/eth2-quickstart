@@ -1052,7 +1052,8 @@ EOF
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
 
     if [[ "$CONSOLIDATE_DRY_RUN" != "true" ]] && _beacon_is_syncing "$beacon_url"; then
-        log_error "The beacon node is still syncing, so what it reads may be old. Nothing was sent. Rerun when it is synced."
+        log_error "The beacon node is still syncing, so what it reads may be old. This run sent nothing."
+        log_error "Rerun when it is synced. If you already sent the transaction, do not send it again: rerun with --own-wallet."
         return 1
     fi
 
