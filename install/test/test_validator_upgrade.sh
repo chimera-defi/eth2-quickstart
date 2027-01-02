@@ -54,7 +54,7 @@ case "$args" in
         else
             echo '{"data":[]}'
         fi ;;
-    */node/syncing) echo '{"data":{"is_syncing":false}}' ;;
+    */node/syncing) printf '{"data":{"is_syncing":%s}}\n' "${SYNCING:-false}" ;;
     *) exit 22 ;;
 esac
 EOF
@@ -81,7 +81,7 @@ case "$1 ${2:-}" in
         if [[ " $* " == *" --keystore "* ]]; then echo "$ADDR"; exit 0; fi
         if [[ -n "${NO_DEVICE:-}" ]]; then echo "mock: device locked" >&2; exit 1; fi
         if [[ "${*: -1}" == "${MATCH_INDEX:-0}" ]]; then echo "$ADDR"; else echo "0x1111111111111111111111111111111111111111"; fi ;;
-    "to-checksum "*) echo "$2" ;;
+    "to-checksum "*) if [[ "${2,,}" == "${ADDR,,}" ]]; then echo "$ADDR"; else echo "$2"; fi ;;
     "send "*)
         echo "$*" >> "$STATE/cast.log"
         while [[ $# -gt 0 ]]; do
@@ -143,18 +143,29 @@ check() { # name expected_rc [condition...]
 }
 
 # --- 0x00 ---
+# The command writes it in the repository root; keep one a user already has.
+INVENTORY="$ROOT_DIR/withdrawal-inventory-101.json"
+if [[ -e "$INVENTORY" ]]; then mv "$INVENTORY" "$TMP_DIR/inventory.bak"; fi
+# shellcheck disable=SC2064
+trap "rm -f '$INVENTORY'; [[ ! -e '$TMP_DIR/inventory.bak' ]] || mv '$TMP_DIR/inventory.bak' '$INVENTORY'; rm -rf '$TMP_DIR'" EXIT
+
 chain "$C00"
 run "" --withdrawal-address "$ADDR"
 check "0x00 without a signed change prints the offline steps" 3 \
-    'has "validator_list.sh --json > withdrawal-inventory.json"' \
-    'has "credentials change-prepare --validators-json withdrawal-inventory.json --validator-index 101"' \
+    'grep -q "\"index\": \"101\"" "$INVENTORY"' \
+    'has "credentials change-prepare --validators-json withdrawal-inventory-101.json --validator-index 101"' \
     'has "--key-index <N>"' 'has "--changes-dir changes-101"' \
+    'has "upgrade --validator-index 101 --beacon-url http://mock-cl --el-rpc http://mock-el --withdrawal-address $ADDR --changes-dir changes-101"' \
     'has "Validator 101: credentials 0x00, withdrawal address none, status active_ongoing, balance 33.000000 ETH"' \
     '! sent'
 
 chain "$C00"
 run ""
 check "0x00 needs --withdrawal-address" 1 'has "--withdrawal-address is required"'
+
+chain "$C00"
+run "" --withdrawal-address "${ADDR,,}"
+check "an address without its checksum is refused while 0x00" 1 'has "no EIP-55 checksum"' '! has "change-prepare"'
 
 chain "$C00"
 run "" --withdrawal-address "$ADDR" --changes-dir "$TMP_DIR/changes" --yes --wait-minutes 0 --own-wallet
@@ -237,7 +248,19 @@ check "reverted switch is an error" 1 'has "reverted"'
 chain "$C01"
 run "yes\n" --ledger --wait-minutes 0
 check "sent but not seen yet says to rerun with --own-wallet" 3 'sent' \
-    'has "0x$(printf "12%.0s" {1..32}) was already sent"' 'has "--own-wallet (it only waits)"'
+    'has "0x$(printf "12%.0s" {1..32}) was already sent"' 'has "--own-wallet (it only waits)"' \
+    'has "Sent 0x$(printf "12%.0s" {1..32}). Do not send it again"'
+
+chain "$C01"
+SYNCING=true run "yes\n" --ledger
+check "a syncing beacon node sends nothing" 1 'has "still syncing"' '! sent'
+
+chain "$C01"
+# shellcheck disable=SC2034 # read by the eval in check
+before=$(find /tmp -maxdepth 1 -name 'vup_*' | wc -l)
+run "no\n"
+check "the work folder is removed after cmd_consolidate takes the trap" 3 \
+    '[[ $(find /tmp -maxdepth 1 -name "vup_*" | wc -l) -eq $before ]]'
 
 chain "$C01"
 run "" --ledger --trezor

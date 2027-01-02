@@ -19,7 +19,9 @@ signatures: a credential change signed with your 24 words (`0x00` → `0x01`, st
   --withdrawal-address 0x<MixedCaseChecksum>
 ```
 
-Each run reads the chain and does only the next step, so it is safe to rerun:
+Each run reads the chain and does only the next step. Once the switch
+transaction was sent, rerun with `--own-wallet`, which only waits; `--ledger`,
+`--trezor` and `--paste-key` would send it again and cost the fee and gas twice.
 
 - `0x00`: prints the offline signing command (step 3). Rerun with
   `--changes-dir /path/to/changes` to submit it and wait for `0x01`.
@@ -275,7 +277,7 @@ post-quantum key registration from `0x01` as well as `0x02`.
 
 # Submit a consolidation (use consolidate-prepare first; `--yes` skips only the confirmation, the key is still read from stdin)
 ./scripts/eth2qs.sh credentials consolidate-submit --el-rpc http://127.0.0.1:8545 \
-  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes
+  --source-pubkey <SOURCE_PUBKEY> --target-pubkey <TARGET_PUBKEY> --yes --paste-key
 ```
 
 ---

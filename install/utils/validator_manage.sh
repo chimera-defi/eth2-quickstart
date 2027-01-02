@@ -847,14 +847,17 @@ choose_signer() {
     printf "    2) Ledger plugged into this computer\n"
     printf "    3) Trezor plugged into this computer\n"
     printf "    4) Paste the private key here\n"
-    read -rp "  Choice [1]: " answer
+    # Hidden: a private key pasted here by mistake must not show on screen.
+    read -rsp "  Choice [1] (hidden): " answer
+    printf "\n"
     case "${answer:-1}" in
         1) SIGNER="own-wallet" ;;
         2) SIGNER="ledger" ;;
         3) SIGNER="trezor" ;;
         4) SIGNER="paste-key" ;;
-        *) log_error "Invalid choice: ${answer}. Nothing was sent."; return 1 ;;
+        *) log_error "Invalid choice. Nothing was sent."; return 1 ;;
     esac
+    printf "  Signing with: %s\n" "$SIGNER"
 }
 
 # Sets HARDWARE_ARGS to the cast flags of the device account whose address is $1.
@@ -957,8 +960,9 @@ EOF
 
     local tmpfile
     tmpfile=$(mktemp /tmp/vmgr_XXXXXX.json)
+    # CALLER_CLEANUP: a script that sources this one has its own files to remove.
     # shellcheck disable=SC2064
-    trap "rm -f '$tmpfile'" EXIT
+    trap "rm -f '$tmpfile'; eval \"\${CALLER_CLEANUP:-}\"" EXIT
 
     local load_rc=0
     load_local_validators "$tmpfile" || load_rc=$?
@@ -1046,6 +1050,11 @@ EOF
     fi
     local fee_eth
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
+
+    if [[ "$CONSOLIDATE_DRY_RUN" != "true" ]] && _beacon_is_syncing "$beacon_url"; then
+        log_error "The beacon node is still syncing, so what it reads may be old. Nothing was sent. Rerun when it is synced."
+        return 1
+    fi
 
     if [[ "${src_pubkey,,}" != "${tgt_pubkey,,}" ]]; then
         consolidation_source_ready "$tmpfile" "$src_pubkey" "$beacon_url" || return 1
@@ -1198,7 +1207,7 @@ EOF
         local signer_password_file
         signer_password_file="$signer_keystore_dir/password.txt"
         # shellcheck disable=SC2064
-        trap "rm -rf '$tmpfile' '$signer_keystore_dir'" EXIT
+        trap "rm -rf '$tmpfile' '$signer_keystore_dir'; eval \"\${CALLER_CLEANUP:-}\"" EXIT
 
         local signer_keystore_path
         signer_keystore_path=$(prepare_consolidation_signer "$priv_key" "$signer_keystore_dir" "$signer_password_file") || return 1
@@ -1251,6 +1260,9 @@ EOF
         log_error "Could not read the consolidation transaction hash from cast send output. Check the sender's recent transactions before sending again."
         return 1
     fi
+    local if_cut="check that transaction"
+    [[ "$is_switch" != "true" ]] || if_cut="rerun with --own-wallet (it only waits)"
+    log_info "Sent ${tx_hash}. Do not send it again; if this run stops here, ${if_cut}."
     # The JSON receipt's status is 0x1/0x0; the plain field output differs between cast releases.
     if ! receipt_status=$(cast receipt "$tx_hash" --rpc-url "${el_rpc}" --json 2>/dev/null |
         python3 -c 'import json, sys; print(int(json.load(sys.stdin)["status"], 16))' 2>/dev/null); then

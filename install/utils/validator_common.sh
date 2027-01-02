@@ -61,3 +61,22 @@ detect_beacon_url() {
     fi
     echo "http://127.0.0.1:${port}"
 }
+
+# True only when the node says it is syncing; what it reads then may be old.
+_beacon_is_syncing() {
+    local beacon_url="$1"
+    local response
+    response=$(curl -sf --max-time 10 "$beacon_url/eth/v1/node/syncing" 2>/dev/null || true)
+    [[ -n "$response" ]] || return 1
+    printf '%s' "$response" | python3 -c '
+import json, sys
+try:
+    payload = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+data = payload.get("data", payload) if isinstance(payload, dict) else {}
+if isinstance(data, dict) and data.get("is_syncing") is True:
+    sys.exit(0)
+sys.exit(1)
+'
+}

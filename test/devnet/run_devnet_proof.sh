@@ -338,12 +338,13 @@ echo "$out"
 grep 'signed with your mnemonic on an offline computer' <<< "$out" >/dev/null
 step "sign the change (the offline computer's part)"
 "$ROOT/install/utils/validator_list.sh" --json > "$DEVNET/inventory0.json"
-sign_change() { # validator index
-  "$EQ" credentials change-prepare --force-online --chain devnet --validators-json "$DEVNET/inventory0.json" \
+mv "$ROOT/withdrawal-inventory-0.json" "$DEVNET/" # written by the first run
+sign_change() { # validator index [inventory]
+  "$EQ" credentials change-prepare --force-online --chain devnet --validators-json "${2:-$DEVNET/inventory0.json}" \
     --validator-index "$1" --key-index "$1" --withdrawal-address "$WITHDRAWAL_ADDR" \
     --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/changes-$1"
 }
-sign_change 0
+sign_change 0 "$DEVNET/withdrawal-inventory-0.json"
 step "submit the change, then wait for the chain to read 0x01"
 upgrade 0 --withdrawal-address "$WITHDRAWAL_ADDR" --changes-dir "$DEVNET/changes-0" --yes --own-wallet \
   > "$DEVNET/upgrade0.log" 2>&1 &

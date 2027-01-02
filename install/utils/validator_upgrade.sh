@@ -20,6 +20,8 @@ upgrade_usage() {
 Usage: ./scripts/eth2qs.sh credentials upgrade --validator-index N [options]
 
 Takes one validator from 0x00 to 0x01 to 0x02. Rerun it until it exits 0.
+Once the 0x02 switch transaction was sent, rerun with --own-wallet: it only
+waits. The other signers would send it again.
 
   --validator-index <N>          Validator to upgrade (required)
   --withdrawal-address <0x...>   Your execution address (required while 0x00;
@@ -47,6 +49,7 @@ TARGET_TYPE="0x02"
 SUBMIT_YES=false
 ROW=""
 WORK_DIR=""
+ORIG_ARGS=()
 
 # Fills V_INDEX, V_PUBKEY, V_TYPE, V_ADDRESS, V_STATUS and V_GWEI from ROW.
 parse_row() {
@@ -100,19 +103,21 @@ for item in json.load(sys.stdin)["data"]:
 }
 
 print_offline_steps() {
-    local rerun="./scripts/eth2qs.sh credentials upgrade --validator-index $VALIDATOR_INDEX --withdrawal-address $WITHDRAWAL_ADDRESS"
-    local chain_flag=""
+    local rerun="./scripts/eth2qs.sh credentials upgrade" arg chain_flag=""
+    for arg in "${ORIG_ARGS[@]}"; do rerun+=" $(printf '%q' "$arg")"; done
+    # Written from the beacon node's row: signing needs no keystores on this computer.
+    local inventory="withdrawal-inventory-${VALIDATOR_INDEX}.json"
+    write_row_file "$inventory"
     [[ "${CONSOLIDATION_CHAIN,,}" == "mainnet" ]] || chain_flag=" --chain $CONSOLIDATION_CHAIN"
     printf '\n  This validator is still 0x00. The change is signed with your mnemonic on an offline computer.\n\n'
-    printf '  1. On the node:\n'
-    printf '       ./install/utils/validator_list.sh --json > withdrawal-inventory.json\n'
-    printf '  2. Copy that file to the offline computer (deposit tool setup: docs/VALIDATOR_MANAGEMENT.md,\n'
-    printf '     "Moving from 0x00 to 0x01", step 3) and run, in this repository:\n'
-    printf '       ./scripts/eth2qs.sh credentials change-prepare --validators-json withdrawal-inventory.json --validator-index %s --withdrawal-address %s --out-dir changes-%s --key-index <N>%s\n' \
-        "$VALIDATOR_INDEX" "$WITHDRAWAL_ADDRESS" "$VALIDATOR_INDEX" "$chain_flag"
+    printf '  1. Copy %s (just written here) to the offline computer\n' "$inventory"
+    printf '     (deposit tool setup: docs/VALIDATOR_MANAGEMENT.md, "Moving from 0x00 to 0x01", step 3)\n'
+    printf '     and run, in this repository:\n'
+    printf '       ./scripts/eth2qs.sh credentials change-prepare --validators-json %s --validator-index %s --withdrawal-address %s --out-dir changes-%s --key-index <N>%s\n' \
+        "$inventory" "$VALIDATOR_INDEX" "$WITHDRAWAL_ADDRESS" "$VALIDATOR_INDEX" "$chain_flag"
     printf '     <N> is the number of this validator'"'"'s key in your mnemonic (the first key made from it is 0,\n'
     printf '     the next 1, and so on). A wrong number is refused and nothing is signed.\n'
-    printf '  3. Copy the whole changes-%s folder back (it has a hidden manifest file) and run:\n' "$VALIDATOR_INDEX"
+    printf '  2. Copy the whole changes-%s folder back (it has a hidden manifest file) and run:\n' "$VALIDATOR_INDEX"
     printf '       %s --changes-dir changes-%s\n\n' "$rerun" "$VALIDATOR_INDEX"
 }
 
@@ -122,6 +127,8 @@ step_to_0x01() {
         log_error "--withdrawal-address is required while the validator is 0x00."
         finish 1
     fi
+    "$UPGRADE_DIR/validator_withdrawal_changes.sh" --check-address \
+        --withdrawal-address "$WITHDRAWAL_ADDRESS" || finish 1
 
     local pending=""
     pending=$(pending_change_address 2>/dev/null) || log_warn "Could not read the node's pool of pending changes."
@@ -169,14 +176,6 @@ step_to_0x02() {
 
     local rc=0
     cmd_consolidate || rc=$?
-    # cmd_consolidate replaced the EXIT trap; run its cleanup and then ours.
-    local previous
-    previous=$(trap -p EXIT)
-    previous="${previous#trap -- }"
-    eval "previous=${previous% EXIT}"
-    # shellcheck disable=SC2064
-    trap "${previous}; rm -rf '$WORK_DIR'" EXIT
-
     case "$rc" in
         0) [[ "$CONSOLIDATE_OUTCOME" != "nothing" ]] || finish 3 ;;
         3) finish 3 ;;
@@ -194,10 +193,11 @@ write_row_file() {
 import json, sys
 json.dump({"beacon_query_status": "ok", "beacon_url": sys.argv[2], "validators": [json.loads(sys.argv[1])]},
           open(sys.argv[3], "w"))
-' "$ROW" "$BEACON" "$WORK_DIR/row.json"
+' "$ROW" "$BEACON" "${1:-$WORK_DIR/row.json}"
 }
 
 upgrade_main() {
+    ORIG_ARGS=("$@")
     WAIT_MINUTES=60
     while [[ $# -gt 0 ]]; do
         if parse_signer_flag "$@"; then
@@ -237,8 +237,10 @@ upgrade_main() {
     fi
 
     WORK_DIR=$(mktemp -d /tmp/vup_XXXXXX)
+    # cmd_consolidate sets its own EXIT trap, which runs this too.
+    CALLER_CLEANUP="rm -rf '$WORK_DIR'"
     # shellcheck disable=SC2064
-    trap "rm -rf '$WORK_DIR'" EXIT
+    trap "$CALLER_CLEANUP" EXIT
     write_row_file
 
     if [[ "$V_TYPE" == "0x00" ]]; then
