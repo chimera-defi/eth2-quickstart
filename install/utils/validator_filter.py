@@ -10,6 +10,7 @@ Balances are compared in ETH (entry "balance" is gwei).
 
 Used by validator_list.sh and covered by install/test/test_validator_filter.sh.
 """
+
 import argparse
 import json
 import math
@@ -82,10 +83,7 @@ def main():
         print("validator_filter: input 'data' must be a list", file=sys.stderr)
         return 2
 
-    raw["data"] = [
-        v for v in data
-        if keep(v, args.min_balance, args.max_balance, wtype, status)
-    ]
+    raw["data"] = [v for v in data if keep(v, args.min_balance, args.max_balance, wtype, status)]
     try:
         json.dump(raw, sys.stdout)
     except RecursionError:

@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT_DIR / "install" / "utils" / "monitor_report.py"
 SPEC = importlib.util.spec_from_file_location("monitor_report", MODULE_PATH)
@@ -191,9 +190,7 @@ class MonitorReportTest(unittest.TestCase):
                     monitor_report.MONITOR_UPDATE_FIXTURE_ENV: fake_update,
                 },
                 clear=False,
-            ), patch.object(
-                monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"
-            ), patch.object(
+            ), patch.object(monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"), patch.object(
                 monitor_report.os, "link", side_effect=link_error
             ):
                 first = monitor_report.write_snapshot()
@@ -232,13 +229,9 @@ class MonitorReportTest(unittest.TestCase):
                 monitor_report.MONITOR_UPDATE_FIXTURE_ENV: fake_update,
             },
             clear=False,
-        ), patch.object(
-            monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"
-        ), patch.object(
+        ), patch.object(monitor_report, "now_iso", return_value="2026-12-15T12:00:00+00:00"), patch.object(
             monitor_report.os, "link", side_effect=OSError(95, "Operation not supported")
-        ), patch.object(
-            monitor_report.os, "replace", side_effect=OSError(5, "Input/output error")
-        ):
+        ), patch.object(monitor_report.os, "replace", side_effect=OSError(5, "Input/output error")):
             snap_dir = Path(tmpdir) / "snapshots"
             with self.assertRaises(OSError):
                 monitor_report.write_snapshot()
@@ -248,7 +241,9 @@ class MonitorReportTest(unittest.TestCase):
     def test_history_skips_corrupt_and_malformed_snapshots(self):
         good = {
             "generated_at": "2026-12-15T12:00:00+00:00",
-            "export": {"summary": {"status": "pass", "issues_detected": 1, "services_failed": 0, "outdated_components": 0}},
+            "export": {
+                "summary": {"status": "pass", "issues_detected": 1, "services_failed": 0, "outdated_components": 0}
+            },
         }
         bad_payloads = {
             "binary.json": b"\xff\xfe",
@@ -430,9 +425,13 @@ class MonitorReportTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             monitor_report.build_export_payload(
                 stats_payload={"summary": {"status": "pass"}},
-                update_payload={"summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0}, "checks": []},
+                update_payload={
+                    "summary": {"status": "pass", "outdated_components": 0, "repo_behind_commits": 0},
+                    "checks": [],
+                },
             )
         self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

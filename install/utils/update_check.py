@@ -13,15 +13,14 @@ from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from monitor_common import (  # noqa: E402
     COMPONENT_REPOS,
-    configure_stdio,
     compare_versions,
+    configure_stdio,
     current_geth_version,
     current_mev_boost_version,
     current_prysm_version,
@@ -31,7 +30,6 @@ from monitor_common import (  # noqa: E402
     repo_status,
     write_json,
 )
-
 
 FIXTURE_ENV = "ETH2QS_UPDATE_CHECK_FIXTURE"
 RELEASE_FIXTURES_ENV = "ETH2QS_RELEASE_FIXTURES"
@@ -182,8 +180,7 @@ def _validate_human_payload(payload: dict[str, Any]) -> None:
     checks = payload.get("checks")
     required = ("component", "summary", "current_version", "current_raw", "latest_version", "latest_tag")
     if not isinstance(checks, list) or any(
-        not isinstance(check, dict) or any(field not in check for field in required)
-        for check in checks
+        not isinstance(check, dict) or any(field not in check for field in required) for check in checks
     ):
         invalid(f"checks must be a list of objects with {', '.join(required)}")
 

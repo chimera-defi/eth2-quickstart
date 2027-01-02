@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 import importlib.util
-import json
 import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT_DIR / "install" / "utils" / "monitor_common.py"
@@ -36,14 +34,10 @@ class ServiceStatusTest(unittest.TestCase):
         return result, calls
 
     def test_missing_or_failed_unit_query_is_not_installed(self):
-        result, calls = self.status(
-            {"list-unit-files": completed("", returncode=1)}
-        )
+        result, calls = self.status({"list-unit-files": completed("", returncode=1)})
         self.assertEqual(result, "not_installed")
         self.assertEqual(len(calls), 1)
-        result, _ = self.status(
-            {"list-unit-files": completed("other.service enabled enabled\n")}
-        )
+        result, _ = self.status({"list-unit-files": completed("other.service enabled enabled\n")})
         self.assertEqual(result, "not_installed")
 
     def test_failed_active_enabled_and_disabled_states(self):
@@ -88,8 +82,8 @@ class ServiceStatusTest(unittest.TestCase):
 
 class ListeningPortsTest(unittest.TestCase):
     SS_OUTPUT = (
-        "LISTEN 0 4096 127.0.0.1:8551 0.0.0.0:* users:((\"geth\",pid=4242,fd=7))\n"
-        "LISTEN 0 4096 127.0.0.1:5052 0.0.0.0:* users:((\"beacon\",pid=5151,fd=8))\n"
+        'LISTEN 0 4096 127.0.0.1:8551 0.0.0.0:* users:(("geth",pid=4242,fd=7))\n'
+        'LISTEN 0 4096 127.0.0.1:5052 0.0.0.0:* users:(("beacon",pid=5151,fd=8))\n'
         "LISTEN 0 4096 127.0.0.1:6060\n"
     )
 

@@ -8,6 +8,7 @@ a few common locations (including the Playwright cache).
 Usage:  python3 frontend/scripts/gen-og-cards.py
 Edit the VARIANTS below (or the CSS/template) and re-run to refresh the cards.
 """
+
 import glob
 import os
 import struct
@@ -24,12 +25,13 @@ def find_chrome():
     if os.environ.get("CHROME_BIN"):
         return os.environ["CHROME_BIN"]
     candidates = [
-        "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ]
     # Playwright's bundled Chromium (any installed version)
-    candidates += sorted(glob.glob(
-        os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome")))
+    candidates += sorted(glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome")))
     for c in candidates:
         if c and os.path.exists(c):
             return c
@@ -68,12 +70,14 @@ def stat(lab, val, cls=""):
 
 def card(tag, headline, sub, stats):
     stats_html = "".join(stat(*s) for s in stats)
-    return (f"{CSS}\n<div class=\"grid\"></div><div class=\"glow\"></div>\n"
-            f"<div class=\"row\"><div class=\"brand\"><b>ETH2QS</b> · sync-lab</div>"
-            f"<div class=\"tag\">{tag}</div></div>\n"
-            f"<div><h1>{headline}</h1><div class=\"sub\">{sub}</div></div>\n"
-            f"<div class=\"row\"><div class=\"gauges\">{stats_html}</div>"
-            f"<div class=\"foot\">eth2quickstart.com</div></div>\n")
+    return (
+        f'{CSS}\n<div class="grid"></div><div class="glow"></div>\n'
+        f'<div class="row"><div class="brand"><b>ETH2QS</b> · sync-lab</div>'
+        f'<div class="tag">{tag}</div></div>\n'
+        f'<div><h1>{headline}</h1><div class="sub">{sub}</div></div>\n'
+        f'<div class="row"><div class="gauges">{stats_html}</div>'
+        f'<div class="foot">eth2quickstart.com</div></div>\n'
+    )
 
 
 def validate_png(path):
@@ -83,9 +87,7 @@ def validate_png(path):
         raise RuntimeError(f"Chromium did not produce a valid PNG: {path}")
     width, height = struct.unpack(">II", header[16:24])
     if (width, height) != (1200, 630):
-        raise RuntimeError(
-            f"Unexpected card dimensions for {path}: {width}x{height} (expected 1200x630)"
-        )
+        raise RuntimeError(f"Unexpected card dimensions for {path}: {width}x{height} (expected 1200x630)")
     if os.path.getsize(path) == 0:
         raise RuntimeError(f"Chromium produced an empty PNG: {path}")
 
@@ -95,28 +97,49 @@ VARIANTS = {
     "og": card(
         "Six-week field report",
         'The fastest Ethereum client is one almost <span class="hot">nobody runs</span>.',
-        '<b>7 execution + 5 consensus clients</b> · one host · run by AI agents',
-        [("Disk", "no clear winner", "acc"), ("Speed winner", "ethrex · 2h16m", "sig"), ("The catch", "restart cliff", "")]),
+        "<b>7 execution + 5 consensus clients</b> · one host · run by AI agents",
+        [
+            ("Disk", "no clear winner", "acc"),
+            ("Speed winner", "ethrex · 2h16m", "sig"),
+            ("The catch", "restart cliff", ""),
+        ],
+    ),
     "og-bakeoff": card(
         "Six-week field report",
         'The fastest Ethereum client is one almost <span class="hot">nobody runs</span>.',
-        '<b>7 execution + 5 consensus clients</b> · one host · run by AI agents',
-        [("Disk", "no clear winner", "acc"), ("Speed winner", "ethrex · 2h16m", "sig"), ("The catch", "restart cliff", "")]),
+        "<b>7 execution + 5 consensus clients</b> · one host · run by AI agents",
+        [
+            ("Disk", "no clear winner", "acc"),
+            ("Speed winner", "ethrex · 2h16m", "sig"),
+            ("The catch", "restart cliff", ""),
+        ],
+    ),
     "og-how-we-tested": card(
         "Methodology",
         'How we ran a six-week bake-off <span class="hot">with Claude</span>.',
-        '<b>The orchestration model + the harness</b> that kept a six-week benchmark honest',
-        [("Orchestrator", "Claude Opus", "acc"), ("Builders", "Sonnet subagents", ""), ("Governed by", "humans", "sig")]),
+        "<b>The orchestration model + the harness</b> that kept a six-week benchmark honest",
+        [
+            ("Orchestrator", "Claude Opus", "acc"),
+            ("Builders", "Sonnet subagents", ""),
+            ("Governed by", "humans", "sig"),
+        ],
+    ),
     "og-harness": card(
         "Engineering",
         'The bake-off harness, <span class="hot">function by function</span>.',
-        '<b>Every script, flag, and data file</b> — the reference for reproducing the campaign',
-        [("Runner", "run_bakeoff.sh", "acc"), ("Fairness gate", "config-optimality", ""), ("Restarts", "crash-safe resume", "sig")]),
+        "<b>Every script, flag, and data file</b> — the reference for reproducing the campaign",
+        [
+            ("Runner", "run_bakeoff.sh", "acc"),
+            ("Fairness gate", "config-optimality", ""),
+            ("Restarts", "crash-safe resume", "sig"),
+        ],
+    ),
     "og-results": card(
         "Raw data",
         'Bake-off results — <span class="hot">the raw data</span>.',
-        '<b>Every Stage A row, disk footprint, and CL matrix</b> — unrounded, straight from the run',
-        [("Stage A", "12/12 PASS", "acc"), ("CL anchors", "3 ELs", ""), ("Figures", "exact bytes", "sig")]),
+        "<b>Every Stage A row, disk footprint, and CL matrix</b> — unrounded, straight from the run",
+        [("Stage A", "12/12 PASS", "acc"), ("CL anchors", "3 ELs", ""), ("Figures", "exact bytes", "sig")],
+    ),
 }
 
 
@@ -128,9 +151,7 @@ def render_card(chrome, name, doc):
         with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as html:
             html.write(doc)
             html_path = html.name
-        temp_fd, temp_png = tempfile.mkstemp(
-            prefix=f".{name}-", suffix=".png", dir=PUBLIC
-        )
+        temp_fd, temp_png = tempfile.mkstemp(prefix=f".{name}-", suffix=".png", dir=PUBLIC)
         os.close(temp_fd)
         os.unlink(temp_png)
         subprocess.run(
@@ -169,10 +190,7 @@ def main():
     os.makedirs(PUBLIC, exist_ok=True)
     workers = min(len(VARIANTS), max(1, os.cpu_count() or 1))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [
-            pool.submit(render_card, chrome, name, doc)
-            for name, doc in VARIANTS.items()
-        ]
+        futures = [pool.submit(render_card, chrome, name, doc) for name, doc in VARIANTS.items()]
         for future in futures:
             print(future.result())
 

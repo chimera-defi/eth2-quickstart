@@ -7,7 +7,6 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT_DIR / "install" / "utils" / "debug_json.py"
 SPEC = importlib.util.spec_from_file_location("debug_json", MODULE_PATH)
@@ -40,8 +39,14 @@ class DebugJsonTest(unittest.TestCase):
                     "ExecMainPID": "4242",
                 },
             ),
-            patch.object(debug_json, "recent_errors", return_value={"service": "cl", "count": 2, "sample": "sample error"}),
-            patch.object(debug_json, "listening_ports", return_value=[{"local_address": "127.0.0.1:5052", "peer_address": "*", "raw": "raw"}]),
+            patch.object(
+                debug_json, "recent_errors", return_value={"service": "cl", "count": 2, "sample": "sample error"}
+            ),
+            patch.object(
+                debug_json,
+                "listening_ports",
+                return_value=[{"local_address": "127.0.0.1:5052", "peer_address": "*", "raw": "raw"}],
+            ),
             patch.object(debug_json, "journal_lines", return_value=["line1", "line2"]),
         ):
             payload = debug_json.build_payload(requested_services=["cl"], log_lines=10)
@@ -50,7 +55,6 @@ class DebugJsonTest(unittest.TestCase):
         self.assertEqual(payload["services"][0]["service"], "cl")
         self.assertEqual(payload["services"][0]["unit"]["main_pid"], 4242)
         self.assertEqual(payload["services"][0]["listen_sockets"][0]["local_address"], "127.0.0.1:5052")
-
 
     def test_service_debug_reuses_one_journal_fetch(self):
         unit = {
@@ -114,9 +118,14 @@ class DebugJsonTest(unittest.TestCase):
     def test_service_debug_attributes_snapshot_only_to_known_pid(self):
         ports = [{"local_address": "127.0.0.1:8551", "raw": "pid=4242,fd=7"}]
         with (
-            patch.object(debug_json, "systemctl_show", side_effect=[
-                {"ExecMainPID": "0"}, {"ExecMainPID": "4242"},
-            ]),
+            patch.object(
+                debug_json,
+                "systemctl_show",
+                side_effect=[
+                    {"ExecMainPID": "0"},
+                    {"ExecMainPID": "4242"},
+                ],
+            ),
             patch.object(debug_json, "journal_lines", return_value=[]),
             patch.object(debug_json, "recent_errors", return_value=None),
         ):
@@ -175,7 +184,6 @@ class DebugJsonTest(unittest.TestCase):
         self.assertEqual(result["listen_sockets"], [])
         ports_mock.assert_not_called()
 
-
     def test_parse_args_rejects_nonpositive_and_huge_lines(self):
         for value in ("0", "-1", "-100", str(debug_json.MAX_LOG_LINES + 1), "999999999"):
             stderr = io.StringIO()
@@ -196,5 +204,7 @@ class DebugJsonTest(unittest.TestCase):
                 with self.assertRaises(SystemExit) as ctx:
                     debug_json.build_payload()
         self.assertEqual(ctx.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
