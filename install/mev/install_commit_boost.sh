@@ -291,6 +291,10 @@ if [[ -e "$SIGNER_JWTS_ENV_FILE" && ! -f "$SIGNER_JWTS_ENV_FILE" ]]; then
     log_error "Refusing to use a non-regular file as secret file: $SIGNER_JWTS_ENV_FILE"
     exit 1
 fi
+# A traced run (bash -x) would print the secret.
+xtrace_was_on=false
+case $- in *x*) xtrace_was_on=true ;; esac
+{ set +x; } 2>/dev/null
 jwt_secret="$(tr -d '\r\n' < "$HOME/secrets/jwt.hex" 2>/dev/null || true)"
 if [[ -n "$jwt_secret" ]]; then
     if ! ( umask 077 && printf 'CB_JWTS=ETHGAS_COMMIT=%s\n' "$jwt_secret" > "$SIGNER_JWTS_ENV_FILE" ); then
@@ -303,6 +307,8 @@ if [[ -n "$jwt_secret" ]]; then
     fi
     sudo sed -i '/^\[Service\]/a EnvironmentFile='"$SIGNER_JWTS_ENV_FILE" /etc/systemd/system/commit-boost-signer.service
 fi
+unset jwt_secret
+if [[ "$xtrace_was_on" == true ]]; then set -x; fi
 
 # PBS: start immediately (drop-in replacement for MEV-Boost)
 enable_and_start_systemd_service "commit-boost-pbs"

@@ -1465,13 +1465,21 @@ ensure_jwt_secret() {
         log_info "JWT secret generated and secured"
     else
         local jwt_value
+        local xtrace_was_on=false
+        case $- in *x*) xtrace_was_on=true ;; esac
+        # A traced run (bash -x) would print the secret.
+        { set +x; } 2>/dev/null
         jwt_value="$(tr -d '\r\n' < "$jwt_path" 2>/dev/null || true)"
         # Prysm's generate-auth-secret and geth both write the secret with a 0x
         # prefix (hexutil.Encode); every client accepts it, so allow it here.
         if [[ ! "$jwt_value" =~ ^(0x)?[0-9a-fA-F]{64}$ ]]; then
+            unset jwt_value
+            if [[ "$xtrace_was_on" == true ]]; then set -x; fi
             log_error "Refusing to use malformed JWT secret at $jwt_path (expected 64 hex characters, optional 0x prefix)"
             return 1
         fi
+        unset jwt_value
+        if [[ "$xtrace_was_on" == true ]]; then set -x; fi
         log_info "JWT secret already exists at $jwt_path"
     fi
 
