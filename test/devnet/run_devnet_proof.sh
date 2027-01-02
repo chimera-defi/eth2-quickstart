@@ -15,7 +15,6 @@ export PATH="$HOME/bin:$TOOLS:$PATH"
 # geth-linux-amd64-1.17.12-d3ba1c85.tar.gz tarball fetched below.
 GETH_SHA256="c84243530124d1c155a1e66d534c343f2cb07d8ead69f962abe0c0107e6a9f8f"
 GETH_URL="https://gethstore.blob.core.windows.net/builds/geth-linux-amd64-1.17.12-d3ba1c85.tar.gz"
-GETH_COMMIT="d3ba1c855165511672968a391c4b51dbfc8db3a0"
 PRYSM_VER="v7.5.0"
 DEPOSIT_URL="https://github.com/ethstaker/ethstaker-deposit-cli/releases/download/v1.4.0/ethstaker_deposit-cli-f5bb1fa-linux-amd64.tar.gz"
 DEPOSIT_SHA="f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95"
@@ -28,7 +27,9 @@ WRONG_PK="0x59c6995e998f97a5a0044966f0945389e3dae6d7a2d4f42d7b622c9f8d25a5a5"
 CONTRACT="0x0000bbddc7ce488642fb579f8b00f3a590007251" # EIP-7251 predeploy; lowercase passes validator_manage.sh's mainnet-only guard
 PIDS=()
 cleanup() {
-  for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  # prysm.sh runs the binary as its child, so stop the children first.
+  for pid in "${PIDS[@]}"; do pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true; done
+  wait "${PIDS[@]}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -184,7 +185,7 @@ HEZE_FORK_EPOCH: 18446744073709551615
 SECONDS_PER_SLOT: 3
 SLOT_DURATION_MS: 3000
 MIN_VALIDATOR_WITHDRAWABILITY_DELAY: 1
-SHARD_COMMITTEE_PERIOD: 1
+SHARD_COMMITTEE_PERIOD: 4
 MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA: 1000000000000000000
 DEPOSIT_CONTRACT_ADDRESS: 0x00000000219ab540356cbb839cbe05303d7705fa
 DEPOSIT_CHAIN_ID: 424242
@@ -214,7 +215,7 @@ EOF
 "$GETH" --datadir "$DEVNET/gethdata" init "$DEVNET/genesis.json" > "$DEVNET/geth_init.log" 2>&1
 "$GETH" --datadir "$DEVNET/gethdata" --networkid 424242 --http --http.addr 127.0.0.1 --http.port 8545 \
   --http.api eth,net,web3,txpool --authrpc.addr 127.0.0.1 --authrpc.port 8551 \
-  --authrpc.jwtsecret "$HOME/secrets/jwt.hex" --port 30303 --nodiscover --syncmode full --cache 512 \
+  --authrpc.jwtsecret "$HOME/secrets/jwt.hex" --port 30303 --nodiscover --maxpeers 0 --syncmode full --cache 512 \
   --miner.gasprice 1 > "$DEVNET/geth.log" 2>&1 &
 PIDS+=($!); GETH_PID=$!
 sleep 2
@@ -223,7 +224,7 @@ sleep 2
   --datadir "$DEVNET/beacondata" --bootstrap-node= --min-sync-peers=0 --contract-deployment-block=0 \
   --execution-endpoint=http://127.0.0.1:8551 --jwt-secret="$HOME/secrets/jwt.hex" --accept-terms-of-use \
   --rpc-host=127.0.0.1 --rpc-port=4000 --grpc-gateway-host=127.0.0.1 --grpc-gateway-port=3500 \
-  --p2p-tcp-port=13000 --p2p-udp-port=12000 --suggested-fee-recipient="$WITHDRAWAL_ADDR" --disable-monitoring \
+  --p2p-tcp-port=13000 --p2p-udp-port=12000 --p2p-local-ip=127.0.0.1 --no-discovery --suggested-fee-recipient="$WITHDRAWAL_ADDR" --disable-monitoring \
   > "$DEVNET/beacon.log" 2>&1 &
 PIDS+=($!); sleep 8
 for _ in $(seq 1 30); do curl -sf http://127.0.0.1:3500/eth/v1/node/health >/dev/null && break; sleep 1; done
@@ -236,9 +237,11 @@ for _ in $(seq 1 30); do curl -sf http://127.0.0.1:3500/eth/v1/node/health >/dev
 "$HOME/prysm/prysm.sh" validator --chain-config-file "$DEVNET/config.yaml" --beacon-rpc-provider=127.0.0.1:4000 \
   --datadir "$DEVNET/validatordata" --wallet-dir "$HOME/.eth2validators/prysm-wallet-v2" \
   --wallet-password-file "$HOME/secrets/pass.txt" --suggested-fee-recipient="$WITHDRAWAL_ADDR" \
-  --graffiti=devnet --accept-terms-of-use > "$DEVNET/validator.log" 2>&1 &
+  --graffiti=devnet --disable-monitoring --accept-terms-of-use > "$DEVNET/validator.log" 2>&1 &
 PIDS+=($!)
 
+echo "=== listening sockets ==="
+ss -ltnuH | awk '{print $1, $5}' | sort -u
 # Rewrite deposit wrapper with the real genesis validators root.
 GVR="$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/genesis | jq -r .data.genesis_validators_root)"
 python3 - "$HOME/bin/deposit" "$GVR" <<'PY'
@@ -250,7 +253,7 @@ open(p, 'w').write(s)
 PY
 chmod +x "$HOME/bin/deposit"
 
-wait_for_slot() { for _ in $(seq 1 120); do [ "$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/headers/head | jq -r .data.header.message.slot)" -ge "$1" ] && return 0; sleep 3; done; return 1; }
+wait_for_slot() { for _ in $(seq 1 240); do [ "$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/headers/head | jq -r .data.header.message.slot)" -ge "$1" ] && return 0; sleep 3; done; return 1; }
 wait_cred() { # index prefix
   for _ in $(seq 1 240); do
     c="$(curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1" | jq -r .data.validator.withdrawal_credentials)"
@@ -288,9 +291,16 @@ PK0="$(pubkey_of 0)"
 PK1="$(pubkey_of 1)"
 printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --source-pubkey "$PK0" --target-pubkey "$PK0" --yes
 wait_cred 0 0x02
-# A merge is ignored unless the source has been active for SHARD_COMMITTEE_PERIOD (1 epoch here).
-until [ "$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/headers/head | jq -r .data.header.message.slot)" -ge 64 ]; do sleep 3; done
-printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --source-pubkey "$PK1" --target-pubkey "$PK0" --yes
+# A merge is ignored unless the source has been active for SHARD_COMMITTEE_PERIOD (4 epochs here):
+# the tool must refuse it before then, and send it after.
+merge() { printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --beacon-url http://127.0.0.1:3500 --source-pubkey "$PK1" --target-pubkey "$PK0" --yes; }
+echo "-- merge before the source is old enough --"
+if out=$(merge 2>&1); then
+  echo "FAIL: a merge from a too-young source was not refused"; exit 1
+fi
+grep -E 'too young|Nothing was sent' <<< "$out"
+wait_for_slot 128
+merge
 wait_cred 0 0x02
 echo "waiting for source validator 1 to exit and transfer balance..."
 for _ in $(seq 1 240); do
@@ -300,33 +310,62 @@ for _ in $(seq 1 240); do
 done
 for i in 0 1; do curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$i" | jq -r '"validator '"$i"': cred=\(.data.validator.withdrawal_credentials) balance=\(.data.balance) status=\(.data.status)"'; done
 
+echo "=== (e) sign from a saved inventory, as the guide does offline (validator 3) ==="
+"$ROOT/install/utils/validator_list.sh" --json > "$DEVNET/inventory.json"
+rm -rf "$DEVNET/vwc_inv"
+"$VWC" --generate --force-online --validators-json "$DEVNET/inventory.json" --validator-index 3 --key-index 3 \
+  --withdrawal-address "$WITHDRAWAL_ADDR" --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_inv"
+"$VWC" --submit --yes --validator-index 3 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_inv"
+wait_cred 3 0x01
+
 echo "=== bad cases ==="
 $DEPOSIT --language english generate-mnemonic --mnemonic_language english --output_file "$DEVNET/wrong_mnemonic.txt" >/dev/null
 chmod 600 "$DEVNET/wrong_mnemonic.txt"
+# A refused case must leave no signed change behind.
+nothing_signed() {
+  [[ -z "$(find "$1" -name 'bls_to_execution_change*' 2>/dev/null)" ]] || { echo "FAIL: signed files in $1"; exit 1; }
+}
+must_refuse() { # out-dir key-index address mnemonic-file
+  local out
+  if out=$("$VWC" --generate --force-online --validator-index 2 --key-index "$2" --withdrawal-address "$3" \
+    --mnemonic-file "$4" --out-dir "$1" 2>&1); then
+    echo "FAIL: not refused"; exit 1
+  fi
+  tail -3 <<< "$out"
+  nothing_signed "$1"
+}
 echo "-- wrong mnemonic --"
-"$VWC" --generate --force-online --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
-  --mnemonic-file "$DEVNET/wrong_mnemonic.txt" --out-dir "$DEVNET/bad_wrongmnemonic" 2>&1 | tail -3 || true
+must_refuse "$DEVNET/bad_wrongmnemonic" 2 "$WITHDRAWAL_ADDR" "$DEVNET/wrong_mnemonic.txt"
 echo "-- wrong key index --"
-"$VWC" --generate --force-online --validator-index 2 --key-index 7 --withdrawal-address "$WITHDRAWAL_ADDR" \
-  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_keyindex" 2>&1 | tail -3 || true
+must_refuse "$DEVNET/bad_keyindex" 7 "$WITHDRAWAL_ADDR" "$DEVNET/mnemonic600.txt"
 echo "-- wrong address checksum --"
-"$VWC" --generate --force-online --validator-index 2 --key-index 2 --withdrawal-address 0xf39fd6e51aad88F6F4ce6aB8827279cffFb92266 \
-  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_addr" 2>&1 | tail -3 || true
+must_refuse "$DEVNET/bad_addr" 2 0xf39fd6e51aad88F6F4ce6aB8827279cffFb92266 "$DEVNET/mnemonic600.txt"
 echo "-- already 0x01 --"
 "$VWC" --generate --force-online --credential-type 0x01 --validator-index 1 --key-index 1 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_01" 2>&1 | tail -3 || true
+nothing_signed "$DEVNET/bad_01"
 echo "-- same change sent twice (validator 2) --"
 "$VWC" --generate --force-online --credential-type all --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_v2" >/dev/null
 "$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1 | tail -3
 "$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1 | tail -3 || true # refused once the change is on chain
 echo "-- node not synced / unreachable --"
-"$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" --beacon-url http://127.0.0.1:3599 2>&1 | tail -4 || true
+if out=$("$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" --beacon-url http://127.0.0.1:3599 2>&1); then
+  echo "FAIL: a submission to an unreachable node was reported as successful"; exit 1
+fi
+tail -4 <<< "$out"
 echo "-- interrupted run --"
 rm -rf "$DEVNET/bad_interrupted"
 timeout -s INT 0.5 "$VWC" --generate --force-online --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_interrupted" 2>&1 | tail -3 || true
-echo "interrupted output files: $(find "$DEVNET/bad_interrupted" -type f 2>/dev/null | wc -l)"
+nothing_signed "$DEVNET/bad_interrupted"
+echo "interrupted run left no signed files"
+echo "-- consolidation contract with no code --"
+PK3="$(pubkey_of 3)"
+if out=$(printf '%s\n' "$WITHDRAWAL_PK" | CONSOLIDATION_CONTRACT=0x104Ef4192a97E0A93aBe8893c8A2d2484DFCBAF1 "$VM" --consolidate --dry-run --source-pubkey "$PK3" --target-pubkey "$PK0" 2>&1); then
+  echo "FAIL: a contract with no code was accepted"; exit 1
+fi
+grep -E 'Refusing|invalid consolidation fee' <<< "$out"
 echo "-- consolidation signed by a key that does not own the withdrawal address --"
 timeout 30 cast send 0xce69695b25098455E8a22574896418d1F23F22B3 --value 1ether --rpc-url http://127.0.0.1:8545 --private-key "$WITHDRAWAL_PK" >/dev/null
 PK2="$(pubkey_of 2)"
@@ -342,5 +381,6 @@ state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$
 [[ "$(state 0 | jq -r .data.balance)" -gt 64000000000 ]]
 [[ "$(state 1 | jq -r .data.status)" == withdrawal_* ]]
 [[ "$(state 2 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
+[[ "$(state 3 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
 echo "PASS: 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal"
 echo "=== done ==="
