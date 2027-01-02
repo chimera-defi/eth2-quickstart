@@ -298,7 +298,7 @@ install_ethstaker_deposit_cli() {
     fi
 
     # Pin the expected commit for the release tag so a moved tag fails closed.
-    local expected_commit="dfcd9a2313f333fb0569df419ae87d87cabc2bf1"
+    local expected_commit="f5bb1faf8a72f2aaedca806c3b46ffaa8162eb0e"
     local actual_commit
     actual_commit="$(git -C "$tmp_dir/repo" rev-parse HEAD 2>/dev/null || true)"
     if [[ "$actual_commit" != "$expected_commit" ]]; then
