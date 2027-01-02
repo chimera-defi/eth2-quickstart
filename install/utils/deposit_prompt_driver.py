@@ -89,6 +89,16 @@ def interrupted(signum, frame):
 
 
 def main():
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupted)
+    try:
+        return _main()
+    except KeyboardInterrupt:
+        sys.stderr.write("Interrupted. Nothing was submitted.\n")
+        return 130
+
+
+def _main():
     if len(sys.argv) < 3:
         sys.stderr.write(__doc__)
         return 2
@@ -98,9 +108,6 @@ def main():
     if len(words) not in (12, 15, 18, 21, 24):
         sys.stderr.write("The mnemonic must be 12 to 24 words; got %d.\n" % len(words))
         return 1
-
-    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(signum, interrupted)
 
     pid, fd = pty.fork()
     if pid == 0:
@@ -150,4 +157,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.stderr.write("Interrupted. Nothing was submitted.\n")
+        sys.exit(130)

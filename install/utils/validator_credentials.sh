@@ -96,7 +96,7 @@ except Exception:
 "
 }
 
-# Returns JSON object mapping pubkey→list of pending BLS-to-execution changes from pool.
+# Returns JSON object mapping validator index→list of accepted BLS-to-execution changes in the pool.
 _query_pending_bls_changes() {
     local beacon_url="$1"
     local url="${beacon_url}/eth/v1/beacon/pool/bls_to_execution_changes"
@@ -111,14 +111,16 @@ import json, sys
 try:
     d = json.load(sys.stdin)
     items = d.get('data', [])
-    by_pubkey = {}
+    by_index = {}
     for item in items:
         msg = item.get('message', item)
-        pubkey = str(msg.get('from_bls_pubkey', msg.get('validator_index', ''))).lower()
-        if not pubkey.startswith('0x'):
-            pubkey = '0x' + pubkey
-        by_pubkey.setdefault(pubkey, []).append(item)
-    print(json.dumps(by_pubkey))
+        if not isinstance(msg, dict):
+            continue
+        idx = msg.get('validator_index')
+        if idx is None or isinstance(idx, bool):
+            continue
+        by_index.setdefault(str(idx).strip(), []).append(item)
+    print(json.dumps(by_index))
 except Exception:
     print('{}')
 "
@@ -436,7 +438,7 @@ for v in validators:
     valid_cred = re.fullmatch(r'0x(0[12])[0-9a-fA-F]{62}', cred) is not None
     addr = ('0x' + cred[-40:]) if valid_cred else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
-    has_pending = pubkey.lower() in pending
+    has_pending = str(v.get('index', '')).strip() in pending
     rows.append({
         'index': v.get('index', '?'),
         'pubkey': pubkey,
@@ -488,12 +490,12 @@ COLS = {
     'status': 22,
     'balance': 14,
     'withdrawal_addr': 44,
-    'queue': 7,
+    'queue': 9,
 }
 
 hdr = (f"{'Index':<{COLS['index']}}  {'Pubkey (truncated)':<{COLS['pubkey']}}  "
        f"{'Prefix':<{COLS['prefix']}}  {'Status':<{COLS['status']}}  "
-       f"{'Balance (ETH)':<{COLS['balance']}}  {'Withdrawal Address':<{COLS['withdrawal_addr']}}  Queue")
+       f"{'Balance (ETH)':<{COLS['balance']}}  {'Withdrawal Address':<{COLS['withdrawal_addr']}}  Pool")
 print()
 print(hdr)
 print('-' * len(hdr))
@@ -520,8 +522,8 @@ for v in validators:
     addr = ('0x' + cred[-40:]) if valid_cred else ''
     addr_type = addr_types.get(addr.lower(), '') if addr else ''
     addr_display = addr if not addr_type else f'{addr} ({addr_type})'
-    has_pending = pubkey.lower() in pending
-    queue = 'pending' if has_pending else ''
+    has_pending = str(v.get('index', '')).strip() in pending
+    queue = 'accepted' if has_pending else ''
 
     print(f"{idx:<{COLS['index']}}  {pubkey_short:<{COLS['pubkey']}}  "
           f"{prefix:<{COLS['prefix']}}  {status:<{COLS['status']}}  "
