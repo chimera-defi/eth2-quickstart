@@ -46,8 +46,19 @@ check)
     fi
     if has_js; then
         run "$BIOME check --no-errors-on-unmatched" "$JS" "$@" || rc=1
-        # tsc checks the whole project, whatever paths were given
-        if [ -f tsconfig.json ]; then $TSC --noEmit -p . || rc=1; else echo "tsc: skipped, no tsconfig.json here" >&2; fi
+        # tsc checks whole projects, whatever paths were given: the root one, else each subfolder's
+        cfgs=$(git ls-files -co --exclude-standard tsconfig.json '*/tsconfig.json')
+        [ -f tsconfig.json ] && cfgs=tsconfig.json
+        [ -n "$cfgs" ] || echo "tsc: skipped, no tsconfig.json here" >&2
+        while read -r cfg; do
+            dir=$(dirname "$cfg")
+            if [ -z "$cfg" ]; then continue
+            elif [ -f "$dir/package.json" ] && [ ! -d "$dir/node_modules" ]; then echo "tsc: skipped $dir, install its packages first" >&2
+            else $TSC --noEmit -p "$cfg" < /dev/null || rc=1
+            fi
+        done <<EOF
+$cfgs
+EOF
     fi
     ;;
 *)
