@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SCRIPT_DIR.parents[1]
 SERVICES = [
@@ -139,9 +138,7 @@ def parse_json_command(command: list[str], *, cwd: Path | None = None) -> dict[s
 
 
 def _service_status_single(service: str) -> str:
-    units = run(
-        ["systemctl", "list-unit-files", f"{service}.service", "--no-legend", "--plain"]
-    )
+    units = run(["systemctl", "list-unit-files", f"{service}.service", "--no-legend", "--plain"])
     if units.returncode != 0 or f"{service}.service" not in units.stdout:
         return "not_installed"
     if run(["systemctl", "is-failed", "--quiet", service]).returncode == 0:

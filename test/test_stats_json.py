@@ -4,10 +4,9 @@ import io
 import json
 import os
 import unittest
-from unittest.mock import patch
-from pathlib import Path
 from contextlib import redirect_stderr
-
+from pathlib import Path
+from unittest.mock import patch
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT_DIR / "install" / "utils" / "stats_json.py"
@@ -33,7 +32,7 @@ class StatsJsonClassificationTest(unittest.TestCase):
                 {
                     "service": "validator",
                     "count": 5,
-                    "sample": "error=\"Wallet is not ready: no wallet found\"",
+                    "sample": 'error="Wallet is not ready: no wallet found"',
                 }
             ]
         )
@@ -152,7 +151,9 @@ class StatsJsonClassificationTest(unittest.TestCase):
         self.assertEqual(disabled["severity"], "warn")
         repo_issue = next(issue for issue in issues if issue["kind"] == "repo_updates_available")
         self.assertIn("origin/master", repo_issue["summary"])
-        self.assertTrue(any(item["command"] == "./scripts/eth2qs.sh update-all --git-only --backup" for item in preview))
+        self.assertTrue(
+            any(item["command"] == "./scripts/eth2qs.sh update-all --git-only --backup" for item in preview)
+        )
 
     def test_planner_follow_up_actions(self):
         self.assertEqual(
@@ -169,11 +170,27 @@ class StatsJsonClassificationTest(unittest.TestCase):
 
     def test_build_payload_aggregates_service_states_and_issues(self):
         with (
-            patch.object(stats_json, "service_statuses", side_effect=lambda names: {n: {"eth1": "running", "cl": "failed", "validator": "stopped"}[n] for n in names}),
-            patch.object(stats_json, "recent_errors", side_effect=lambda name: None if name == "eth1" else {"service": name, "count": 3, "sample": "error"}),
+            patch.object(
+                stats_json,
+                "service_statuses",
+                side_effect=lambda names: {
+                    n: {"eth1": "running", "cl": "failed", "validator": "stopped"}[n] for n in names
+                },
+            ),
+            patch.object(
+                stats_json,
+                "recent_errors",
+                side_effect=lambda name: None if name == "eth1" else {"service": name, "count": 3, "sample": "error"},
+            ),
             patch.object(stats_json, "get_versions", return_value={"geth": "1.0"}),
-            patch.object(stats_json, "parse_json_command", side_effect=[{"summary": {"status": "warn"}}, {"state": "installed", "next_action": ""}]),
-            patch.object(stats_json, "repo_status", return_value={"upstream": "origin/master", "ahead": 0, "behind": 0}),
+            patch.object(
+                stats_json,
+                "parse_json_command",
+                side_effect=[{"summary": {"status": "warn"}}, {"state": "installed", "next_action": ""}],
+            ),
+            patch.object(
+                stats_json, "repo_status", return_value={"upstream": "origin/master", "ahead": 0, "behind": 0}
+            ),
             patch.object(stats_json, "duty_lines", return_value=[]),
         ):
             payload = stats_json.build_payload(service_names=["eth1", "cl", "validator"])
@@ -195,7 +212,6 @@ class StatsJsonClassificationTest(unittest.TestCase):
         self.assertEqual(stats_json.overall_status([{"severity": "info"}]), "pass")
         self.assertEqual(stats_json.overall_status([{"severity": "warn"}]), "warn")
         self.assertEqual(stats_json.overall_status([{"severity": "fail"}]), "fail")
-
 
     def test_classify_issues_tolerates_malformed_error_items(self):
         issues, _ = stats_json.classify_issues(
@@ -222,6 +238,7 @@ class StatsJsonClassificationTest(unittest.TestCase):
                     with self.assertRaises(SystemExit) as ctx:
                         stats_json.build_payload()
             self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,17 +8,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from monitor_common import (  # noqa: E402
     CORE_SERVICES,
-    configure_stdio,
     READ_ONLY_COMMAND,
     ROOT_DIR,
     SERVICES,
+    configure_stdio,
     duty_lines,
     get_versions,
     now_iso,
@@ -29,7 +28,6 @@ from monitor_common import (  # noqa: E402
     service_statuses,
     write_json,
 )
-
 
 FIXTURE_ENV = "ETH2QS_STATS_FIXTURE"
 
@@ -296,7 +294,8 @@ def classify_issues(
                 severity="warn" if plan_state == "installed" else "info",
                 service=service,
                 summary=f"{service} is installed but disabled",
-                suggested_action=planner_hint or "Enable/restart the service only after confirming the host is fully configured",
+                suggested_action=planner_hint
+                or "Enable/restart the service only after confirming the host is fully configured",
                 safe=False,
                 command=None if planner_command else f"sudo systemctl restart {service}",
             )
@@ -461,8 +460,7 @@ def _validate_human_payload(payload: dict[str, Any]) -> None:
     ):
         entries = payload.get(key)
         if not isinstance(entries, list) or any(
-            not isinstance(entry, dict) or any(field not in entry for field in required)
-            for entry in entries
+            not isinstance(entry, dict) or any(field not in entry for field in required) for entry in entries
         ):
             invalid(f"{key} must be a list of objects with {', '.join(required)}")
     if not isinstance(payload.get("versions"), dict):

@@ -9,6 +9,7 @@ forwarded, not even masked, because the CLI echoes what it is given
 (ethstaker-deposit-cli 1.4.0 prints the whole phrase back when a prompt it did
 not expect receives it). Any prompt not listed here stops the run.
 """
+
 import os
 import pty
 import re
@@ -26,7 +27,7 @@ MISMATCH = "does not match the old BLS withdrawal credentials"
 
 # Output stopped mid-line this long: an unknown prompt. Tests shorten it.
 UNFINISHED_LINE_SECONDS = float(os.environ.get("ETH2QS_PROMPT_TIMEOUT") or 30)
-SILENCE_SECONDS = 600         # no output at all
+SILENCE_SECONDS = 600  # no output at all
 
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07]*\x07|[@-_])")
 # A progress bar stays mid-line for as long as the step takes: not a prompt.
@@ -62,8 +63,10 @@ def drive(fd, address, words, transcript):
         if CONNECTIVITY in flat:
             raise Stop("The deposit CLI found an internet connection. Disconnect this machine and run again.")
         if "[y/N]" in flat:
-            raise Stop("The deposit CLI asked a yes/no question this helper will not answer for you "
-                       "(usually an --out-dir that other users can change, or a symlinked one).")
+            raise Stop(
+                "The deposit CLI asked a yes/no question this helper will not answer for you "
+                "(usually an --out-dir that other users can change, or a symlinked one)."
+            )
         if ADDRESS_PROMPT in flat:
             if address_sent:
                 raise Stop("The deposit CLI asked for the withdrawal address twice.")
@@ -77,8 +80,13 @@ def drive(fd, address, words, transcript):
         elif words_sent and PAUSE_PROMPT in flat and now - paused_at > 3 and idle > 0.5:
             os.write(fd, b"\n")
             paused_at, pending = now, ""
-        elif pending.strip() and not pending.endswith("\n") and PAUSE_PROMPT not in flat \
-                and not PROGRESS.search(pending) and idle > UNFINISHED_LINE_SECONDS:
+        elif (
+            pending.strip()
+            and not pending.endswith("\n")
+            and PAUSE_PROMPT not in flat
+            and not PROGRESS.search(pending)
+            and idle > UNFINISHED_LINE_SECONDS
+        ):
             raise Stop("The deposit CLI is waiting at a prompt this helper does not know.")
         elif idle > SILENCE_SECONDS:
             raise Stop("The deposit CLI stopped responding.")
@@ -146,12 +154,16 @@ def _main():
         if os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0 and words_sent:
             return 0
         if MISMATCH in " ".join(output.split()):
-            failure = ("The mnemonic does not produce these validators' withdrawal credentials: "
-                       "wrong mnemonic, or wrong --key-index.")
+            failure = (
+                "The mnemonic does not produce these validators' withdrawal credentials: "
+                "wrong mnemonic, or wrong --key-index."
+            )
         else:
-            failure = ("The deposit CLI failed (exit status %d). Its output is not shown, "
-                       "because it can contain the mnemonic."
-                       % (os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status)))
+            failure = (
+                "The deposit CLI failed (exit status %d). Its output is not shown, "
+                "because it can contain the mnemonic."
+                % (os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status))
+            )
     sys.stderr.write(failure + "\n")
     return 130 if failure.startswith("Interrupted") else 1
 

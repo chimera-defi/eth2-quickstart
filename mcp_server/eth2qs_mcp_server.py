@@ -24,9 +24,9 @@ from mcp_server.eth2qs_mcp_tools import (  # noqa: E402
     ensure_preview,
     help_tool,
     logs,
+    monad_install,
     monitor_export_json,
     monitor_history_json,
-    monad_install,
     phase1,
     phase2,
     plan_json,
@@ -39,16 +39,14 @@ from mcp_server.eth2qs_mcp_tools import (  # noqa: E402
     stats_json,
     stop,
     update_check_json,
-    validators_list,
     validator_op_preview,
+    validators_list,
 )
 
 try:
     from mcp.server.fastmcp import FastMCP  # type: ignore
 except ImportError as exc:  # pragma: no cover
-    raise SystemExit(
-        "Missing Python MCP SDK. Install it with: python3 -m pip install mcp"
-    ) from exc
+    raise SystemExit("Missing Python MCP SDK. Install it with: python3 -m pip install mcp") from exc
 
 mcp = FastMCP("eth2-quickstart")
 

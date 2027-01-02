@@ -11,15 +11,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from monitor_common import configure_stdio, now_iso, parse_fixture_json, write_json  # noqa: E402
 import stats_json  # noqa: E402
 import update_check  # noqa: E402
-
+from monitor_common import configure_stdio, now_iso, parse_fixture_json, write_json  # noqa: E402
 
 MONITOR_DIR_ENV = "ETH2QS_MONITOR_DIR"
 MONITOR_STATS_FIXTURE_ENV = "ETH2QS_MONITOR_STATS_FIXTURE"
@@ -112,26 +110,15 @@ def build_export_payload(
             "checks": ("component", "status", "summary"),
         }[list_key]
         if not isinstance(entries, list) or any(
-            not isinstance(entry, dict)
-            or any(field not in entry for field in required_entry_keys)
-            for entry in entries
+            not isinstance(entry, dict) or any(field not in entry for field in required_entry_keys) for entry in entries
         ):
             print(
-                f"Invalid {label}: {list_key} must be a list of objects with "
-                f"{', '.join(required_entry_keys)}",
+                f"Invalid {label}: {list_key} must be a list of objects with {', '.join(required_entry_keys)}",
                 file=sys.stderr,
             )
             raise SystemExit(2)
-    top_issues = [
-        issue
-        for issue in stats_data.get("issues", [])
-        if issue.get("severity") in {"warn", "fail"}
-    ][:5]
-    update_findings = [
-        check
-        for check in update_data.get("checks", [])
-        if check.get("status") == "warn"
-    ][:5]
+    top_issues = [issue for issue in stats_data.get("issues", []) if issue.get("severity") in {"warn", "fail"}][:5]
+    update_findings = [check for check in update_data.get("checks", []) if check.get("status") == "warn"][:5]
     summary = {
         "status": _combined_status(
             stats_data["summary"]["status"],

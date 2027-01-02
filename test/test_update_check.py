@@ -5,10 +5,9 @@ import io
 import json
 import os
 import unittest
-from pathlib import Path
 from contextlib import redirect_stderr
+from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT_DIR / "install" / "utils" / "update_check.py"
@@ -51,7 +50,7 @@ class UpdateCheckTest(unittest.TestCase):
             self.assertIsNone(update_check.latest_release_tag("bad"))
 
     def test_latest_release_tag_invalid_fixture_returns_none_without_network(self):
-        for bad_fixture in ("{invalid", "[\"v1.0.0\"]"):
+        for bad_fixture in ("{invalid", '["v1.0.0"]'):
             with patch.dict(os.environ, {update_check.RELEASE_FIXTURES_ENV: bad_fixture}, clear=False), patch.object(
                 update_check, "urlopen", side_effect=AssertionError("network access attempted")
             ):
@@ -98,7 +97,9 @@ class UpdateCheckTest(unittest.TestCase):
         ]
         with (
             patch.object(update_check, "component_checks", return_value=fake_checks),
-            patch.object(update_check, "repo_status", return_value={"upstream": "origin/master", "ahead": 0, "behind": 3}),
+            patch.object(
+                update_check, "repo_status", return_value={"upstream": "origin/master", "ahead": 0, "behind": 3}
+            ),
         ):
             payload = update_check.build_payload()
 
@@ -106,7 +107,6 @@ class UpdateCheckTest(unittest.TestCase):
         self.assertEqual(payload["summary"]["outdated_components"], 1)
         self.assertEqual(payload["summary"]["repo_behind_commits"], 3)
         self.assertEqual(payload["checks"][0]["component"], "repo")
-
 
     def test_latest_release_tag_handles_non_object_and_invalid_utf8_responses(self):
         class Response:
@@ -176,6 +176,7 @@ class UpdateCheckTest(unittest.TestCase):
                     with self.assertRaises(SystemExit) as ctx:
                         update_check.build_payload()
             self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

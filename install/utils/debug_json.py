@@ -9,11 +9,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import stats_json  # noqa: E402
 from monitor_common import (  # noqa: E402
     SERVICES,
     configure_stdio,
@@ -25,8 +25,6 @@ from monitor_common import (  # noqa: E402
     systemctl_show,
     write_json,
 )
-import stats_json  # noqa: E402
-
 
 FIXTURE_ENV = "ETH2QS_DEBUG_FIXTURE"
 DEFAULT_LOG_LINES = 40
@@ -198,17 +196,12 @@ def _validate_human_payload(payload: dict[str, Any]) -> None:
                 invalid(f"service.{key} is required")
         recent_error = item["recent_error"]
         if recent_error is not None and (
-            not isinstance(recent_error, dict)
-            or "count" not in recent_error
-            or "sample" not in recent_error
+            not isinstance(recent_error, dict) or "count" not in recent_error or "sample" not in recent_error
         ):
             invalid("service.recent_error must be null or an object with count and sample")
         sockets = item["listen_sockets"]
         if not isinstance(sockets, list) or any(
-            not isinstance(sock, dict)
-            or "local_address" not in sock
-            or "peer_address" not in sock
-            for sock in sockets
+            not isinstance(sock, dict) or "local_address" not in sock or "peer_address" not in sock for sock in sockets
         ):
             invalid("service.listen_sockets must be a list of address objects")
         if not isinstance(item["recent_log_tail"], list):
@@ -239,10 +232,7 @@ def print_human(payload: dict[str, Any]) -> None:
         print(f"fragment={unit['fragment_path'] or 'n/a'}")
         print(f"exec={unit['exec_start'] or 'n/a'}")
         if item["recent_error"]:
-            print(
-                f"recent_error={item['recent_error']['count']} "
-                f"sample={item['recent_error']['sample']}"
-            )
+            print(f"recent_error={item['recent_error']['count']} sample={item['recent_error']['sample']}")
         else:
             print("recent_error=none")
         if item["listen_sockets"]:
