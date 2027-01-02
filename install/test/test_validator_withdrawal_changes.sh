@@ -1204,6 +1204,20 @@ EOF
     rm -rf "$temp_root"
 }
 
+# A failure "index" is the position in the request, not a validator index.
+# shellcheck disable=SC2317
+test_submit_400_failure_index_is_the_request_position() {
+    local temp_root output
+    temp_root="$(mktemp -d)"
+    printf '[{"message":{"validator_index":"2"}},{"message":{"validator_index":"0"}}]' > "$temp_root/changes.json"
+    printf '{"code":400,"failures":[{"index":0,"message":"bad sig"}]}' > "$temp_root/response.json"
+    # shellcheck disable=SC1090
+    source <(sed -n '/^_parse_submission_failures() {/,/^}/p' "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh")
+    output="$(_parse_submission_failures "$temp_root/response.json" "$temp_root/changes.json")"
+    rm -rf "$temp_root"
+    [[ "$output" == $'ACCEPTED\t1\nREJECTED\t2\tbad sig' ]]
+}
+
 # shellcheck disable=SC2317
 test_submit_refuses_when_beacon_is_syncing() {
     local temp_root output curl_log out_dir rc
@@ -1338,6 +1352,7 @@ run_test "slow step and unset TERM still sign" test_slow_step_and_unset_term_sti
 run_test "one validator first, with its key number" test_one_validator_first_with_its_key_number
 run_test "generate skips already 0x01 validator" test_generate_skips_already_0x01_validator
 run_test "submit reports partial 400 split and retry succeeds" test_submit_reports_partial_400_split_and_retry_succeeds
+run_test "submit maps a 400 failure index by request position" test_submit_400_failure_index_is_the_request_position
 run_test "submit refuses when beacon is syncing" test_submit_refuses_when_beacon_is_syncing
 run_test "early interrupt exits without Python traceback" test_early_interrupt_no_traceback
 run_test "withdrawal helper is shellcheck clean" test_withdrawal_helper_shellcheck_clean

@@ -931,9 +931,10 @@ if not isinstance(failures, list) or not failures:
     sys.exit(1)
 
 rejected = {}
+index_set = set(indices)
 for entry in failures:
     if not isinstance(entry, dict):
-        continue
+        sys.exit(1)
     reason = entry.get('message') or entry.get('reason') or entry.get('error')
     if isinstance(reason, dict):
         reason = reason.get('message') or json.dumps(reason, sort_keys=True)
@@ -947,15 +948,21 @@ for entry in failures:
             pos = int(raw)
         except (TypeError, ValueError):
             pos = None
-        if str(raw) in indices:
-            vidx = str(raw)
-        elif pos is not None and 0 <= pos < len(indices):
+        # beacon-APIs spec: "index" is the position in the request array.
+        # Prefer positional mapping; only fall back to treating "index" as a
+        # validator index when it is not a valid position but is in this batch.
+        if pos is not None and 0 <= pos < len(indices):
             vidx = indices[pos]
+        elif str(raw).strip() in index_set:
+            vidx = str(raw).strip()
         else:
-            vidx = str(raw)
-    if vidx is None:
-        vidx = '?'
+            sys.exit(1)
+    if vidx is None or str(vidx).strip() == '' or str(vidx).strip() == '?':
+        sys.exit(1)
     vidx = str(vidx).strip()
+    # Fail closed if the response references a validator not in this batch.
+    if vidx not in index_set:
+        sys.exit(1)
     if vidx in rejected:
         rejected[vidx] += '; ' + reason
     else:
