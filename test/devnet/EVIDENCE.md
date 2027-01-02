@@ -6,7 +6,7 @@ A local chain (geth 1.17.12, Prysm v7.5.0, ethstaker-deposit-cli v1.4.0, cast 1.
 bash test/devnet/run_devnet_proof.sh   # linux amd64, about 18 minutes
 ```
 
-Last run: 2 January 2027, 03:56 UTC, **PASS**, against the tools at master commit `03acbbb994f50f637ff9a0420e30676760e5f790`.
+Last run: 2 January 2027, 04:20 UTC, **PASS**, against the tools at master commit `03acbbb994f50f637ff9a0420e30676760e5f790`.
 
 ## What passed
 
@@ -28,7 +28,7 @@ Last run: 2 January 2027, 03:56 UTC, **PASS**, against the tools at master commi
 | Validator already 0x01 | Skipped, nothing signed |
 | Same change sent again after it is applied | Refused: credentials no longer match |
 | Beacon node unreachable at submit | Reported as rejected |
-| Generate interrupted 0.5 s after start | No signed files; Python prints a traceback |
+| Generate interrupted 0.5 s after start | No signed files |
 | Consolidation contract with no code | Refused |
 | Consolidation with a key that is not the withdrawal address | Refused before sending |
 
