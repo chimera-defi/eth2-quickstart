@@ -215,7 +215,12 @@ GVR="$(python3 -c "import json;print(json.load(open('$DEVNET/genesis.json'))['co
 
 cat > "$HOME/bin/deposit" <<EOF
 #!/bin/bash
-ARGS=("\$@")
+ARGS=()
+for a in "\$@"; do
+  # The deposit CLI has no chain called devnet; the setting added below decides the signing domain.
+  [ "\$a" = "--chain=devnet" ] && a="--chain=mainnet"
+  ARGS+=("\$a")
+done
 for a in "\$@"; do
   if [ "\$a" = "generate-bls-to-execution-change" ]; then
     ARGS+=(--devnet_chain_setting='{"network_name":"devnet","genesis_fork_version":"0x20000099","exit_fork_version":"0x40000099","genesis_validator_root":"$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/genesis | jq -r .data.genesis_validators_root 2>/dev/null || echo 0x0000000000000000000000000000000000000000000000000000000000000000)","multiplier":1,"min_activation_amount":32,"min_deposit_amount":1}')
@@ -318,12 +323,53 @@ VWC="$ROOT/install/utils/validator_withdrawal_changes.sh"
 VM="$ROOT/install/utils/validator_manage.sh"
 wait_for_slot 4
 
-echo "=== (a) validator_withdrawal_changes.sh --generate / --submit (validator 0) ==="
-rm -rf "$DEVNET/vwc_out"
-"$VWC" --generate --force-online --validator-index 0 --key-index 0 --withdrawal-address "$WITHDRAWAL_ADDR" \
-  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_out"
-"$VWC" --submit --yes --validator-index 0 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_out"
-wait_cred 0 0x01
+export CONSOLIDATION_CHAIN=devnet CONSOLIDATION_CONTRACT="$CONTRACT"
+EQ="$ROOT/scripts/eth2qs.sh"
+upgrade() { "$EQ" credentials upgrade --validator-index "$@" --wait-minutes 5; }
+val_field() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1" | jq -r ".data.$2"; }
+T0=$SECONDS
+step() { echo "[guided +$((SECONDS - T0))s] $*"; }
+
+echo "=== (a) guided path: credentials upgrade, validator 0 (0x00 -> 0x01 -> 0x02) ==="
+step "first run, no signed change yet"
+rc=0; out=$(upgrade 0 --withdrawal-address "$WITHDRAWAL_ADDR" 2>&1) || rc=$?
+echo "$out"
+[[ "$rc" -eq 3 ]] || { echo "FAIL: expected exit 3 (waiting), got $rc"; exit 1; }
+grep 'signed with your mnemonic on an offline computer' <<< "$out" >/dev/null
+step "sign the change (the offline computer's part)"
+"$ROOT/install/utils/validator_list.sh" --json > "$DEVNET/inventory0.json"
+sign_change() { # validator index
+  "$EQ" credentials change-prepare --force-online --chain devnet --validators-json "$DEVNET/inventory0.json" \
+    --validator-index "$1" --key-index "$1" --withdrawal-address "$WITHDRAWAL_ADDR" \
+    --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/changes-$1"
+}
+sign_change 0
+step "submit the change, then wait for the chain to read 0x01"
+upgrade 0 --withdrawal-address "$WITHDRAWAL_ADDR" --changes-dir "$DEVNET/changes-0" --yes --own-wallet \
+  > "$DEVNET/upgrade0.log" 2>&1 &
+UPGRADE_PID=$!; PIDS+=("$UPGRADE_PID")
+line=""
+for _ in $(seq 1 150); do
+  line="$(sed -n 's/^ *\(cast send .* --ledger --rpc-url <YOUR_MAINNET_RPC>\)$/\1/p' "$DEVNET/upgrade0.log")"
+  [[ -n "$line" ]] && break
+  kill -0 "$UPGRADE_PID" 2>/dev/null || break
+  sleep 2
+done
+[[ -n "$line" ]] || { cat "$DEVNET/upgrade0.log"; echo "FAIL: no transaction for the own wallet was printed"; exit 1; }
+[[ "$(val_field 0 validator.withdrawal_credentials)" == 0x01* ]] || { echo "FAIL: the switch was offered before 0x01"; exit 1; }
+step "chain reads 0x01; send the printed fields from a separate cast (stands in for the wallet)"
+line="${line/--ledger/--private-key $WITHDRAWAL_PK}"
+line="${line/<YOUR_MAINNET_RPC>/http://127.0.0.1:8545}"
+read -r -a send <<< "$line"
+timeout 60 "${send[@]}" > "$DEVNET/switch_receipt.txt"
+grep -E '^(status|gasUsed)' "$DEVNET/switch_receipt.txt"
+rc=0; wait "$UPGRADE_PID" || rc=$?
+cat "$DEVNET/upgrade0.log"
+[[ "$rc" -eq 0 ]] || { echo "FAIL: upgrade exited $rc"; exit 1; }
+step "done: upgrade read 0x02 back"
+grep '^Validator 0: credentials 0x02' "$DEVNET/upgrade0.log" >/dev/null
+echo "-- rerun on a finished validator --"
+upgrade 0 | grep '^Validator 0: credentials 0x02'
 
 echo "=== (b) prysmctl validator withdraw by hand (validator 1) ==="
 rm -rf "$HOME/prysm/btec"; mkdir -p "$HOME/prysm/btec"
@@ -335,14 +381,11 @@ wait_cred 1 0x01
 echo "=== (c) on-chain withdrawal credentials ==="
 for i in 0 1; do curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$i" | jq -r '"validator '"$i"': \(.data.validator.withdrawal_credentials)"'; done
 
-echo "=== (d) 0x01 -> 0x02 self-consolidation and merge ==="
-export CONSOLIDATION_CHAIN=devnet CONSOLIDATION_CONTRACT="$CONTRACT"
+echo "=== (d) merge validator 1 into validator 0 ==="
 # The mnemonic is new each run: read the pubkeys from the chain by validator index.
-pubkey_of() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1" | jq -r .data.validator.pubkey; }
+pubkey_of() { val_field "$1" validator.pubkey; }
 PK0="$(pubkey_of 0)"
 PK1="$(pubkey_of 1)"
-printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --source-pubkey "$PK0" --target-pubkey "$PK0" --yes
-wait_cred 0 0x02
 # A merge is ignored unless the source has been active for SHARD_COMMITTEE_PERIOD (4 epochs here):
 # the tool must refuse it before then, and send it after.
 merge() { printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --beacon-url http://127.0.0.1:3500 --source-pubkey "$PK1" --target-pubkey "$PK0" --yes; }
@@ -435,6 +478,22 @@ fi
 grep 'That key is for' <<< "$out"
 sleep 10
 curl -sS http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/2 | jq -r '"validator 2 after wrong-key consolidation: cred=\(.data.validator.withdrawal_credentials) status=\(.data.status)"'
+echo "=== (f) guided path with a pasted key (validator 5), and hardware wallets with no device ==="
+sign_change 5
+T0=$SECONDS
+step "one run: submit, wait for 0x01, confirm, paste the key, wait for 0x02"
+rc=0; out=$(printf 'yes\n%s\n' "$WITHDRAWAL_PK" |
+  upgrade 5 --withdrawal-address "$WITHDRAWAL_ADDR" --changes-dir "$DEVNET/changes-5" --yes 2>&1) || rc=$?
+echo "$out"
+[[ "$rc" -eq 0 ]] || { echo "FAIL: upgrade exited $rc"; exit 1; }
+step "done"
+grep '^Validator 5: credentials 0x02' <<< "$out" >/dev/null
+for device in ledger trezor; do
+  rc=0; out=$(upgrade 3 "--$device" 2>&1) || rc=$?
+  [[ "$rc" -eq 1 ]] || { echo "$out"; echo "FAIL: --$device with no device exited $rc"; exit 1; }
+  grep -E "Could not connect to|Could not read the $device" <<< "$out"
+done
+
 echo "=== final assertions ==="
 state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1"; }
 [[ "$(state 0 | jq -r .data.validator.withdrawal_credentials)" == 0x02* ]]
@@ -442,5 +501,6 @@ state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$
 [[ "$(state 1 | jq -r .data.status)" == withdrawal_* ]]
 [[ "$(state 2 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
 [[ "$(state 3 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
-echo "PASS: 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=$EL)"
+[[ "$(state 5 | jq -r .data.validator.withdrawal_credentials)" == 0x02* ]]
+echo "PASS: guided 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=$EL)"
 echo "=== done ==="
