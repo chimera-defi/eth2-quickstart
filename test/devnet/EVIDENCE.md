@@ -3,11 +3,11 @@
 A local chain (geth 1.17.12, Prysm v7.5.0, ethstaker-deposit-cli v1.4.0, cast 1.11.0) with 64 throwaway validators. Every devnet listener is on 127.0.0.1.
 
 ```bash
-bash test/devnet/run_devnet_proof.sh   # linux amd64, about 18 minutes
+bash test/devnet/run_devnet_proof.sh   # linux amd64, about 20 minutes
 EL=nethermind bash test/devnet/run_devnet_proof.sh   # Nethermind instead of geth
 ```
 
-Last run: 2 January 2027, **PASS** with geth and with Nethermind, script and tools at commit `b018077bcee36fbcaca4dda8dba2af2e9d8986eb`.
+Last run: 2 January 2027, **PASS** with geth and with Nethermind, script and tools at commit `f980f81321d99988a193cec3d78aaa1c0f95508b`. A later commit changes only the wording of the "beacon node is still syncing" error.
 
 ## Guided path
 
@@ -15,16 +15,16 @@ Validator 0 goes 0x00 → 0x01 → 0x02 with `credentials upgrade` alone, signin
 
 | Step (devnet, 3 s slots) | geth | Nethermind |
 |---|---|---|
-| First run: says to sign offline (exit 3) | under 1 s | under 1 s |
-| Sign the change with the deposit CLI | 17 s | 6 s |
-| Submit, until the chain reads 0x01 | 14 s | 14 s |
-| Send the switch, until the command reads 0x02 back | 12 s | 11 s |
-| One run, both steps (pasted key, validator 5) | 17 s | 16 s |
+| First run: writes the offline inventory, says to sign offline (exit 3) | under 1 s | 1 s |
+| Sign the change with the deposit CLI | 8 s | 25 s |
+| Submit, until the chain reads 0x01 | 14 s | 18 s |
+| Send the switch, until the command reads 0x02 back | 12 s | 12 s |
+| One run, both steps (pasted key, validator 5) | 20 s | 15 s |
 
 ```text
-[guided +31s] chain reads 0x01; send the printed fields from a separate cast (stands in for the wallet)
-gasUsed              158898
-Validator 0: credentials 0x02, withdrawal address 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266, status active_ongoing, balance 32.000002 ETH
+[guided +22s] chain reads 0x01; send the printed fields from a separate cast (stands in for the wallet)
+gasUsed              158922
+Validator 0: credentials 0x02, withdrawal address 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266, status active_ongoing, balance 32.000004 ETH
 Error: Could not connect to Ledger device.
 [ERROR] Could not read the ledger: unlock the device and open the Ethereum app. Nothing was sent.
 Error: Could not connect to Trezor device.
@@ -40,13 +40,13 @@ Nethermind loads the geth-style `genesis.json` written by `prysmctl`; the only c
 
 ```text
 Nethermind/v2.3.0+8b187c8c-fit/linux-x64/dotnet11.0.0
-genesis hash: geth 0xa931997accc0f8007e690f96fe2e3f1ef6aa4e3976173adfcde7f7873a1b9d51, nethermind 0xa931997accc0f8007e690f96fe2e3f1ef6aa4e3976173adfcde7f7873a1b9d51
+genesis hash: geth 0x8f5f12750346d167a5e80e8cc44b42715df022817efb79446faf103926bf9a98, nethermind 0x8f5f12750346d167a5e80e8cc44b42715df022817efb79446faf103926bf9a98
 system contract 0x0000F90827F1C53a10cb7A02335B175320002935: 83 bytes at block 0
 system contract 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02: 97 bytes at block 0
 system contract 0x00000961Ef480Eb55e80D19ad83579A64c007002: 504 bytes at block 0
 system contract 0x0000bbddc7ce488642fb579f8b00f3a590007251: 414 bytes at block 0
-validator 0: cred=0x020000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266 balance=64012429459 status=active_ongoing
-validator 1: cred=0x010000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266 balance=1392 status=withdrawal_possible
+validator 0: cred=0x020000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266 balance=64012374876 status=active_ongoing
+validator 1: cred=0x010000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266 balance=1566 status=withdrawal_possible
 PASS: guided 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=nethermind)
 ```
 
@@ -54,7 +54,7 @@ PASS: guided 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=nethermind)
 
 | Step | Done with | Seen on chain |
 |---|---|---|
-| Validator 0: 0x00 → 0x01 | `credentials change-prepare`, then `credentials upgrade --changes-dir` | 0x01 credentials, before the switch is offered |
+| Validator 0: 0x00 → 0x01 | `credentials change-prepare` on the inventory the first run wrote, then `credentials upgrade --changes-dir` | 0x01 credentials, before the switch is offered |
 | Validator 5: 0x00 → 0x02 | one `credentials upgrade --changes-dir` run, key pasted | 0x02 credentials |
 | Validator 1: 0x00 → 0x01 | `prysm.sh prysmctl validator withdraw`, by hand | 0x01 credentials |
 | Validator 3: 0x00 → 0x01 | signed from a saved `validator_list.sh --json` inventory (`--validators-json`), as the guide does offline | 0x01 credentials |
