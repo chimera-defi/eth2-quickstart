@@ -32,7 +32,9 @@ See `Type: EOA` / `EIP-7702 delegated EOA` / `contract wallet` and the
 pubkey-exposure advice it prints.
 
 **3. Sign offline, one validator first.** The signing computer is a Linux
-x86-64 machine with `python3` and no network (a live USB works).
+x86-64 machine with `python3` and `ip` (package `iproute2`) and no network (a
+live USB works). Without `ip` the helper cannot tell it is offline and refuses
+to sign.
 
 On any online computer, download ethstaker-deposit-cli **1.4.0** and check it:
 
@@ -60,7 +62,7 @@ Then, still offline, from the repo folder:
 ./install/utils/validator_withdrawal_changes.sh --generate \
   --validators-json withdrawal-inventory.json \
   --validator-index <INDEX> --key-index <N> \
-  --withdrawal-address 0x<MixedCaseChecksum> --out-dir /media/usb/changes
+  --withdrawal-address 0x<MixedCaseChecksum> --out-dir /path/to/usb/changes
 ```
 
 - Do **not** pass `--force-online`: the helper refuses to sign on any machine
@@ -92,9 +94,16 @@ applied on chain)` — the node took the message; the chain has not applied it.
 **5. Confirm `0x01`, then do the rest.** `./scripts/eth2qs.sh credentials
 audit` again: the prefix reads `0x01`. Repeat steps 3-4 for the remaining
 `0x00` validators (`--validator-index i1,i2,...`, same list to `--submit`),
-confirming each batch the same way.
+confirming each batch the same way. `--key-index` is then the key number of the
+lowest-index validator in the list, and the others must follow it (n+1, n+2,
+...) in validator-index order: if your key numbers run in index order, the batch
+after key `N` starts at `N+1`. A wrong number signs nothing.
 
-**6. Optional `0x02`: self-consolidation.** Preview with
+**6. Optional `0x02`: self-consolidation.** To let this repo send the
+transaction (the temporary-keystore flow here and in step 7), the node needs
+Foundry `cast`: use the pinned, checksum-verified install at the end of
+**Manual execution** under
+[Consolidation](#2-consolidation-eip-7251). Preview with
 
 ```bash
 ./scripts/eth2qs.sh credentials consolidate-prepare \
@@ -132,8 +141,7 @@ exit (`credentials audit`).
 - `This helper needs ethstaker-deposit-cli 1.4.0; it answers that release's prompts one by one.` / `Deposit CLI not found: put ethstaker-deposit-cli 1.4.0 ('deposit') on PATH.`
 - `<file> is accessible by group/others (mode <mode>); chmod 600 <path> first` / `Refusing to read <label> from a symlink: <path>`
 - `<addr> has an incorrect EIP-55 checksum. Re-verify the address from an independent source before proceeding.` / `has no EIP-55 checksum (all one letter case). Paste the mixed-case address exactly as your wallet shows it.` / `is the zero address. Funds sent there are lost.`
-- `Nothing was signed.` — wrong mnemonic (`The mnemonic does not produce these validators' withdrawal credentials`), wrong `--key-index`, bad address.
-- `Validator <idx> is already 0x01 (withdrawal address <addr>); skipping.`
+- `Nothing was signed.` — wrong mnemonic (`The mnemonic does not produce these validators' withdrawal credentials`), or wrong `--key-index`.- `Validator <idx> is already 0x01 (withdrawal address <addr>); skipping.`
 - `Missing generation manifest in <dir>. Run --generate first and submit from the generated staging directory.` — `copying folder/* leaves it behind.`
 - `Beacon node reports is_syncing=true ... Refusing to submit while the node is still syncing.`
 - `Rejected validator <a>: <b>` per index; retry the same files after fixing rejected entries; `Submission summary: <n> accepted into the pool (not yet applied on chain), <m> rejected.`
