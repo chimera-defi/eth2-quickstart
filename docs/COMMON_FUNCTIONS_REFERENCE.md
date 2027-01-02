@@ -112,6 +112,22 @@ This document provides a comprehensive reference for all functions available in 
 
 ### ✅ **Input Validation Functions**
 
+#### `verify_asset_checksum(archive, checksums_file, asset_name)`
+**Purpose:** Verify a downloaded asset against a release `checksums.txt` (SHA-256)  
+**Returns:** 0 if the asset matches an entry for `asset_name`, 1 otherwise  
+**Usage:** `verify_asset_checksum "archive.tar.gz" "checksums.txt" "archive.tar.gz"`
+
+#### `verify_asset_sha256(archive, expected_sha256, asset_name)`
+**Purpose:** Verify a downloaded file against an expected SHA-256 hex digest  
+**Returns:** 0 on match, 1 on mismatch/missing file  
+**Usage:** `verify_asset_sha256 "prysm.sh.download" "$PRYSM_SCRIPT_SHA256" "prysm.sh"`
+
+#### `verify_github_release_asset_digest(archive, repo, asset_name)`
+**Purpose:** Verify a downloaded release asset against the SHA-256 digest published in the
+upstream GitHub release metadata  
+**Returns:** 0 on match, 1 when metadata/digest is missing or the digest mismatches  
+**Usage:** `verify_github_release_asset_digest "reth.tar.gz" "paradigmxyz/reth" "reth.tar.gz"`
+
 #### `validate_menu_choice(choice, max)`
 **Purpose:** Validate user menu selection  
 **Parameters:**

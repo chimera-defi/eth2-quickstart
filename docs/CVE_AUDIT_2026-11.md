@@ -48,7 +48,7 @@ checksum (HTTPS only).
   ddd879d, distro status unconfirmed. No mitigation in this repo (we set no `ignoreip`): an attacker could get any IP, including the operator's, banned; update fail2ban once the distro ships the fix.
 - sudo: CVE-2026-35535 (privilege drop before mailer, fixed after 1.9.17p2) and CVE-2025-32463
   (chroot, fixed 1.9.17p1). We never use `sudo -R`/chroot; sudo comes from distro security updates.
-- certbot/acme.sh: no advisory found. Gap: `install_acme_ssl.sh` clones acme.sh `master` unpinned.
+- certbot/acme.sh: no advisory found. Fixed: `install_acme_ssl.sh` now clones acme.sh at pinned release tag `3.1.8` and verifies the commit.
 
 Note: nginx.org packages are not covered by the default unattended-upgrades origins (distro
 security pocket only); run `apt-get upgrade nginx` or add the `o=nginx` origin to keep it current.
@@ -58,7 +58,7 @@ security pocket only); run `apt-get upgrade nginx` or add the `o=nginx` origin t
 Good: SSH key-only, modern KEX/ciphers/MACs, root `prohibit-password`, TLS 1.2/1.3 AEAD ciphers,
 `server_tokens off`, 10m body limit, 30s timeouts, HSTS, RPC upstreams on 127.0.0.1.
 Added: `unattended-upgrades` (security pocket, daily).
-Not changed (recommend): pin acme.sh to a release tag; checksum for the Caddy custom binary.
+Not changed (recommend): checksum for the Caddy custom binary.
 
 ## Docker verification (ubuntu:24.04 image built from test/Dockerfile)
 

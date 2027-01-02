@@ -73,6 +73,11 @@ if ! download_file "$DOWNLOAD_URL" "$ASSET_FILE"; then
     log_error "Failed to download Grandine"
     exit 1
 fi
+if ! verify_github_release_asset_digest "$ASSET_FILE" "grandinetech/grandine" "$ASSET_FILE"; then
+    rm -f "$ASSET_FILE"
+    log_error "Failed to verify Grandine release digest"
+    exit 1
+fi
 
 if [[ "$ASSET_FILE" == *.tar.gz ]]; then
     if ! extract_archive "$ASSET_FILE" "$GRANDINE_DIR" 0; then
