@@ -481,6 +481,7 @@ test_monad_install_protects_secrets_and_device() {
         echo "monad_install.sh does not download to root mktemp files and refuse symlinks"
         ok=1
     fi
+    # shellcheck disable=SC2016  # the literal text is what we search for
     if grep -Fq -- '--password "${KEYSTORE_PASSWORD}"' "$file"; then
         echo "monad_install.sh passes keystore password directly on argv"
         ok=1

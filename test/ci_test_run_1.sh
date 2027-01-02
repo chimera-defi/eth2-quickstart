@@ -479,7 +479,8 @@ printf '%s\n' "$AUDIT_KEY" > "$AUDIT_HOME/.ssh/authorized_keys"
 chmod 600 "$AUDIT_HOME/.ssh/authorized_keys"
 rm -f /root/.ssh/authorized_keys
 set +e
-collected="$(SUDO_USER="" collect_and_backup_authorized_keys 2>/dev/null)"
+# CI=true would make the function plant its own test key in root's file.
+collected="$(unset CI GITHUB_ACTIONS; SUDO_USER="" collect_and_backup_authorized_keys 2>/dev/null)"
 collect_rc=$?
 set -e
 if [[ $collect_rc -eq 0 ]]; then
