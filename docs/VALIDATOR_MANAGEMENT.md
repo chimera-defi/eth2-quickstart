@@ -179,6 +179,31 @@ withdrawable.
   changed first. Pass the same value to `--submit`.
 - BIP-39 passphrases are not supported.
 
+### Submitting from the node
+
+Signing leaves two files in the output folder: `bls_to_execution_change-<time>.json`
+and a **hidden** one, `.eth2qs-withdrawal-manifest`. Both have to reach the node.
+The folder is `validator_withdrawal_changes/`, or a `run-*` folder inside it when
+it already held JSON; the last line of `--generate` names it.
+
+```bash
+# on the signing machine: copy the folder, not folder/*, which skips hidden files
+cp -r <folder named by --generate> /media/usb/changes
+
+# on the node
+./install/utils/validator_withdrawal_changes.sh --submit --out-dir /path/to/changes \
+  --validator-index <index> --withdrawal-address <addr>
+```
+
+- Pass the same `--validator-index`, `--credential-type`, `--chain` and
+  `--withdrawal-address` (same upper and lower case) as when signing.
+- Nothing is sent unless the manifest matches that selection, the listed JSON
+  files are exactly those in the folder, and the node still shows the validators'
+  old credentials. After a change is applied, sending it again is refused.
+- `Accepted` means the node took the message, not that the chain applied it.
+  Check later with `validator_list.sh` that the credentials start with `0x01`.
+- The next `--generate` deletes `run-*` folders older than 7 days.
+
 ## `validator_manage.sh` — Operations
 
 ### 1. Voluntary Exit
