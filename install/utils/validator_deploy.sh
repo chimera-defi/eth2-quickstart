@@ -358,7 +358,6 @@ Options:
   --num-validators <N>           Number of validators to generate [required]
   --withdrawal-type <type>       Withdrawal type: 0x01 (execution address) or 0x02 (compounding) [required]
   --withdrawal-address <addr>    Execution withdrawal address (required for 0x01 and 0x02)
-  --keystore-password <pwd>      Password for keystore encryption [required]
   --output-dir <dir>             Output directory for keystores [default: $HOME/secrets/validator_keys_<timestamp>]
   --amount <eth>                 Deposit amount in ETH for 0x02 compounding (32-2048, default 32)
   --import-keys                  Print the exact client-specific import command for the generated keys
@@ -367,8 +366,7 @@ Options:
   --help, -h                     Show this help message
 
 The keystore password is taken from the ETHQS_KEYSTORE_PASSWORD env var or an
-interactive prompt; --keystore-password also works but is discouraged (visible
-in process listings and shell history).
+interactive prompt.
 
 Examples:
   # Generate 1 validator with execution withdrawal (0x01)
@@ -407,12 +405,7 @@ main() {
                 WITHDRAWAL_ADDRESS="$2"
                 shift
                 ;;
-            --keystore-password)
-                [[ $# -ge 2 ]] || { echo "Error: --keystore-password requires a value" >&2; exit 2; }
-                KEYSTORE_PASSWORD="$2"
-                log_warn "Passing --keystore-password on the command line is visible in process listings and shell history. Prefer the ETHQS_KEYSTORE_PASSWORD env var or the interactive prompt."
-                shift
-                ;;
+            
             --output-dir)
                 [[ $# -ge 2 ]] || { echo "Error: --output-dir requires a value" >&2; exit 2; }
                 OUTPUT_DIR="$2"
@@ -495,7 +488,7 @@ main() {
                 exit 1
             fi
         else
-            log_error "Keystore password required: set ETHQS_KEYSTORE_PASSWORD, run interactively, or pass --keystore-password (discouraged; visible in process listings)."
+            log_error "Keystore password required: set ETHQS_KEYSTORE_PASSWORD or run interactively."
             exit 1
         fi
     fi
