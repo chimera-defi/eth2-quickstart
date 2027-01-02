@@ -94,10 +94,10 @@ test_inventory_shows_withdrawal_types() {
 
     output="$(PATH="$temp_root/bin:$PATH" "$PROJECT_ROOT/install/utils/validator_withdrawal_changes.sh" --validators-json "$temp_root/validators.json" --credential-type all)"
 
-    printf '%s\n' "$output" | grep -q "WCred"
-    printf '%s\n' "$output" | grep -q "0x00"
-    printf '%s\n' "$output" | grep -q "0x01"
-    printf '%s\n' "$output" | grep -q "0x02"
+    grep -q "WCred" <<< "$output"
+    grep -q "0x00" <<< "$output"
+    grep -q "0x01" <<< "$output"
+    grep -q "0x02" <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -152,7 +152,7 @@ JSONEOF
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052)"
 
-    printf '%s\n' "$output" | grep -q "Submitting bls_to_execution_change-101.json"
+    grep -q "Submitting bls_to_execution_change-101.json" <<< "$output"
     assert_contains "/eth/v1/beacon/pool/bls_to_execution_changes" "$curl_log"
 
     rm -rf "$temp_root"
@@ -207,7 +207,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Cannot read to_execution_address"
+    grep -q "Cannot read to_execution_address" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -245,7 +245,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -qi "does not match manifest withdrawal_address"
+    grep -qi "does not match manifest withdrawal_address" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -278,7 +278,7 @@ test_generate_and_submit_0x00_changes() {
     assert_contains "--withdrawal_address=0x1111111111111111111111111111111111111111" "$deposit_log"
     assert_contains "--validator_start_index=0" "$deposit_log"
     if grep -qF -- "--execution_address" "$deposit_log"; then return 1; fi
-    if printf '%s\n' "$output" | grep -q "abandon"; then return 1; fi
+    if grep -q "abandon" <<< "$output"; then return 1; fi
     test -f "$out_dir/bls_to_execution_change-1700000000.json"
     assert_contains "/eth/v1/beacon/pool/bls_to_execution_changes" "$curl_log"
 
@@ -287,7 +287,7 @@ test_generate_and_submit_0x00_changes() {
     if grep -q -- '--mnemonic=' "$deposit_log"; then return 1; fi
     assert_contains "abandon abandon abandon" "$mnemonic_log"
 
-    printf '%s\n' "$output" | grep -q "Submitting bls_to_execution_change-1700000000.json"
+    grep -q "Submitting bls_to_execution_change-1700000000.json" <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -374,7 +374,7 @@ test_passphrase_file_refused() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Mnemonic passphrases are not supported"
+    grep -q "Mnemonic passphrases are not supported" <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -401,7 +401,7 @@ test_change_prepare_rejects_bad_address_checksum() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "incorrect EIP-55 checksum"
+    grep -q "incorrect EIP-55 checksum" <<< "$output"
     assert_file_empty "$deposit_log"
     assert_file_empty "$curl_log"
     [[ ! -e "$temp_root/generated/.eth2qs-withdrawal-manifest" ]]
@@ -430,7 +430,7 @@ test_change_prepare_requires_mnemonic() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Withdrawal mnemonic is required."
+    grep -q "Withdrawal mnemonic is required." <<< "$output"
     assert_file_empty "$deposit_log"
     assert_file_empty "$curl_log"
     [[ ! -e "$temp_root/generated/.eth2qs-withdrawal-manifest" ]]
@@ -455,8 +455,8 @@ test_change_prepare_skips_0x01_already() {
         --beacon-url http://127.0.0.1:5052 \
         --force-online --dry-run 2>&1)"
 
-    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
-    if printf '%s\n' "$output" | grep -q "Would affect"; then return 1; fi
+    grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping." <<< "$output"
+    if grep -q "Would affect" <<< "$output"; then return 1; fi
     assert_file_empty "$deposit_log"
 
     rm -rf "$temp_root"
@@ -495,7 +495,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "validator_indices mismatch"
+    grep -q "validator_indices mismatch" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -533,7 +533,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "incorrect EIP-55 checksum"
+    grep -q "incorrect EIP-55 checksum" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -578,7 +578,7 @@ test_change_submit_verifies_every_message_address() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "does not match"
+    grep -q "does not match" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -605,7 +605,7 @@ test_change_submit_verifies_every_record_checksum() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "incorrect EIP-55 checksum"
+    grep -q "incorrect EIP-55 checksum" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -644,7 +644,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "incorrect EIP-55 checksum"
+    grep -q "incorrect EIP-55 checksum" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -681,8 +681,8 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "stdin is closed"
-    printf '%s\n' "$output" | grep -q "Re-run with --yes"
+    grep -q "stdin is closed" <<< "$output"
+    grep -q "Re-run with --yes" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -719,7 +719,7 @@ JSONEOF
     set -e
 
     [[ $rc -eq 0 ]]
-    printf '%s\n' "$output" | grep -q "Submission aborted"
+    grep -q "Submission aborted" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -748,8 +748,8 @@ EOF
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052)"
 
-    printf '%s\n' "$output" | grep -qF "EIP-55 verified): 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
-    printf '%s\n' "$output" | grep -q "Would affect 1 validator(s): 101"
+    grep -qF "EIP-55 verified): 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed" <<< "$output"
+    grep -q "Would affect 1 validator(s): 101" <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -776,7 +776,7 @@ test_online_guard_refuses_networked_generate() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine."
+    grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine." <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -800,7 +800,7 @@ test_force_online_bypasses_guard() {
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052)"
 
-    printf '%s\n' "$output" | grep -q "Dry run: no files will be written or submitted."
+    grep -q "Dry run: no files will be written or submitted." <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -837,7 +837,7 @@ JSONEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "not in manifest selection"
+    grep -q "not in manifest selection" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -869,7 +869,7 @@ EOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine."
+    grep -q "Refusing to generate signed BLS-to-execution messages on a networked machine." <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -905,7 +905,7 @@ PYEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "validator_index 102 is missing"
+    grep -q "validator_index 102 is missing" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -942,7 +942,7 @@ PYEOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Duplicate validator_index 101"
+    grep -q "Duplicate validator_index 101" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"
@@ -970,7 +970,7 @@ test_generate_fails_on_partial_batch() {
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "validator_index 103 is missing"
+    grep -q "validator_index 103 is missing" <<< "$output"
     [[ ! -e "$out_dir/.eth2qs-withdrawal-manifest" ]]
 
     rm -rf "$temp_root"
@@ -993,7 +993,7 @@ _sign() {
 _nothing_signed() {
     [[ $SIGN_RC -ne 0 ]]
     [[ -z "$(find "$1/generated" -name '*.json' -print 2>/dev/null)" ]]
-    if printf '%s\n' "$SIGN_OUTPUT" | grep -qE 'abandon|about'; then return 1; fi
+    if grep -qE 'abandon|about' <<< "$SIGN_OUTPUT"; then return 1; fi
 }
 
 # shellcheck disable=SC2317
@@ -1010,7 +1010,7 @@ test_sign_stops_before_sending_words() {
     temp_root="$(setup_fake_env)"
     MOCK_VERSION=2.0.0 _sign "$temp_root" ""
     _nothing_signed "$temp_root"
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "needs ethstaker-deposit-cli 1.4.0"
+    grep -q "needs ethstaker-deposit-cli 1.4.0" <<< "$SIGN_OUTPUT"
     assert_file_empty "$temp_root/mnemonic.stdin.log"
     rm -rf "$temp_root"
 }
@@ -1024,7 +1024,7 @@ test_sign_failures_never_show_words() {
         _nothing_signed "$temp_root"
         rm -rf "$temp_root"
     done
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "wrong mnemonic, or wrong --key-index"
+    grep -q "wrong mnemonic, or wrong --key-index" <<< "$SIGN_OUTPUT"
 }
 
 # shellcheck disable=SC2317
@@ -1085,13 +1085,13 @@ test_one_validator_first_with_its_key_number() {
     _sign "$temp_root" "" --credential-type all --validator-index 101 --key-index 2 \
         --deposit-tool deposit-sh
     [[ $SIGN_RC -eq 0 ]]
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "Validator indices 101, key numbers from 2"
+    grep -q "Validator indices 101, key numbers from 2" <<< "$SIGN_OUTPUT"
     rm -rf "$temp_root"
 
     temp_root="$(setup_fake_env)"
     _sign "$temp_root" "" --validator-index 999
     _nothing_signed "$temp_root"
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "not in the selected validators: 999"
+    grep -q "not in the selected validators: 999" <<< "$SIGN_OUTPUT"
     rm -rf "$temp_root"
 }
 
@@ -1101,7 +1101,7 @@ test_stops_on_unknown_prompt_after_pause() {
     temp_root="$(setup_fake_env)"
     _sign "$temp_root" unknown-after-pause
     _nothing_signed "$temp_root"
-    printf '%s\n' "$SIGN_OUTPUT" | grep -q "waiting at a prompt this helper does not know"
+    grep -q "waiting at a prompt this helper does not know" <<< "$SIGN_OUTPUT"
     rm -rf "$temp_root"
 }
 
@@ -1123,7 +1123,7 @@ test_generate_skips_already_0x01_validator() {
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052 2>&1)"
 
-    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
+    grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping." <<< "$output"
     assert_contains "--validator_indices=101,103" "$deposit_log"
     python3 - "$out_dir/bls_to_execution_change-1700000000.json" <<'PYEOF'
 import json, sys
@@ -1163,7 +1163,7 @@ test_submit_all_matches_generate_that_skipped_0x01() {
         --deposit-tool deposit-sh \
         --beacon-url http://127.0.0.1:5052 2>&1)"
 
-    printf '%s\n' "$output" | grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping."
+    grep -q "Validator 102 is already 0x01 (withdrawal address 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb); skipping." <<< "$output"
     assert_contains "/eth/v1/beacon/pool/bls_to_execution_changes" "$curl_log"
 
     rm -rf "$temp_root"
@@ -1227,9 +1227,9 @@ EOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "Accepted bls_to_execution_change-1700000000.json: 2 change(s) into the pool (not yet applied on chain); 1 rejected (HTTP 400)"
-    printf '%s\n' "$output" | grep -q "Rejected validator 102: validator already 0x01"
-    printf '%s\n' "$output" | grep -q "Submission summary: 2 accepted into the pool (not yet applied on chain), 1 rejected."
+    grep -q "Accepted bls_to_execution_change-1700000000.json: 2 change(s) into the pool (not yet applied on chain); 1 rejected (HTTP 400)" <<< "$output"
+    grep -q "Rejected validator 102: validator already 0x01" <<< "$output"
+    grep -q "Submission summary: 2 accepted into the pool (not yet applied on chain), 1 rejected." <<< "$output"
 
     set +e
     output="$(MOCK_CURL_LOG="$curl_log" MOCK_COUNT_FILE="$count_file" PATH="$temp_root/bin:$PATH" \
@@ -1244,7 +1244,7 @@ EOF
     set -e
 
     [[ $rc -eq 0 ]]
-    printf '%s\n' "$output" | grep -q "Submission summary: 3 accepted into the pool (not yet applied on chain), 0 rejected."
+    grep -q "Submission summary: 3 accepted into the pool (not yet applied on chain), 0 rejected." <<< "$output"
 
     rm -rf "$temp_root"
 }
@@ -1317,7 +1317,7 @@ EOF
     set -e
 
     [[ $rc -ne 0 ]]
-    printf '%s\n' "$output" | grep -q "is_syncing=true"
+    grep -q "is_syncing=true" <<< "$output"
     assert_file_empty "$curl_log"
 
     rm -rf "$temp_root"

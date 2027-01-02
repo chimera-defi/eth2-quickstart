@@ -212,7 +212,8 @@ EOF
     [[ "$send_line" == *"--keystore "* ]]
     [[ "$send_line" == *"--password-file "* ]]
     [[ "$send_line" != *"--private-key"* ]]
-    if printf '%s\n' "$output" | grep -E '^\+' | grep -Fq "$priv_key"; then
+    # No grep -q pipeline here: under pipefail its SIGPIPE would hide a leak.
+    if [[ "$(grep -E '^\+' <<< "$output")" == *"$priv_key"* ]]; then
         echo "bash -x trace leaked the private key"
         return 1
     fi
