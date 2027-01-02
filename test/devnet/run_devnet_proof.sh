@@ -1,6 +1,7 @@
 #!/bin/bash
 # Local devnet proof: 0x00 -> 0x01 -> 0x02 with eth2-quickstart scripts.
 # One command from scratch:  bash test/devnet/run_devnet_proof.sh
+# EL=nethermind bash test/devnet/run_devnet_proof.sh runs Nethermind instead of geth (default).
 # Throwaway mnemonic; every listener is on 127.0.0.1; nothing touches a public chain.
 set -euo pipefail
 
@@ -15,6 +16,11 @@ export PATH="$HOME/bin:$TOOLS:$PATH"
 # geth-linux-amd64-1.17.12-d3ba1c85.tar.gz tarball fetched below.
 GETH_SHA256="c84243530124d1c155a1e66d534c343f2cb07d8ead69f962abe0c0107e6a9f8f"
 GETH_URL="https://gethstore.blob.core.windows.net/builds/geth-linux-amd64-1.17.12-d3ba1c85.tar.gz"
+EL="${EL:-geth}" # execution client: geth or nethermind
+case "$EL" in geth|nethermind) ;; *) echo "EL must be geth or nethermind, not $EL"; exit 2 ;; esac
+# sha256 of the linux-x64 zip on github.com/NethermindEth/nethermind/releases/tag/2.3.0
+NETHERMIND_SHA256="be8eb5b61df7f2fa9d8768ce8f412de9c12afb24f3484a44ff824ed9d3c4bfe1"
+NETHERMIND_URL="https://github.com/NethermindEth/nethermind/releases/download/2.3.0/nethermind-2.3.0-8b187c8c-linux-x64.zip"
 PRYSM_VER="v7.5.0"
 DEPOSIT_URL="https://github.com/ethstaker/ethstaker-deposit-cli/releases/download/v1.4.0/ethstaker_deposit-cli-f5bb1fa-linux-amd64.tar.gz"
 DEPOSIT_SHA="f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95"
@@ -45,6 +51,12 @@ verify_sha() { echo "$2  $1" | sha256sum -c -; }
 verify_sha geth.tar.gz "$GETH_SHA256"
 [ -x geth-linux-amd64-1.17.12-d3ba1c85/geth ] || tar xzf geth.tar.gz
 GETH="$TOOLS/geth-linux-amd64-1.17.12-d3ba1c85/geth"
+
+if [ "$EL" = nethermind ]; then
+  [ -f nethermind.zip ] || fetch "$NETHERMIND_URL" nethermind.zip
+  verify_sha nethermind.zip "$NETHERMIND_SHA256"
+  [ -x nethermind/nethermind ] || { python3 -m zipfile -e nethermind.zip nethermind; chmod +x nethermind/nethermind; }
+fi
 
 [ -f deposit.tar.gz ] || fetch "$DEPOSIT_URL" deposit.tar.gz
 verify_sha deposit.tar.gz "$DEPOSIT_SHA"
@@ -193,15 +205,22 @@ DEPOSIT_NETWORK_ID: 424242
 TERMINAL_TOTAL_DIFFICULTY: 0
 EOF
 
+# Nethermind takes a minute or more to start on a busy host; keep genesis ahead of it.
+GENESIS_DELAY=10; [ "$EL" = geth ] || GENESIS_DELAY=180
 "$HOME/prysm/prysm.sh" prysmctl testnet generate-genesis --chain-config-file "$DEVNET/config.yaml" \
   --deposit-json-file "$DEVNET"/deposits/deposit_data-*.json --num-validators 0 \
   --geth-genesis-json-in "$DEVNET/genesis.json" --geth-genesis-json-out "$DEVNET/genesis.json" \
-  --output-ssz "$DEVNET/genesis.ssz" --fork electra --genesis-time-delay 10 > "$DEVNET/genesis.log" 2>&1
+  --output-ssz "$DEVNET/genesis.ssz" --fork electra --genesis-time-delay "$GENESIS_DELAY" > "$DEVNET/genesis.log" 2>&1
 GVR="$(python3 -c "import json;print(json.load(open('$DEVNET/genesis.json'))['config'].get('genesisValidatorsRoot',''))" 2>/dev/null || true)"
 
 cat > "$HOME/bin/deposit" <<EOF
 #!/bin/bash
-ARGS=("\$@")
+ARGS=()
+for a in "\$@"; do
+  # The deposit CLI has no chain called devnet; the setting added below decides the signing domain.
+  [ "\$a" = "--chain=devnet" ] && a="--chain=mainnet"
+  ARGS+=("\$a")
+done
 for a in "\$@"; do
   if [ "\$a" = "generate-bls-to-execution-change" ]; then
     ARGS+=(--devnet_chain_setting='{"network_name":"devnet","genesis_fork_version":"0x20000099","exit_fork_version":"0x40000099","genesis_validator_root":"$(curl -sS http://127.0.0.1:3500/eth/v1/beacon/genesis | jq -r .data.genesis_validators_root 2>/dev/null || echo 0x0000000000000000000000000000000000000000000000000000000000000000)","multiplier":1,"min_activation_amount":32,"min_deposit_amount":1}')
@@ -211,7 +230,10 @@ exec "$DEPOSIT" "\${ARGS[@]}"
 EOF
 # The wrapper needs the genesis root once the beacon node is up; rewritten after startup.
 
-# --- start geth + Prysm ---
+# --- start the execution client + Prysm ---
+rpc() { curl -sS -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}" http://127.0.0.1:8545 | jq -r .result; }
+wait_rpc() { for _ in $(seq 1 150); do rpc eth_chainId '[]' >/dev/null 2>&1 && return 0; sleep 2; done; echo "FAIL: no JSON-RPC from the execution client"; return 1; }
+genesis_hash() { rpc eth_getBlockByNumber '["0x0",false]' | jq -r .hash; }
 "$GETH" --datadir "$DEVNET/gethdata" init "$DEVNET/genesis.json" > "$DEVNET/geth_init.log" 2>&1
 # geth has no flag for the peer-to-peer listen address; a config file keeps it on localhost.
 printf '[Node.P2P]\nListenAddr = "127.0.0.1:30303"\n' > "$DEVNET/geth.toml"
@@ -221,6 +243,39 @@ printf '[Node.P2P]\nListenAddr = "127.0.0.1:30303"\n' > "$DEVNET/geth.toml"
   --miner.gasprice 1 > "$DEVNET/geth.log" 2>&1 &
 PIDS+=($!); GETH_PID=$!
 sleep 2
+
+if [ "$EL" = nethermind ]; then
+  # geth only supplies the reference genesis hash here, then makes way for Nethermind.
+  wait_rpc
+  GETH_GENESIS="$(genesis_hash)"
+  kill "$GETH_PID"; wait "$GETH_PID" || true
+  PIDS=()
+  # Nethermind loads the geth-style genesis.json itself but wants 0x on the account addresses.
+  python3 - "$DEVNET/genesis.json" "$DEVNET/genesis.nethermind.json" <<'PY'
+import json, sys
+g = json.load(open(sys.argv[1]))
+g['alloc'] = {'0x' + k.removeprefix('0x'): v for k, v in g['alloc'].items()}
+json.dump(g, open(sys.argv[2], 'w'), indent=1)
+PY
+  "$TOOLS/nethermind/nethermind" --config none --data-dir "$DEVNET/nethermind" --Init.ChainSpecPath "$DEVNET/genesis.nethermind.json" \
+    --JsonRpc.Enabled true --JsonRpc.Host 127.0.0.1 --JsonRpc.Port 8545 --JsonRpc.EngineHost 127.0.0.1 --JsonRpc.EnginePort 8551 \
+    --JsonRpc.JwtSecretFile "$HOME/secrets/jwt.hex" --Network.LocalIp 127.0.0.1 --Network.ExternalIp 127.0.0.1 \
+    --Network.EnableExternalIpResolution false --Network.P2PPort 30303 --Network.DiscoveryPort 30303 \
+    --Init.DiscoveryEnabled false --Init.PeerManagerEnabled false --Blocks.MinGasPrice 1 > "$DEVNET/nethermind.log" 2>&1 &
+  PIDS+=($!)
+  wait_rpc
+  rpc web3_clientVersion '[]'
+  NM_GENESIS="$(genesis_hash)"
+  echo "genesis hash: geth $GETH_GENESIS, nethermind $NM_GENESIS"
+  [[ "$GETH_GENESIS" == 0x* && "$NM_GENESIS" == "$GETH_GENESIS" ]] || { echo "FAIL: genesis hash differs"; exit 1; }
+  # Pectra system contracts (EIP-2935, 4788, 7002, 7251) in the genesis block.
+  for a in 0x0000F90827F1C53a10cb7A02335B175320002935 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02 \
+    0x00000961Ef480Eb55e80D19ad83579A64c007002 "$CONTRACT"; do
+    code="$(rpc eth_getCode "[\"$a\",\"0x0\"]")"
+    [[ "$code" == 0x?* ]] || { echo "FAIL: no code at $a in genesis"; exit 1; }
+    echo "system contract $a: $(( (${#code} - 2) / 2 )) bytes at block 0"
+  done
+fi
 
 "$HOME/prysm/prysm.sh" beacon-chain --chain-config-file "$DEVNET/config.yaml" --genesis-state "$DEVNET/genesis.ssz" \
   --datadir "$DEVNET/beacondata" --bootstrap-node= --min-sync-peers=0 --contract-deployment-block=0 \
@@ -268,12 +323,53 @@ VWC="$ROOT/install/utils/validator_withdrawal_changes.sh"
 VM="$ROOT/install/utils/validator_manage.sh"
 wait_for_slot 4
 
-echo "=== (a) validator_withdrawal_changes.sh --generate / --submit (validator 0) ==="
-rm -rf "$DEVNET/vwc_out"
-"$VWC" --generate --force-online --validator-index 0 --key-index 0 --withdrawal-address "$WITHDRAWAL_ADDR" \
-  --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_out"
-"$VWC" --submit --yes --validator-index 0 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_out"
-wait_cred 0 0x01
+export CONSOLIDATION_CHAIN=devnet CONSOLIDATION_CONTRACT="$CONTRACT"
+EQ="$ROOT/scripts/eth2qs.sh"
+upgrade() { "$EQ" credentials upgrade --validator-index "$@" --wait-minutes 5; }
+val_field() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1" | jq -r ".data.$2"; }
+T0=$SECONDS
+step() { echo "[guided +$((SECONDS - T0))s] $*"; }
+
+echo "=== (a) guided path: credentials upgrade, validator 0 (0x00 -> 0x01 -> 0x02) ==="
+step "first run, no signed change yet"
+rc=0; out=$(upgrade 0 --withdrawal-address "$WITHDRAWAL_ADDR" 2>&1) || rc=$?
+echo "$out"
+[[ "$rc" -eq 3 ]] || { echo "FAIL: expected exit 3 (waiting), got $rc"; exit 1; }
+grep 'signed with your mnemonic on an offline computer' <<< "$out" >/dev/null
+step "sign the change (the offline computer's part)"
+"$ROOT/install/utils/validator_list.sh" --json > "$DEVNET/inventory0.json"
+sign_change() { # validator index
+  "$EQ" credentials change-prepare --force-online --chain devnet --validators-json "$DEVNET/inventory0.json" \
+    --validator-index "$1" --key-index "$1" --withdrawal-address "$WITHDRAWAL_ADDR" \
+    --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/changes-$1"
+}
+sign_change 0
+step "submit the change, then wait for the chain to read 0x01"
+upgrade 0 --withdrawal-address "$WITHDRAWAL_ADDR" --changes-dir "$DEVNET/changes-0" --yes --own-wallet \
+  > "$DEVNET/upgrade0.log" 2>&1 &
+UPGRADE_PID=$!; PIDS+=("$UPGRADE_PID")
+line=""
+for _ in $(seq 1 150); do
+  line="$(sed -n 's/^ *\(cast send .* --ledger --rpc-url <YOUR_MAINNET_RPC>\)$/\1/p' "$DEVNET/upgrade0.log")"
+  [[ -n "$line" ]] && break
+  kill -0 "$UPGRADE_PID" 2>/dev/null || break
+  sleep 2
+done
+[[ -n "$line" ]] || { cat "$DEVNET/upgrade0.log"; echo "FAIL: no transaction for the own wallet was printed"; exit 1; }
+[[ "$(val_field 0 validator.withdrawal_credentials)" == 0x01* ]] || { echo "FAIL: the switch was offered before 0x01"; exit 1; }
+step "chain reads 0x01; send the printed fields from a separate cast (stands in for the wallet)"
+line="${line/--ledger/--private-key $WITHDRAWAL_PK}"
+line="${line/<YOUR_MAINNET_RPC>/http://127.0.0.1:8545}"
+read -r -a send <<< "$line"
+timeout 60 "${send[@]}" > "$DEVNET/switch_receipt.txt"
+grep -E '^(status|gasUsed)' "$DEVNET/switch_receipt.txt"
+rc=0; wait "$UPGRADE_PID" || rc=$?
+cat "$DEVNET/upgrade0.log"
+[[ "$rc" -eq 0 ]] || { echo "FAIL: upgrade exited $rc"; exit 1; }
+step "done: upgrade read 0x02 back"
+grep '^Validator 0: credentials 0x02' "$DEVNET/upgrade0.log" >/dev/null
+echo "-- rerun on a finished validator --"
+upgrade 0 | grep '^Validator 0: credentials 0x02'
 
 echo "=== (b) prysmctl validator withdraw by hand (validator 1) ==="
 rm -rf "$HOME/prysm/btec"; mkdir -p "$HOME/prysm/btec"
@@ -285,14 +381,11 @@ wait_cred 1 0x01
 echo "=== (c) on-chain withdrawal credentials ==="
 for i in 0 1; do curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$i" | jq -r '"validator '"$i"': \(.data.validator.withdrawal_credentials)"'; done
 
-echo "=== (d) 0x01 -> 0x02 self-consolidation and merge ==="
-export CONSOLIDATION_CHAIN=devnet CONSOLIDATION_CONTRACT="$CONTRACT"
+echo "=== (d) merge validator 1 into validator 0 ==="
 # The mnemonic is new each run: read the pubkeys from the chain by validator index.
-pubkey_of() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1" | jq -r .data.validator.pubkey; }
+pubkey_of() { val_field "$1" validator.pubkey; }
 PK0="$(pubkey_of 0)"
 PK1="$(pubkey_of 1)"
-printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --source-pubkey "$PK0" --target-pubkey "$PK0" --yes
-wait_cred 0 0x02
 # A merge is ignored unless the source has been active for SHARD_COMMITTEE_PERIOD (4 epochs here):
 # the tool must refuse it before then, and send it after.
 merge() { printf '%s\n' "$WITHDRAWAL_PK" | "$VM" --consolidate --beacon-url http://127.0.0.1:3500 --source-pubkey "$PK1" --target-pubkey "$PK0" --yes; }
@@ -385,6 +478,22 @@ fi
 grep 'That key is for' <<< "$out"
 sleep 10
 curl -sS http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/2 | jq -r '"validator 2 after wrong-key consolidation: cred=\(.data.validator.withdrawal_credentials) status=\(.data.status)"'
+echo "=== (f) guided path with a pasted key (validator 5), and hardware wallets with no device ==="
+sign_change 5
+T0=$SECONDS
+step "one run: submit, wait for 0x01, confirm, paste the key, wait for 0x02"
+rc=0; out=$(printf 'yes\n%s\n' "$WITHDRAWAL_PK" |
+  upgrade 5 --withdrawal-address "$WITHDRAWAL_ADDR" --changes-dir "$DEVNET/changes-5" --yes 2>&1) || rc=$?
+echo "$out"
+[[ "$rc" -eq 0 ]] || { echo "FAIL: upgrade exited $rc"; exit 1; }
+step "done"
+grep '^Validator 5: credentials 0x02' <<< "$out" >/dev/null
+for device in ledger trezor; do
+  rc=0; out=$(printf 'yes\n' | upgrade 3 "--$device" 2>&1) || rc=$?
+  [[ "$rc" -eq 1 ]] || { echo "$out"; echo "FAIL: --$device with no device exited $rc"; exit 1; }
+  grep -E "Could not connect to|Could not read the $device" <<< "$out"
+done
+
 echo "=== final assertions ==="
 state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$1"; }
 [[ "$(state 0 | jq -r .data.validator.withdrawal_credentials)" == 0x02* ]]
@@ -392,5 +501,6 @@ state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$
 [[ "$(state 1 | jq -r .data.status)" == withdrawal_* ]]
 [[ "$(state 2 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
 [[ "$(state 3 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
-echo "PASS: 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal"
+[[ "$(state 5 | jq -r .data.validator.withdrawal_credentials)" == 0x02* ]]
+echo "PASS: guided 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=$EL)"
 echo "=== done ==="

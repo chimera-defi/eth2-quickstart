@@ -45,9 +45,61 @@ SRC_PUBKEY=""
 TGT_PUBKEY=""
 EL_RPC="${EL_RPC:-http://127.0.0.1:8545}"
 AUTO_YES=false
+# Who signs a consolidation: ledger, trezor, own-wallet or paste-key. Empty asks
+# on a terminal and means paste-key otherwise.
+SIGNER=""
+MNEMONIC_INDEX=""
+HD_PATH=""
+WAIT_MINUTES=""
+# Set by callers that source this file (validator_upgrade.sh).
+VALIDATORS_DATA_FILE=""
+SWITCH_NOTE=""
+# What cmd_consolidate did: sent, handed-off (own wallet) or nothing.
+CONSOLIDATE_OUTCOME="nothing"
+
+# Reads one signer flag from "$@". Returns 1 if $1 is not one of them; otherwise
+# sets SIGNER_FLAG_ARGS to the number of arguments used.
+parse_signer_flag() {
+    case "$1" in
+        --ledger|--trezor|--own-wallet|--paste-key)
+            if [[ -n "$SIGNER" && "$SIGNER" != "${1#--}" ]]; then
+                echo "Choose only one of --ledger, --trezor, --own-wallet, --paste-key" >&2
+                exit 1
+            fi
+            SIGNER="${1#--}"
+            SIGNER_FLAG_ARGS=1
+            ;;
+        --mnemonic-index|--wait-minutes)
+            [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || { echo "$1 takes a number" >&2; exit 1; }
+            if [[ "$1" == "--mnemonic-index" ]]; then MNEMONIC_INDEX="$2"; else WAIT_MINUTES="$2"; fi
+            SIGNER_FLAG_ARGS=2
+            ;;
+        --hd-path)
+            [[ $# -ge 2 && -n "$2" ]] || { echo "Missing value for $1" >&2; exit 1; }
+            HD_PATH="$2"
+            SIGNER_FLAG_ARGS=2
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+check_signer_flags() {
+    if [[ -n "$MNEMONIC_INDEX$HD_PATH" && "$SIGNER" != "ledger" && "$SIGNER" != "trezor" ]]; then
+        echo "--mnemonic-index and --hd-path need --ledger or --trezor" >&2
+        exit 1
+    fi
+    if [[ -n "$MNEMONIC_INDEX" && -n "$HD_PATH" ]]; then
+        echo "Use --mnemonic-index or --hd-path, not both" >&2
+        exit 1
+    fi
+}
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     while [[ $# -gt 0 ]]; do
+        if parse_signer_flag "$@"; then
+            shift "$SIGNER_FLAG_ARGS"
+            continue
+        fi
         case "$1" in
             --exit)          ACTION="exit" ;;
             --consolidate)   ACTION="consolidate" ;;
@@ -70,6 +122,14 @@ Options:
   --el-rpc <URL>             Execution layer RPC (default: http://127.0.0.1:8545)
   --beacon-url <URL>         Beacon API (default: the local consensus client's port)
   --yes                      Skip the confirmation prompt (for scripted submit)
+  --own-wallet               Send nothing: print what to send from your own wallet,
+                             then (for a 0x02 switch) wait until the chain shows it
+  --ledger | --trezor        Sign with a hardware wallet plugged into this computer
+  --paste-key                Paste the withdrawal key (temporary keystore)
+  --mnemonic-index <N>       Hardware wallet account number (default: try 0-9)
+  --hd-path <PATH>           Hardware wallet derivation path
+  --wait-minutes <N>         Wait for 0x02 after a switch (--own-wallet default: 60;
+                             exit 3 if not seen in time)
   --help                     Show this help
 
 Passing the same pubkey to --source-pubkey and --target-pubkey performs a valid
@@ -84,6 +144,7 @@ EOF
         esac
         shift
     done
+    check_signer_flags
 fi
 
 resolve_prysm_beacon_rpc_provider() {
@@ -112,6 +173,11 @@ resolve_prysm_beacon_rpc_provider() {
 # Returns 1 if no local validators found.
 load_local_validators() {
     local out_file="$1"
+
+    if [[ -n "$VALIDATORS_DATA_FILE" ]]; then
+        cp "$VALIDATORS_DATA_FILE" "$out_file" || return 2
+        return 0
+    fi
 
     if [[ ! -x "$SCRIPT_DIR/validator_list.sh" ]]; then
         log_error "validator_list.sh not found or not executable at $SCRIPT_DIR"
@@ -735,7 +801,115 @@ PYEOF
     printf '%s\n' "$keystore_path"
 }
 
+# =============================================================================
+# SIGNERS AND WAITING
+# =============================================================================
+
+# Prints the beacon node's row for a validator (index or pubkey) as JSON.
+fetch_validator() {
+    curl -sf --max-time 15 "$1/eth/v1/beacon/states/head/validators/$2" 2>/dev/null |
+        python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["data"]))' 2>/dev/null
+}
+
+# wait_for_credentials <beacon_url> <index|pubkey> <prefix regex> <minutes>
+# Looks every 12 seconds. Returns 3 if the credentials never matched.
+wait_for_credentials() {
+    local tries=$((10#$4 * 5)) cred
+    log_info "Waiting up to $4 minute(s) for the beacon chain..."
+    while true; do
+        cred=$(fetch_validator "$1" "$2" |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["validator"]["withdrawal_credentials"])' 2>/dev/null) || cred=""
+        [[ "$cred" =~ ^$3 ]] && return 0
+        ((tries > 0)) || return 3
+        tries=$((tries - 1))
+        sleep 12
+    done
+}
+
+wait_for_switch() {
+    local beacon_url="$1" pubkey="$2" minutes="$3" tx_hash="${4:-}"
+    if wait_for_credentials "$beacon_url" "$pubkey" 0x02 "$minutes"; then
+        log_info "The validator's credentials now read 0x02 (compounding)."
+        return 0
+    fi
+    log_warn "The credentials do not read 0x02 yet. Rerunning checks again."
+    if [[ -n "$tx_hash" ]]; then
+        log_warn "Transaction ${tx_hash} was already sent: rerun with --own-wallet (it only waits), so nothing is sent twice."
+    fi
+    return 3
+}
+
+# Menu for a terminal user who gave no signer flag.
+choose_signer() {
+    local answer=""
+    printf "  How do you want to sign?\n"
+    printf "    1) My own wallet on another computer (hardware or browser wallet)\n"
+    printf "    2) Ledger plugged into this computer\n"
+    printf "    3) Trezor plugged into this computer\n"
+    printf "    4) Paste the private key here\n"
+    read -rp "  Choice [1]: " answer
+    case "${answer:-1}" in
+        1) SIGNER="own-wallet" ;;
+        2) SIGNER="ledger" ;;
+        3) SIGNER="trezor" ;;
+        4) SIGNER="paste-key" ;;
+        *) log_error "Invalid choice: ${answer}. Nothing was sent."; return 1 ;;
+    esac
+}
+
+# Sets HARDWARE_ARGS to the cast flags of the device account whose address is $1.
+find_hardware_account() {
+    local expected="$1" err_file="$2" candidate address
+    local -a candidates=()
+    if [[ -n "$HD_PATH" ]]; then
+        candidates=("--mnemonic-derivation-path=$HD_PATH")
+    elif [[ -n "$MNEMONIC_INDEX" ]]; then
+        candidates=("--mnemonic-index=$MNEMONIC_INDEX")
+    else
+        for candidate in 0 1 2 3 4 5 6 7 8 9; do
+            candidates+=("--mnemonic-index=$candidate")
+        done
+    fi
+    log_info "Reading addresses from the ${SIGNER}..."
+    for candidate in "${candidates[@]}"; do
+        HARDWARE_ARGS=("--${SIGNER}" "${candidate%%=*}" "${candidate#*=}")
+        if ! address=$(cast wallet address "${HARDWARE_ARGS[@]}" 2>"$err_file"); then
+            cat "$err_file" >&2
+            rm -f "$err_file"
+            log_error "Could not read the ${SIGNER}: unlock the device and open the Ethereum app. Nothing was sent."
+            log_error "If the wallet is plugged into another computer, use --own-wallet."
+            return 1
+        fi
+        rm -f "$err_file"
+        [[ "${address,,}" == "${expected,,}" ]] && return 0
+    done
+    log_error "No account on the ${SIGNER} has the withdrawal address ${expected}. Nothing was sent."
+    log_error "Give its derivation path with --hd-path (or its number with --mnemonic-index)."
+    return 1
+}
+
+# --own-wallet: never asks for a key and never sends.
+hand_off_to_own_wallet() {
+    local is_switch="$1" source_address="$2" contract="$3" fee_dec="$4" calldata="$5"
+    printf "\n  Nothing is sent from here. Send it from the wallet that holds %s.\n" "$source_address"
+    if [[ "$is_switch" == "true" ]]; then
+        printf "  Cannot be undone: 0x02 never returns to 0x01. The validator stays active.\n"
+        [[ -z "$SWITCH_NOTE" ]] || printf "  %s\n" "$SWITCH_NOTE"
+        printf "\n  In the browser (the official route):\n"
+        printf "    1. Open https://launchpad.ethereum.org/en/validator-actions\n"
+        printf "    2. Connect the wallet that holds the withdrawal address and select the validator.\n"
+        printf "    3. In the row \"Upgrade account to compounding\" press \"Upgrade account\", then confirm in the wallet.\n"
+    fi
+    printf "\n  Or run this on the computer the hardware wallet is plugged into (--trezor for a Trezor):\n"
+    printf "    cast send %s --value %swei --data %s --from %s --ledger --rpc-url <YOUR_MAINNET_RPC>\n\n" \
+        "$contract" "$fee_dec" "$calldata" "$source_address"
+    if [[ "$is_switch" == "true" ]]; then
+        printf "  If you already sent it, do not send it again: just leave this waiting.\n"
+    fi
+}
+
 cmd_consolidate() {
+    CONSOLIDATE_OUTCOME="nothing"
     local beacon_url
     beacon_url=$(detect_beacon_url)
     local el_rpc="${EL_RPC:-http://127.0.0.1:8545}"
@@ -772,11 +946,9 @@ cmd_consolidate() {
       TX); a merge target needs 0x02. To upgrade 0x01 to 0x02, pick the same
       validator as source and target.
     • A dynamic fee is paid to the consolidation contract.
-    • The withdrawal key is imported into a temporary keystore so it does not
-      appear in the send command line.
-    • To sign with your own wallet (hardware or browser), do not paste a
-      private key: run with --dry-run and send the
-      transaction fields it prints from that wallet.
+    • Signing: --own-wallet (your hardware or browser wallet on another
+      computer; nothing is sent from here), --ledger or --trezor (plugged into
+      this computer), or --paste-key. --dry-run only prints the fields.
 
   Chain    : ${CONSOLIDATION_CHAIN}
   Contract : ${consolidation_contract}
@@ -942,6 +1114,17 @@ EOF
     printf "    Data : %s\n" "$calldata"
     printf "  The fee changes block by block; a value too low for the current fee reverts the transaction.\n"
     printf "\n"
+    local signer="$SIGNER"
+    if [[ "$CONSOLIDATE_DRY_RUN" != "true" && -z "$signer" ]]; then
+        if [[ -t 0 ]]; then
+            choose_signer || return 1
+            signer="$SIGNER"
+        else
+            signer="paste-key"
+        fi
+    fi
+
+    if [[ "$CONSOLIDATE_DRY_RUN" == "true" || "$signer" == "paste-key" ]]; then
     printf "  Command to run (imports the withdrawal key into a temporary keystore):
 
 "
@@ -965,62 +1148,104 @@ EOF
     printf "    keystore and its password file: rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
 
 "
+        printf "\n"
+    fi
 
     if [[ "$CONSOLIDATE_DRY_RUN" == "true" ]]; then
         log_info "Dry run requested. No keystore import or transaction will be sent."
         return 0
     fi
 
+    if [[ "$signer" == "own-wallet" ]]; then
+        hand_off_to_own_wallet "$is_switch" "$source_address" "$consolidation_contract" "$fee_dec" "$calldata"
+        CONSOLIDATE_OUTCOME="handed-off"
+        [[ "$is_switch" == "true" ]] || return 0
+        wait_for_switch "$beacon_url" "$src_pubkey" "${WAIT_MINUTES:-60}" || return $?
+        return 0
+    fi
+
+    local abort_message="Aborted. Nothing was sent."
+    [[ "$signer" != "paste-key" ]] || abort_message="Aborted. Run the temp-keystore flow above manually when ready."
     if [[ "$AUTO_YES" != "true" ]]; then
         if [[ "$is_switch" == "true" ]]; then
-            if ! confirm_destructive "Self-consolidation upgrades ${src_pubkey} from 0x01 to 0x02 credentials." "The validator stays active; only its credentials change."; then
-                log_warn "Aborted. Run the temp-keystore flow above manually when ready."
+            local warning="Cannot be undone: 0x02 never returns to 0x01. The validator stays active."
+            [[ -z "$SWITCH_NOTE" ]] || warning+=$'\n  '"$SWITCH_NOTE"
+            if ! confirm_destructive "Self-consolidation upgrades ${src_pubkey} from 0x01 to 0x02 credentials." "$warning"; then
+                log_warn "$abort_message"
                 return 0
             fi
         else
             if ! confirm_destructive "Consolidation permanently exits the source validator."; then
-                log_warn "Aborted. Run the temp-keystore flow above manually when ready."
+                log_warn "$abort_message"
                 return 0
             fi
         fi
     fi
 
-    { set +x; } 2>/dev/null
-    read -rsp "  Private key of withdrawal address (hidden; imported into a temp keystore): " priv_key
-    printf "
-"
-    if [[ -z "$priv_key" ]]; then
-        log_warn "No private key provided. Aborting."
-        return 0
+    local -a signer_args=()
+    local signer_keystore_dir=""
+    if [[ "$signer" == "paste-key" ]]; then
+        { set +x; } 2>/dev/null
+        local priv_key=""
+        read -rsp "  Private key of withdrawal address (hidden; imported into a temp keystore): " priv_key
+        printf "\n"
+        if [[ -z "$priv_key" ]]; then
+            log_warn "No private key provided. Aborting."
+            return 0
+        fi
+
+        signer_keystore_dir=$(mktemp -d /tmp/vmgr_keystore_XXXXXX) || return 1
+        local signer_password_file
+        signer_password_file="$signer_keystore_dir/password.txt"
+        # shellcheck disable=SC2064
+        trap "rm -rf '$tmpfile' '$signer_keystore_dir'" EXIT
+
+        local signer_keystore_path
+        signer_keystore_path=$(prepare_consolidation_signer "$priv_key" "$signer_keystore_dir" "$signer_password_file") || return 1
+        unset priv_key
+
+        local signer_address
+        if ! signer_address=$(cast wallet address --keystore "${signer_keystore_path}" --password-file "${signer_password_file}"); then
+            log_error "Could not read the address of that key. Nothing was sent."
+            return 1
+        fi
+        if [[ "${signer_address,,}" != "$source_address" ]]; then
+            log_error "That key is for ${signer_address}, but the source validator withdraws to ${source_address}."
+            log_error "The chain would ignore the request and keep the fee. Nothing was sent."
+            return 1
+        fi
+        signer_args=(--keystore "$signer_keystore_path" --password-file "$signer_password_file")
+        log_info "Submitting consolidation transaction via temporary keystore..."
+    else
+        local -a HARDWARE_ARGS=()
+        find_hardware_account "$source_address" "${tmpfile}.err" || return 1
+        signer_args=("${HARDWARE_ARGS[@]}" --from "$source_address")
+        printf "\n  Check on the device screen before approving:\n"
+        printf "    To    : %s (the consolidation contract)\n" "$consolidation_contract"
+        printf "    Value : %s wei\n" "$fee_dec"
+        printf "    Data  : source pubkey %s\n" "$src_pubkey"
+        printf "            followed by target pubkey %s\n" "$tgt_pubkey"
+        if [[ "$signer" == "ledger" ]]; then
+            printf "  If the device rejects the data, turn on blind signing in the Ethereum app.\n"
+        fi
     fi
 
-    local signer_keystore_dir
-    signer_keystore_dir=$(mktemp -d /tmp/vmgr_keystore_XXXXXX)
-    local signer_password_file
-    signer_password_file="$signer_keystore_dir/password.txt"
-    # shellcheck disable=SC2064
-    trap "rm -rf '$tmpfile' '$signer_keystore_dir'" EXIT
-
-    local signer_keystore_path
-    signer_keystore_path=$(prepare_consolidation_signer "$priv_key" "$signer_keystore_dir" "$signer_password_file") || return 1
-
-    local signer_address
-    if ! signer_address=$(cast wallet address --keystore "${signer_keystore_path}" --password-file "${signer_password_file}"); then
-        log_error "Could not read the address of that key. Nothing was sent."
-        return 1
+    local send_output tx_hash receipt_status send_rc=0
+    send_output=$(cast send "${consolidation_contract}" \
+        --value "${fee_dec}wei" \
+        --data "${calldata}" \
+        --rpc-url "${el_rpc}" \
+        "${signer_args[@]}" \
+        --async) || send_rc=$?
+    # The key is not needed again: drop it before reading the receipt or waiting.
+    if [[ -n "$signer_keystore_dir" ]]; then
+        rm -rf "$signer_keystore_dir"
     fi
-    if [[ "${signer_address,,}" != "$source_address" ]]; then
-        log_error "That key is for ${signer_address}, but the source validator withdraws to ${source_address}."
-        log_error "The chain would ignore the request and keep the fee. Nothing was sent."
-        return 1
-    fi
-
-    log_info "Submitting consolidation transaction via temporary keystore..."
-    local send_output tx_hash receipt_status
-    if ! send_output=$(cast send "${consolidation_contract}"         --value "${fee_dec}wei"         --data "${calldata}"         --rpc-url "${el_rpc}"         --keystore "${signer_keystore_path}"         --password-file "${signer_password_file}"         --async); then
+    if [[ "$send_rc" -ne 0 ]]; then
         log_error "cast send failed. Check the sender's recent transactions before sending again."
         return 1
     fi
+    CONSOLIDATE_OUTCOME="sent"
     tx_hash=$(printf '%s\n' "$send_output" | grep -oE '0x[0-9a-fA-F]{64}' | tail -n 1 || true)
     if [[ -z "$tx_hash" ]]; then
         log_error "Could not read the consolidation transaction hash from cast send output. Check the sender's recent transactions before sending again."
@@ -1033,12 +1258,17 @@ EOF
         return 1
     fi
     if [[ "$receipt_status" != "1" ]]; then
+        # shellcheck disable=SC2034 # read by validator_upgrade.sh
+        CONSOLIDATE_OUTCOME="nothing"
         log_error "Transaction ${tx_hash} reverted, so no request was made. Only the gas was spent."
         return 1
     fi
 
     if [[ "$is_switch" == "true" ]]; then
         log_info "Transaction ${tx_hash} succeeded. The beacon chain applies the switch later: check that the credentials read 0x02."
+        if [[ -n "$WAIT_MINUTES" ]]; then
+            wait_for_switch "$beacon_url" "$src_pubkey" "$WAIT_MINUTES" "$tx_hash" || return $?
+        fi
     else
         log_info "Transaction ${tx_hash} succeeded. The beacon chain processes the request later: check the source validator for a pending exit."
     fi
