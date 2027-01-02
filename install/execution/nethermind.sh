@@ -26,6 +26,8 @@ get_script_directories
 
 log_installation_start "Nethermind"
 
+require_fee_recipient || exit 1
+
 # Check system requirements. Minimal-history nodes need substantially less disk than
 # full-history nodes; inspect an existing config so reruns keep the right safety margin.
 # Minimal history is ~250-280 GiB at sync but grows ~1.5 GiB/day (~345 GiB after 54 days,
@@ -59,6 +61,11 @@ ARCHIVE_FILE="${DOWNLOAD_URL##*/}"
 
 log_info "Downloading Nethermind..."
 if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "NethermindEth/nethermind" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Nethermind release digest"
+        exit 1
+    fi
     extract_archive "$ARCHIVE_FILE" "$NETHERMIND_DIR" 0
     rm -f "$ARCHIVE_FILE"
 else

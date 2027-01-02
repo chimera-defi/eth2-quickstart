@@ -99,6 +99,7 @@ if [[ "$PHASE" == "1" ]]; then
     docker exec --user root "${DOCKER_EXEC_ENV[@]}" "$CONTAINER_NAME" /workspace/test/ci_test_e2e.sh || exit
 else
     DOCKER_E2E=(-e PHASE=2 -e CI_E2E=true -e DEBIAN_FRONTEND=noninteractive -e DEBIAN_PRIORITY=critical)
+    DOCKER_E2E+=(-e "FEE_RECIPIENT=${FEE_RECIPIENT:-0x000000000000000000000000000000000000dEaD}")
     [[ -n "${E2E_EXECUTION:-}" ]] && DOCKER_E2E+=(-e "E2E_EXECUTION=$E2E_EXECUTION")
     [[ -n "${E2E_CONSENSUS:-}" ]] && DOCKER_E2E+=(-e "E2E_CONSENSUS=$E2E_CONSENSUS")
     [[ -n "${E2E_MEV:-}" ]] && DOCKER_E2E+=(-e "E2E_MEV=$E2E_MEV")

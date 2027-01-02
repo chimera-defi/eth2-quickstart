@@ -19,6 +19,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Lodestar ${GRAFITTI}" | head -c 32)"
 # Start installation
 log_installation_start "Lodestar"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000
@@ -44,6 +46,12 @@ LODESTAR_ARCHIVE="$(basename "${LODESTAR_DOWNLOAD_URL%%\?*}")"
 log_info "Downloading Lodestar binary..."
 if ! download_file "$LODESTAR_DOWNLOAD_URL" "$LODESTAR_ARCHIVE"; then
     log_error "Failed to download Lodestar"
+    exit 1
+fi
+
+if ! verify_github_release_asset_digest "$LODESTAR_ARCHIVE" "ChainSafe/lodestar" "$LODESTAR_ARCHIVE"; then
+    rm -f "$LODESTAR_ARCHIVE"
+    log_error "Failed to verify Lodestar release digest"
     exit 1
 fi
 

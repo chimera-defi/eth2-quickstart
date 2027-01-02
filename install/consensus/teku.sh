@@ -18,6 +18,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Teku ${GRAFITTI}" | head -c 32)"
 
 log_installation_start "Teku"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000
@@ -56,6 +58,11 @@ GITHUB_DOWNLOAD_URL="https://github.com/Consensys/teku/releases/download/${LATES
 
 log_info "Downloading Teku ${LATEST_VERSION}..."
 if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE" || download_file "$GITHUB_DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "ConsenSys/teku" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Teku release digest"
+        exit 1
+    fi
     extract_archive "$ARCHIVE_FILE" "$TEKU_DIR" 1
     rm -f "$ARCHIVE_FILE"
 else

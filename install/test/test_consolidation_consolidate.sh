@@ -24,6 +24,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for v in d.get('validators', []):
     v.setdefault('validator', {})['withdrawal_credentials'] = ('0x02' if v.get('index') == '102' else '0x01') + '00' * 11 + 'ab' * 20
+    v['validator']['activation_epoch'] = '744'  # 256 epochs before the mock head (epoch 1000)
 json.dump(d, open(sys.argv[2], 'w'))
 PY
 
@@ -41,6 +42,13 @@ if [[ "$1 $2" == "wallet address" ]]; then
     [[ "${MOCK_SIGNER:-}" != "fail" ]] || exit 1
     # The fixtures' withdrawal address unless a test sends as someone else.
     echo "${MOCK_SIGNER:-0xABABABABABABABABABABABABABABABABABABABAB}"
+elif [[ "$1" == "send" ]]; then
+    # cast send --async prints only the transaction hash; receipt --json gives status 0x1/0x0.
+    if [[ " $* " == *" --async "* ]]; then
+        echo "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+    fi
+elif [[ "$1" == "receipt" ]]; then
+    echo "{\"status\":\"${MOCK_RECEIPT_STATUS:-0x1}\"}"
 fi
 EOF
 chmod +x "$TMP_DIR/bin/cast"
@@ -61,7 +69,14 @@ run_vm() {
             if [[ "$*" == *eth_chainId* ]]; then
                 echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"$CHAIN_HEX\"}"
             elif [[ "$*" == *eth_call* ]]; then
-                echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0xde0b6b3a7640000\"}"
+                echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"${FEE_HEX-0xde0b6b3a7640000}\"}"
+            elif [[ "$*" == */eth/v1/config/spec ]]; then
+                echo "{\"data\":{\"SLOTS_PER_EPOCH\":\"32\",\"SHARD_COMMITTEE_PERIOD\":\"256\",\"SECONDS_PER_SLOT\":\"12\"}}"
+            elif [[ "$*" == */eth/v1/beacon/headers/head ]]; then
+                echo "{\"data\":{\"header\":{\"message\":{\"slot\":\"${HEAD_SLOT:-32000}\"}}}}"
+            elif [[ "$*" == */pending_partial_withdrawals ]]; then
+                [[ -z "${PENDING_DOWN:-}" ]] || return 22
+                echo "{\"data\":[${PENDING:-}]}"
             else
                 command curl "$@"
             fi
@@ -235,6 +250,47 @@ else
     fail "0x02 source merges into 0x02 target"
 fi
 
+# The chain silently ignores a merge from a source that is too young or still
+# owes a partial withdrawal; the tool must stop instead of sending it.
+MERGE='AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate'
+expect_stop() { # name pattern env...
+    local name="$1" pattern="$2"; shift 2
+    rm -f "$CAST_LOG"
+    if OUT=$(for kv in "$@"; do export "${kv?}"; done; run_vm "0x1" "$MERGE" <<< "0xdeadbeef" 2>&1); then
+        fail "$name (expected non-zero)"
+    elif echo "$OUT" | grep -q "$pattern" && ! grep -q "^send" "$CAST_LOG" 2>/dev/null; then
+        pass "$name"
+    else
+        fail "$name (unexpected output)"
+    fi
+}
+# epoch 999: one short of activation 744 + 256
+expect_stop "source one epoch too young sends nothing" "can be merged from epoch 1000, about 0.1 hours" HEAD_SLOT=31999
+expect_stop "source with a pending partial withdrawal sends nothing" "pending partial withdrawal" 'PENDING={"validator_index":"101","amount":"1","withdrawable_epoch":"9"}'
+expect_stop "unreadable beacon data sends nothing" "Could not ask the beacon node" PENDING_DOWN=1
+expect_stop "contract with no code (fee query returns 0x) sends nothing" "invalid consolidation fee" FEE_HEX=0x
+if HEAD_SLOT=31999 run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK1"'"; cmd_consolidate' </dev/null >/dev/null 2>&1; then
+    pass "a young validator can still switch itself to 0x02"
+else
+    fail "a young validator can still switch itself to 0x02"
+fi
+# The configured network must be the node's: the predeploy address is the same
+# everywhere, so it cannot tell them apart.
+DRY='CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate'
+OTHER='CONSOLIDATION_CHAIN=hoodi; CONSOLIDATION_CONTRACT=0x0000BBdDc7CE488642fb579F8B00f3a590007251; '
+if run_vm "0x88bb0" "$OTHER$DRY" </dev/null >/dev/null 2>&1; then
+    pass "another network with the predeploy address is accepted"
+else
+    fail "another network with the predeploy address is accepted"
+fi
+if OUT=$(run_vm "0x1" "$OTHER$DRY" </dev/null 2>&1); then
+    fail "another network configured on a mainnet node is rejected"
+elif echo "$OUT" | grep -q "the execution layer is mainnet"; then
+    pass "another network configured on a mainnet node is rejected"
+else
+    fail "another network configured on a mainnet node is rejected (unexpected msg)"
+fi
+
 # 11/12. RPC-supplied chainId and fee hex must be treated as data, not Python source
 cat > "$TMP_DIR/inject_curl.py" <<'PYINJECT'
 import json, os, sys
@@ -314,6 +370,81 @@ if [[ $SIGNER_RC -eq 0 && -n "$SIGNER_OUT" && -f "$SIGNER_OUT" && "$SIGNER_OUT" 
     pass "signer import uses a pty and finds suffixless cast keystore"
 else
     fail "signer import uses a pty and finds suffixless cast keystore"
+fi
+
+# 14. Dry-run prints the EIP-7251 transaction fields (From/To/Value/Data)
+rm -f "$CAST_LOG"
+OUT=$(run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1)
+if echo "$OUT" | grep -q "From : 0xabababababababababababababababababababab" \
+   && echo "$OUT" | grep -q "To   : 0x0000BBdDc7CE488642fb579F8B00f3a590007251" \
+   && echo "$OUT" | grep -q "Value: 1000000000000000000 wei (1.000000000000000000 ETH)" \
+   && echo "$OUT" | grep -q "Data : 0x" \
+   && echo "$OUT" | grep -q "send these from your own wallet" \
+   && echo "$OUT" | grep -q "The fee changes block by block; a value too low for the current fee reverts the transaction." \
+   && [[ ! -s "$CAST_LOG" ]]; then
+    pass "dry-run prints From/To/Value/Data for a wallet signer"
+else
+    fail "dry-run prints From/To/Value/Data for a wallet signer"
+fi
+
+# 15. A merge whose withdrawal addresses differ shows both and asks for confirmation
+python3 - "$FIXTURE" "$TMP_DIR/fixture_diff_addr.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for v in d['validators']:
+    if v.get('index') == '102':
+        v['validator']['withdrawal_credentials'] = '0x02' + '00' * 11 + 'cd' * 20
+json.dump(d, open(sys.argv[2], 'w'))
+PY
+rm -f "$CAST_LOG"
+OUT=$(VM_FIXTURE="$TMP_DIR/fixture_diff_addr.json" run_vm "0x1" 'SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; cmd_consolidate' </dev/null 2>&1)
+if echo "$OUT" | grep -q "Withdrawal addresses differ" \
+   && echo "$OUT" | grep -q "Source withdrawal: 0xabababababababababababababababababababab" \
+   && echo "$OUT" | grep -q "Target withdrawal: 0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" \
+   && echo "$OUT" | grep -q "Aborted." \
+   && [[ ! -s "$CAST_LOG" ]]; then
+    pass "merge with differing withdrawal addresses asks for confirmation"
+else
+    fail "merge with differing withdrawal addresses asks for confirmation"
+fi
+
+# 15b. --yes still shows differing addresses, then sends without asking
+rm -f "$CAST_LOG"
+OUT=$(VM_FIXTURE="$TMP_DIR/fixture_diff_addr.json" run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1) || true
+if echo "$OUT" | grep -q "Withdrawal addresses differ" \
+   && echo "$OUT" | grep -q "succeeded. The beacon chain processes the request later"; then
+    pass "--yes merge with differing withdrawal addresses still sends"
+else
+    fail "--yes merge with differing withdrawal addresses still sends"
+fi
+
+# 16. A reverted consolidation transaction is reported as failure
+rm -f "$CAST_LOG"
+OUT=$(MOCK_RECEIPT_STATUS=0x0 run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; confirm_destructive() { return 0; }; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1) || true
+if echo "$OUT" | grep -q "reverted, so no request was made" \
+   && ! echo "$OUT" | grep -q "succeeded"; then
+    pass "reverted consolidation transaction is reported as failure"
+else
+    fail "reverted consolidation transaction is reported as failure"
+fi
+
+rm -f "$CAST_LOG"
+OUT=$(run_vm "0x1" 'AUTO_YES=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK2"'"; confirm_destructive() { return 0; }; prepare_consolidation_signer() { echo "/tmp/mock-ks.json"; }; cmd_consolidate' <<< "0xdeadbeef" 2>&1) || true
+if echo "$OUT" | grep -q "succeeded. The beacon chain processes the request later"; then
+    pass "successful consolidation receipt is reported as success"
+else
+    fail "successful consolidation receipt is reported as success"
+fi
+
+# 17. Self-consolidation does not claim the source validator exits
+rm -f "$CAST_LOG"
+OUT=$(run_vm "0x1" 'CONSOLIDATE_DRY_RUN=true; SRC_PUBKEY="'"$PK1"'"; TGT_PUBKEY="'"$PK1"'"; cmd_consolidate' </dev/null 2>&1)
+if echo "$OUT" | grep -q "Self-consolidation:" \
+   && ! echo "$OUT" | grep -q "Consolidation permanently exits the source validator" \
+   && echo "$OUT" | grep -q "After a merge, the source validator exits automatically."; then
+    pass "self-consolidation wording separates switch from merge"
+else
+    fail "self-consolidation wording separates switch from merge"
 fi
 
 echo "CONSOL: $PASS pass $FAIL fail"

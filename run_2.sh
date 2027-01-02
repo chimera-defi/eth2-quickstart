@@ -135,6 +135,9 @@ if ! check_system_compatibility; then
     log_error "System compatibility check failed"
     exit 1
 fi
+
+# Require a valid fee recipient before installing any client
+require_fee_recipient || exit 1
 log_info "This script will install Ethereum clients and services"
 
 # Install user-level dependencies (Phase 2 -- no sudo apt-get)

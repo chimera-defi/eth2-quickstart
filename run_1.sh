@@ -62,7 +62,7 @@ else
     COLLECTED_KEYS_FILE=$(collect_and_backup_authorized_keys) || true
 fi
 if [[ -z "$COLLECTED_KEYS_FILE" ]] || [[ ! -s "$COLLECTED_KEYS_FILE" ]]; then
-    log_error "CRITICAL: No SSH keys found (root, SUDO_USER, /home/*)"
+    log_error "CRITICAL: No SSH keys found (root, SUDO_USER)"
     log_error "Diagnostics: root_exists=$([[ -f /root/.ssh/authorized_keys ]] && echo yes || echo no) root_size=$([[ -s /root/.ssh/authorized_keys ]] && wc -c < /root/.ssh/authorized_keys || echo 0) SUDO_USER=${SUDO_USER:-unset} CI=${CI:-unset}"
     log_error "Add your key first: ssh-copy-id root@<your-server-ip>"
     log_error "Or if using sudo: ssh-copy-id <your-user>@<your-server-ip>"
@@ -102,7 +102,8 @@ apt autoremove -y || log_warn "Some packages could not be removed"
 log_info "System packages updated"
 
 # Install all system-level dependencies as root (Phase 1)
-# This avoids giving the eth user blanket sudo for apt-get
+# This installs dependencies as root before the operator account is created
+# (the operator account still receives sudo access in setup_secure_user)
 log_info "Installing system dependencies (Phase 1)..."
 chmod +x "$SCRIPT_DIR/install/utils/install_dependencies.sh"
 "$SCRIPT_DIR/install/utils/install_dependencies.sh" --phase1

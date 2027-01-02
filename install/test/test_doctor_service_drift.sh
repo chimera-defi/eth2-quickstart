@@ -19,11 +19,11 @@ setup_fake_repo() {
 
     cat > "$temp_root/exports.sh" <<'EOF'
 #!/bin/bash
-export FEE_RECIPIENT="0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e"
+export FEE_RECIPIENT="0x1111111111111111111111111111111111111111"
 EOF
 
     cat > "$temp_root/config/user_config.env" <<'EOF'
-FEE_RECIPIENT="0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e"
+FEE_RECIPIENT="0x1111111111111111111111111111111111111111"
 EOF
 
     cat > "$temp_root/lib/common_functions.sh" <<'EOF'
@@ -48,6 +48,7 @@ log_warn() { printf '[WARN] %s\n' "$*"; }
 log_error() { printf '[ERROR] %s\n' "$*" >&2; }
 EOF
     sed -n '/^json_escape() {$/,/^}$/p' "$PROJECT_ROOT/lib/common_functions.sh" >> "$temp_root/lib/common_functions.sh"
+    sed -n '/^is_valid_fee_recipient() {$/,/^}$/p' "$PROJECT_ROOT/lib/common_functions.sh" >> "$temp_root/lib/common_functions.sh"
 
     cat > "$temp_root/bin/systemctl" <<'EOF'
 #!/bin/bash

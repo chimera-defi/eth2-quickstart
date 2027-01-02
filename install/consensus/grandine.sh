@@ -19,6 +19,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Grandine ${GRAFITTI}" | head -c 32)"
 # Start installation
 log_installation_start "Grandine"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements
 check_system_requirements 16 1000
@@ -69,6 +71,11 @@ ASSET_FILE="$(basename "${DOWNLOAD_URL%%\?*}")"
 log_info "Downloading Grandine (${GRANDINE_ARCH})..."
 if ! download_file "$DOWNLOAD_URL" "$ASSET_FILE"; then
     log_error "Failed to download Grandine"
+    exit 1
+fi
+if ! verify_github_release_asset_digest "$ASSET_FILE" "grandinetech/grandine" "$ASSET_FILE"; then
+    rm -f "$ASSET_FILE"
+    log_error "Failed to verify Grandine release digest"
     exit 1
 fi
 

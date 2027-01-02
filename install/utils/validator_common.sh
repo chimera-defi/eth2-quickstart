@@ -43,6 +43,10 @@ detect_client() {
 
 # Returns the beacon REST API URL for the detected consensus client.
 detect_beacon_url() {
+    if [[ -n "${BEACON_URL:-}" ]]; then
+        printf '%s\n' "${BEACON_URL%/}"
+        return 0
+    fi
     local exec_start
     exec_start=$(systemctl show cl --property=ExecStart --value 2>/dev/null || true)
     local port="5052"

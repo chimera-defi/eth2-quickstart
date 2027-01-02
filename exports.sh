@@ -50,13 +50,12 @@ export ENABLE_CVE_2026_98432_MITIGATION="${ENABLE_CVE_2026_98432_MITIGATION:-tru
 export SERVER_NAME="rpc.sharedtools.org"
 
 # Validator and beacon-chain settings
-export FEE_RECIPIENT=0xa1feaF41d843d53d0F6bEd86a8cF592cE21C409e
+export FEE_RECIPIENT="${FEE_RECIPIENT:-}"
 export GRAFITTI="SharedStake.org!"
 export MAX_PEERS=100 # You may want to reduce this if you have banwidth restrictions
 export PRYSM_CPURL="https://mainnet-checkpoint-sync.attestant.io"
 # Goerli link if needed for checkpoint sync https://goerli.checkpoint-sync.ethpandaops.io/
 export USE_PRYSM_MODERN=true
-export PRYSM_ALLOW_UNVERIFIED_BINARIES=1
 
 # Host configuration
 export LH='127.0.0.1'  # Local host for execution clients

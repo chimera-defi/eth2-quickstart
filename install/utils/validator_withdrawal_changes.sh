@@ -302,6 +302,47 @@ with open(output_path, 'w') as fh:
 PYEOF
 }
 
+skip_already_0x01_validators() {
+    local selected_file="$1"
+    local skipped_lines
+    skipped_lines=$(python3 - "$selected_file" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+with open(path) as fh:
+    raw = json.load(fh)
+rows = raw.get('validators', [])
+kept = []
+skipped = []
+for row in rows:
+    validator = row.get('validator', {}) if isinstance(row, dict) else {}
+    cred = validator.get('withdrawal_credentials', '') if isinstance(validator, dict) else ''
+    if not isinstance(cred, str):
+        cred = ''
+    if cred.lower().startswith('0x01'):
+        tail = cred[-40:]
+        if len(cred) >= 66 and all(c in '0123456789abcdefABCDEF' for c in tail):
+            address = '0x' + tail
+        else:
+            address = cred
+        skipped.append((str(row.get('index', '?')), address))
+    else:
+        kept.append(row)
+if skipped:
+    raw['validators'] = kept
+    with open(path, 'w') as fh:
+        json.dump(raw, fh, indent=2)
+        fh.write('\n')
+for idx, address in skipped:
+    print(f"{idx}\t{address}")
+PYEOF
+)
+    local idx address
+    while IFS=$'\t' read -r idx address; do
+        [[ -n "$idx" ]] || continue
+        log_info "Validator $idx is already 0x01 (withdrawal address $address); skipping."
+    done <<< "$skipped_lines"
+}
+
 list_json_files() {
     local data_dir="$1"
     if [[ ! -d "$data_dir" ]]; then
@@ -352,6 +393,7 @@ validate_submission_manifest() {
 
     if [[ ! -f "$manifest_path" ]]; then
         log_error "Missing generation manifest in $input_dir. Run --generate first and submit from the generated staging directory."
+        log_error "The manifest is the hidden file $MANIFEST_FILENAME; copying folder/* leaves it behind."
         return 1
     fi
 
@@ -501,9 +543,12 @@ read_file_or_prompt() {
             return 1
         fi
         local mode
-        mode="$(stat -c '%a' "$path" 2>/dev/null || echo 600)"
-        if [[ $((8#$mode & 8#044)) -ne 0 ]]; then
-            log_error "$label file is readable by group/others (mode $mode); chmod 600 $path first" >&2
+        if ! mode="$(stat -c '%a' "$path" 2>/dev/null)"; then
+            log_error "Could not determine permissions of $label file: $path" >&2
+            return 1
+        fi
+        if [[ $((8#$mode & 8#077)) -ne 0 ]]; then
+            log_error "$label file is accessible by group/others (mode $mode); chmod 600 $path first" >&2
             return 1
         fi
         value="$(tr '\r\n' '  ' < "$path")"
@@ -842,6 +887,112 @@ preview_submission() {
     done
 }
 
+_parse_submission_failures() {
+    local response_file="$1"
+    local change_file="$2"
+    python3 - "$response_file" "$change_file" <<'PYEOF'
+import json, sys
+
+response_path, change_path = sys.argv[1:3]
+try:
+    with open(response_path) as fh:
+        body = json.load(fh)
+except Exception:
+    sys.exit(1)
+try:
+    with open(change_path) as fh:
+        changes = json.load(fh)
+except Exception:
+    sys.exit(1)
+items = changes if isinstance(changes, list) else [changes]
+indices = []
+for item in items:
+    msg = item.get('message', item) if isinstance(item, dict) else None
+    if not isinstance(msg, dict):
+        sys.exit(1)
+    idx = msg.get('validator_index')
+    if idx is None or isinstance(idx, bool):
+        sys.exit(1)
+    indices.append(str(idx).strip())
+
+failures = None
+if isinstance(body, list):
+    failures = body
+elif isinstance(body, dict):
+    for key in ('failures', 'errors', 'rejected'):
+        if isinstance(body.get(key), list):
+            failures = body[key]
+            break
+    if failures is None and isinstance(body.get('data'), list):
+        failures = body['data']
+    if failures is None and body and all(str(k).isdigit() for k in body):
+        failures = [{'index': k, 'message': v} for k, v in body.items()]
+if not isinstance(failures, list) or not failures:
+    sys.exit(1)
+
+rejected = {}
+index_set = set(indices)
+for entry in failures:
+    if not isinstance(entry, dict):
+        sys.exit(1)
+    reason = entry.get('message') or entry.get('reason') or entry.get('error')
+    if isinstance(reason, dict):
+        reason = reason.get('message') or json.dumps(reason, sort_keys=True)
+    if not reason:
+        reason = json.dumps(entry, sort_keys=True)
+    reason = str(reason).replace('\t', ' ').replace('\n', ' ')
+    vidx = entry.get('validator_index')
+    if vidx is None and 'index' in entry:
+        raw = entry['index']
+        try:
+            pos = int(raw)
+        except (TypeError, ValueError):
+            pos = None
+        # beacon-APIs spec: "index" is the position in the request array.
+        # Prefer positional mapping; only fall back to treating "index" as a
+        # validator index when it is not a valid position but is in this batch.
+        if pos is not None and 0 <= pos < len(indices):
+            vidx = indices[pos]
+        elif str(raw).strip() in index_set:
+            vidx = str(raw).strip()
+        else:
+            sys.exit(1)
+    if vidx is None or str(vidx).strip() == '' or str(vidx).strip() == '?':
+        sys.exit(1)
+    vidx = str(vidx).strip()
+    # Fail closed if the response references a validator not in this batch.
+    if vidx not in index_set:
+        sys.exit(1)
+    if vidx in rejected:
+        rejected[vidx] += '; ' + reason
+    else:
+        rejected[vidx] = reason
+
+rejected_in_batch = [idx for idx in indices if idx in rejected]
+print('ACCEPTED\t%d' % (len(indices) - len(rejected_in_batch)))
+for vidx in sorted(rejected, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else 0, x)):
+    print('REJECTED\t%s\t%s' % (vidx, rejected[vidx]))
+PYEOF
+}
+
+_beacon_is_syncing() {
+    local beacon_url="$1"
+    local response
+    response=$(curl -sf --max-time 10 "$beacon_url/eth/v1/node/syncing" 2>/dev/null || true)
+    [[ -n "$response" ]] || return 1
+    printf '%s' "$response" | python3 -c '
+import json, sys
+try:
+    payload = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+data = payload.get("data", payload) if isinstance(payload, dict) else {}
+if isinstance(data, dict) and data.get("is_syncing") is True:
+    sys.exit(0)
+sys.exit(1)
+'
+}
+
 submit_changes() {
     local input_dir="$1"
     local beacon_url="$2"
@@ -877,6 +1028,11 @@ PYEOF
         log_error "No validator indices in the manifest. Aborting."
         return 1
     fi
+    if _beacon_is_syncing "$beacon_url"; then
+        log_error "Beacon node reports is_syncing=true at $beacon_url/eth/v1/node/syncing."
+        log_error "Refusing to submit while the node is still syncing."
+        return 1
+    fi
     if [[ "$YES" != true ]]; then
         printf '\n' >&2
         local answer=""
@@ -897,8 +1053,8 @@ PYEOF
     _validate_change_files "$input_dir" "$manifest_indices" "$manifest_address" || return 1
 
     local file
-    local submitted=0
-    local failed=0
+    local accepted_total=0
+    local rejected_total=0
     for file in "${files[@]}"; do
         log_info "Submitting $(basename "$file")"
         local response_file http_code
@@ -911,25 +1067,51 @@ PYEOF
             -w '%{http_code}' \
             "$beacon_url/eth/v1/beacon/pool/bls_to_execution_changes" || true)
 
+        local -a record_indices=()
+        mapfile -t record_indices < <(_file_change_indices "$file" 2>/dev/null || true)
+        local record_count=${#record_indices[@]}
+
         if [[ "$http_code" =~ ^2[0-9][0-9]$ ]]; then
-            submitted=$((submitted + 1))
-            log_info "Accepted $(basename "$file") (HTTP $http_code)"
+            accepted_total=$((accepted_total + record_count))
+            log_info "Accepted $(basename "$file"): $record_count change(s) into the pool (not yet applied on chain) (HTTP $http_code)"
         else
-            failed=$((failed + 1))
-            log_error "Beacon rejected $(basename "$file") (HTTP ${http_code:-none})"
-            if [[ -s "$response_file" ]]; then
-                sed 's/^/  /' "$response_file" >&2
+            local parsed="" parse_rc=0
+            parsed=$(_parse_submission_failures "$response_file" "$file" 2>/dev/null) || parse_rc=$?
+            if [[ "$parse_rc" -eq 0 && -n "$parsed" ]]; then
+                local file_accepted=0 kind a b
+                while IFS=$'\t' read -r kind a b; do
+                    case "$kind" in
+                        ACCEPTED) file_accepted="$a" ;;
+                        REJECTED)
+                            rejected_total=$((rejected_total + 1))
+                            log_error "Rejected validator $a: $b"
+                            ;;
+                    esac
+                done <<< "$parsed"
+                accepted_total=$((accepted_total + file_accepted))
+                local file_rejected=$((record_count - file_accepted))
+                if [[ "$file_accepted" -gt 0 ]]; then
+                    log_info "Accepted $(basename "$file"): $file_accepted change(s) into the pool (not yet applied on chain); $file_rejected rejected (HTTP $http_code)"
+                else
+                    log_error "Beacon rejected $(basename "$file") (HTTP ${http_code:-none}): 0 accepted, $file_rejected rejected."
+                fi
+            else
+                rejected_total=$((rejected_total + record_count))
+                log_error "Beacon rejected $(basename "$file") (HTTP ${http_code:-none}): $record_count change(s) rejected."
+                if [[ -s "$response_file" ]]; then
+                    sed 's/^/  /' "$response_file" >&2
+                fi
             fi
         fi
         rm -f "$response_file"
     done
 
-    if [[ "$failed" -gt 0 ]]; then
-        log_error "Submission summary: $submitted accepted, $failed failed."
+    if [[ "$rejected_total" -gt 0 ]]; then
+        log_error "Submission summary: $accepted_total accepted into the pool (not yet applied on chain), $rejected_total rejected."
         return 1
     fi
 
-    log_info "Submission summary: $submitted accepted, 0 failed."
+    log_info "Submission summary: $accepted_total accepted into the pool (not yet applied on chain), 0 rejected."
 }
 
 main() {
@@ -1031,6 +1213,10 @@ main() {
     fi
 
     filter_inventory_json "$inventory_file" "$selected_file" "$SELECTOR" "$ONLY_INDICES"
+
+    if [[ "$GENERATE" == true ]]; then
+        skip_already_0x01_validators "$selected_file"
+    fi
 
     local client
     client=$(python3 - "$selected_file" <<'PYEOF'

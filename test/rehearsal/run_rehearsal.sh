@@ -132,7 +132,8 @@ case "$1 $2" in
     all="$*"; c="$2"; d=""; while [ $# -gt 0 ]; do [ "$1" = --data ] && d="$2"; shift; done; d="${d#0x}"
     echo "cast send $c ${all#send * }" | sed -E "s/--(password-file|keystore) [^ ]+/--\\1 <redacted-path>/g" >> "$CAST_LOG"
     curl -sf -X POST http://127.0.0.1:19000/__consolidate -d "{\"src\":\"0x${d:0:96}\",\"tgt\":\"0x${d:96:96}\"}" >/dev/null
-    echo "tx sent: status 1 (success)  [fake cast]";;
+    echo "0x$(printf '%064d' 1)";;  # --async prints only the transaction hash
+  "receipt "*) echo '{"status":"0x1"}';;
   *) echo "cast $1 to=$2 ${*:3}" | sed -E 's/--(password-file|keystore) [^ ]+/--\1 <redacted-path>/g' >> "$CAST_LOG";;
 esac
 EOF
@@ -179,14 +180,14 @@ run "$Q" "do" validator withdrawalcredentials --submit --changes-dir "$W/ethdo-c
 step "Step 4: credentials audit (after the change)"
 run "$Q" credentials audit --beacon-url "$BEACON" --pubkeys "$PKS"
 step "Step 5a: consolidate-prepare via validator_manage.sh --consolidate --dry-run (self-upgrade 0x01 -> 0x02)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --dry-run --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --dry-run --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK1" --target-pubkey "$PK1"
 step "Step 5b: consolidate-submit via validator_manage.sh --consolidate (self-upgrade)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK1" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)"
-run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" \
+run "$W/repo/install/utils/validator_manage.sh" --consolidate --el-rpc "$EL" --beacon-url "$BEACON" \
   --source-pubkey "$PK2" --target-pubkey "$PK1" --yes \
   <<< "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 step "Step 6: ethdo passthrough version"

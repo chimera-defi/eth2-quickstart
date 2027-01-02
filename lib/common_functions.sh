@@ -21,11 +21,11 @@ log_info() {
 }
 
 log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
+    echo -e "${YELLOW}[WARN]${NC} $1" >&2
 }
 
 log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+    echo -e "${RED}[ERROR]${NC} $1" >&2
 }
 
 # Check if running as correct user
@@ -114,6 +114,89 @@ is_valid_port() {
     local port="$1"
     [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || return 1
     (( port >= 1 && port <= 65535 ))
+}
+
+# A valid fee recipient is 0x + 40 hex characters and not the zero address.
+is_valid_fee_recipient() {
+    local addr="${1:-}"
+    [[ "$addr" =~ ^0x[0-9a-fA-F]{40}$ ]] || return 1
+    [[ "${addr,,}" != "0x0000000000000000000000000000000000000000" ]]
+}
+
+_save_fee_recipient() {
+    local value="$1"
+    local root config quoted tmp
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    config="$root/config/user_config.env"
+    mkdir -p "$root/config" || return 1
+    quoted="'${value//\'/\'\\\'\'}'"
+    tmp="$(mktemp "${config}.XXXXXX")" || return 1
+    # Each step is checked: callers run this where errexit is off.
+    if [[ -f "$config" ]]; then
+        # grep exits 1 when no line is left to copy, 2 on a real error.
+        grep -vE '^[[:space:]]*(export[[:space:]]+)?FEE_RECIPIENT=' "$config" > "$tmp" || [[ $? -eq 1 ]] ||
+            { rm -f "$tmp"; return 1; }
+        # mktemp makes 0600 and, under sudo, root-owned; keep the file's own owner and mode.
+        chown --reference="$config" "$tmp" 2>/dev/null || true
+        chmod --reference="$config" "$tmp" || { rm -f "$tmp"; return 1; }
+    else
+        { printf '# User Configuration for Eth2 Quick Start\n' > "$tmp" && chmod 644 "$tmp"; } ||
+            { rm -f "$tmp"; return 1; }
+    fi
+    { printf 'export FEE_RECIPIENT=%s\n' "$quoted" >> "$tmp" && mv "$tmp" "$config"; } ||
+        { rm -f "$tmp"; return 1; }
+}
+
+# Ensure FEE_RECIPIENT is a non-zero 0x address. Prompt on a terminal and persist
+# to config/user_config.env; with no terminal, or ETH2_NON_INTERACTIVE set, fail
+# with the exact line to add.
+require_fee_recipient() {
+    local value="${FEE_RECIPIENT:-}"
+    local config input_source="" root
+
+    if is_valid_fee_recipient "$value"; then
+        export FEE_RECIPIENT="$value"
+        return 0
+    fi
+
+    # An unattended run must not wait on a prompt, even with a terminal attached.
+    if [[ ! "${ETH2_NON_INTERACTIVE:-}" =~ ^(1|true|TRUE|yes|YES)$ ]]; then
+        if [[ -t 0 ]]; then
+            input_source="stdin"
+        elif { : < /dev/tty; } 2>/dev/null; then
+            input_source="tty"
+        fi
+    fi
+
+    if [[ -n "$input_source" ]]; then
+        while true; do
+            printf 'Enter your ETH fee recipient address (0x + 40 hex chars, not zero): ' >&2
+            # End of input (Ctrl-D, closed terminal) falls through to the error.
+            if [[ "$input_source" == "tty" ]]; then
+                IFS= read -r value < /dev/tty || break
+            else
+                IFS= read -r value || break
+            fi
+            if is_valid_fee_recipient "$value"; then
+                export FEE_RECIPIENT="$value"
+                if ! _save_fee_recipient "$value"; then
+                    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+                    log_error "Could not save FEE_RECIPIENT to $root/config/user_config.env"
+                    return 1
+                fi
+                return 0
+            fi
+            log_warn "Invalid fee recipient: must be 0x followed by 40 hex characters and not the zero address."
+        done
+        printf '\n' >&2
+    fi
+
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    config="$root/config/user_config.env"
+    log_error "FEE_RECIPIENT is missing or invalid: must be 0x followed by 40 hex characters and not the zero address."
+    log_error "Add this exact line to $config:"
+    printf "export FEE_RECIPIENT='0x<40 hex characters>'\n" >&2
+    return 1
 }
 
 # Detect this host's external/public IPv4 address at install time.
@@ -776,6 +859,105 @@ secure_download() {
     rm -f "$tmp_output" 2>/dev/null || true
     log_error "Failed to download $url after $max_retries attempts"
     return 1
+}
+
+# Verify a downloaded release asset against the release's checksums.txt.
+# Usage: verify_asset_checksum <archive> <checksums_file> <asset_name>
+# Accepts both "<hash>  <name>" and "<hash> *<name>" lines (binary marker).
+verify_asset_checksum() {
+    local archive="$1"
+    local checksums_file="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local expected actual
+
+    if [[ ! -f "$archive" ]]; then
+        log_error "Cannot verify checksum: archive not found: $archive"
+        return 1
+    fi
+    if [[ ! -f "$checksums_file" ]]; then
+        log_error "Cannot verify checksum: checksums file not found: $checksums_file"
+        return 1
+    fi
+
+    expected="$(awk -v f="$asset_name" '$2 == f || $2 == "*" f {print $1; exit}' "$checksums_file")"
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        log_error "No valid checksum entry for $asset_name in $checksums_file"
+        return 1
+    fi
+
+    actual="$(sha256sum "$archive" | awk '{print $1}')"
+    if [[ "$actual" != "$expected" ]]; then
+        log_error "Checksum mismatch for $asset_name (expected $expected, got $actual)"
+        return 1
+    fi
+
+    log_info "Checksum verified for $asset_name"
+    return 0
+}
+
+# Verify a downloaded release asset against an expected sha256 hex digest.
+# Usage: verify_asset_sha256 <archive> <expected_sha256> [asset_name]
+verify_asset_sha256() {
+    local archive="$1"
+    local expected="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local actual
+
+    if [[ ! -f "$archive" ]]; then
+        log_error "Cannot verify checksum: archive not found: $archive"
+        return 1
+    fi
+    if [[ ! "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        log_error "No valid sha256 digest for $asset_name"
+        return 1
+    fi
+
+    actual="$(sha256sum "$archive" | awk '{print $1}')"
+    if [[ "${actual,,}" != "${expected,,}" ]]; then
+        log_error "Checksum mismatch for $asset_name (expected $expected, got $actual)"
+        return 1
+    fi
+
+    log_info "Checksum verified for $asset_name"
+    return 0
+}
+
+# Verify a downloaded release asset against the sha256 digest GitHub publishes
+# for the release asset. Used for releases that do not publish a checksums.txt
+# (Commit-Boost ships sigstore bundles instead).
+# Usage: verify_github_release_asset_digest <archive> <repo> <asset_name>
+verify_github_release_asset_digest() {
+    local archive="$1"
+    local repo="$2"
+    local asset_name="${3:-$(basename "$archive")}"
+    local release_json expected
+
+    release_json="$(github_latest_release_json "$repo" || true)"
+    if [[ -z "$release_json" ]]; then
+        log_error "Cannot verify digest: failed to fetch GitHub release metadata for $repo"
+        return 1
+    fi
+
+    expected="$(printf '%s\n' "$release_json" | python3 -c '
+import json, sys
+name = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for asset in data.get("assets", []):
+    if asset.get("name") == name:
+        digest = asset.get("digest") or ""
+        if digest.startswith("sha256:"):
+            print(digest.split(":", 1)[1])
+        break
+' "$asset_name" 2>/dev/null || true)"
+    if [[ -z "$expected" ]]; then
+        log_error "No sha256 digest for $asset_name in GitHub release metadata for $repo"
+        return 1
+    fi
+
+    verify_asset_sha256 "$archive" "$expected" "$asset_name"
 }
 
 # =============================================================================
@@ -1452,7 +1634,8 @@ _collect_keys_from() {
     fi
 }
 
-# Collect authorized_keys from root, SUDO_USER, and all users with home dirs
+# Collect authorized_keys only from root and SUDO_USER (the operator invoking sudo).
+# Never merge keys from arbitrary local /home/* accounts into the operator key file.
 # Returns path to merged keys file; also creates backup in /root/authorized_keys_backup_*.txt
 # Caller must be root (via require_sudo_or_root)
 collect_and_backup_authorized_keys() {
@@ -1471,26 +1654,6 @@ collect_and_backup_authorized_keys() {
         [[ -z "$sudo_home" ]] && sudo_home="/home/$SUDO_USER"
         _collect_keys_from "$sudo_home/.ssh/authorized_keys" "$SUDO_USER" "$merged_file" key_count sources
     fi
-
-    # 3. Current user (whoami) - may differ from root in containers; getent for home
-    local current_user
-    current_user=$(whoami 2>/dev/null || true)
-    if [[ -n "$current_user" ]]; then
-        local current_home
-        current_home=$(getent passwd "$current_user" 2>/dev/null | cut -d: -f6 || true)
-        [[ -z "$current_home" ]] && current_home="/home/$current_user"
-        _collect_keys_from "$current_home/.ssh/authorized_keys" "$current_user" "$merged_file" key_count sources
-    fi
-
-    # 4. All /home/* users (ubuntu, admin, deploy, etc) - _collect_keys_from dedupes by key
-    local home_dir
-    for home_dir in /home/*/; do
-        [[ -d "$home_dir" ]] || continue
-        local user_name
-        user_name=$(basename "$home_dir")
-        [[ "$user_name" == "root" ]] && continue
-        _collect_keys_from "${home_dir}.ssh/authorized_keys" "$user_name" "$merged_file" key_count sources
-    done
 
     # Strategy 2 (PR 90): CI fallback - when no keys and in CI, create test keys and retry root
     if [[ $key_count -eq 0 ]] && { [[ "${CI:-}" == "true" ]] || [[ "${GITHUB_ACTIONS:-}" == "true" ]]; }; then

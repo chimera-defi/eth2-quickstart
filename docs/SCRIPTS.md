@@ -62,8 +62,8 @@ Validator helpers:
 - `./scripts/eth2qs.sh credentials change-prepare --withdrawal-address <addr> --mnemonic-file <path> --force-online --yes` to generate signed BLS-to-execution messages (use `--force-online` only in test/CI; production signing should be air-gapped).
 - `./scripts/eth2qs.sh credentials change-submit --beacon-url <url> --yes` to POST previously generated messages to the beacon node.
 - `./scripts/eth2qs.sh validator-manage` for the combined exit / consolidation menu.
-- `./scripts/eth2qs.sh credentials consolidate-prepare --el-rpc <url> --source-pubkey <0xPUBKEY> --target-pubkey <0xPUBKEY>` to preview an EIP-7251 consolidation (fee, calldata, `cast send` command) without importing keys or sending a TX; `credentials consolidate-submit ... --yes` sends it. EIP-7251 rules: both validators must be `active_ongoing`; a merge source may be `0x01` or `0x02` and the merge target must be `0x02`; self-consolidation (same source and target) requires `0x01` and upgrades it to `0x02`. `0x00` sources are rejected; upgrade to `0x01` first. Full rules and a worked example: [`VALIDATOR_MANAGEMENT.md`](VALIDATOR_MANAGEMENT.md#2-consolidation-eip-7251).
-- `./scripts/eth2qs.sh credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]` — read-only: show credential prefix (0x00/0x01/0x02), balance, status, BLS-change queue state, and withdrawal-address type (EOA / EIP-7702 / contract) for each validator. Works without local keystores; source: `install/utils/validator_credentials.sh`.
+- `./scripts/eth2qs.sh credentials consolidate-prepare --el-rpc <url> --source-pubkey <0xPUBKEY> --target-pubkey <0xPUBKEY>` to preview an EIP-7251 consolidation (fee, calldata, `cast send` command, and the From/To/Value/Data transaction fields for signing from your own wallet) without importing keys or sending a TX; `credentials consolidate-submit ... --yes` sends it. EIP-7251 rules: both validators must be `active_ongoing`; a merge source may be `0x01` or `0x02` and the merge target must be `0x02`; self-consolidation (same source and target) requires `0x01` and upgrades it to `0x02`. `0x00` sources are rejected; upgrade to `0x01` first. Full rules and a worked example: [`VALIDATOR_MANAGEMENT.md`](VALIDATOR_MANAGEMENT.md#2-consolidation-eip-7251).
+- `./scripts/eth2qs.sh credentials audit [--beacon-url URL] [--pubkeys CSV] [--pubkey-file PATH] [--el-rpc URL] [--json]` — read-only: show credential prefix (0x00/0x01/0x02), balance, status, BLS-change pool state (accepted, not yet applied), and withdrawal-address type (EOA / EIP-7702 / contract) for each validator. Works without local keystores; source: `install/utils/validator_credentials.sh`.
 
 ### ethdo passthrough
 
@@ -84,7 +84,7 @@ Key variables:
 - `LOGIN_UNAME`: Non-root user to create (default `eth`)
 - `YourSSHPortNumber`: SSH port for fail2ban (default `22`)
 - `SERVER_NAME`: Domain for Nginx/SSL (e.g. `rpc.example.com`)
-- `FEE_RECIPIENT`: 0x address for priority fees
+- `FEE_RECIPIENT`: required 0x + 40-hex (non-zero) address for priority fees and MEV rewards; no default, set in `config/user_config.env` (installers stop/prompt if missing)
 - `GRAFITTI`: String added to blocks
 - `MAX_PEERS`: Consensus client peer cap
 - `GETH_CACHE`: Geth cache size in MB (default `8192`)
@@ -107,7 +107,7 @@ ssh LOGIN_UNAME@<server-ip>
 - SSH hardening: replaces `/etc/ssh/sshd_config`
 - Fail2ban: configures jails for `nginx-proxy` and `sshd`
 - User creation: creates non-root user `LOGIN_UNAME` (SSH key-only, no password)
-- Backs up and migrates authorized_keys from root, SUDO_USER, and all /home/* users to new user (prevents lockout)
+- Backs up and migrates authorized_keys from root and SUDO_USER only to new user (prevents lockout without trusting arbitrary local accounts)
 - Copies eth2-quickstart to `~/eth2-quickstart` for new user (handoff: `cd ~/eth2-quickstart && ./run_2.sh`)
 - Security: runs consolidated security script
 - IDS: Snort is enabled by default; set `ENABLE_SNORT=false` to disable
@@ -155,6 +155,13 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 - `-f` – follow (tail -f)
 
 ## Client Installation Scripts
+
+All execution and consensus client installers verify the downloaded release archive against the
+SHA-256 digest published in the upstream GitHub release metadata before extracting it (via
+`verify_github_release_asset_digest` in `lib/common_functions.sh`). Client source fallbacks and
+helper clones are pinned to release tags/commits with digests: rustup-init (pinned version +
+`.sha256`), ethdo (release tag), ethstaker-deposit-cli (tag + commit), ethrex fallback (release
+tag), ETHGas source/Docker image (release tag), and acme.sh (tag + commit).
 
 ### Execution Clients
 
@@ -211,7 +218,8 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 
 #### prysm.sh
 - **Language: Go**
-- Creates `~/prysm`, downloads `prysm.sh`, generates `jwt.hex`
+- Creates `~/prysm`, downloads the `prysm.sh` wrapper pinned to a release tag and verifies its SHA-256 digest, generates `jwt.hex`
+- Keeps Prysm's upstream binary verification enabled (installs `gnupg` if missing and imports the Prysmatic Labs signing key; does not set `PRYSM_ALLOW_UNVERIFIED_BINARIES`)
 - Generates config files:
   - `prysm_validator_conf.yaml`: sets `graffiti`, `suggested-fee-recipient`, `wallet-password-file`
   - `prysm_beacon_conf.yaml`: sets `graffiti`, `suggested-fee-recipient`, `p2p-host-ip`, `p2p-max-peers`, `checkpoint-sync-url`, `genesis-beacon-api-url`, `jwt-secret`
@@ -272,7 +280,7 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 - Ports: PBS (18550, same as MEV-Boost), Signer (20000), Metrics (10000+)
 
 #### install_ethgas.sh
-- Clones and builds ETHGas preconfirmation module
+- Clones and builds ETHGas preconfirmation module pinned to the latest published release tag (Docker image uses the same tag, never `latest`)
 - **Requires Commit-Boost** to be installed first
 - Enables validators to sell preconfirmations
 - Creates systemd unit `ethgas.service`
@@ -300,6 +308,7 @@ run_1.sh and run_2.sh write logs to disk. View them with:
 
 ### install_acme_ssl.sh / install_ssl_certbot.sh
 - Installs SSL certificates (ACME.sh or Certbot flow)
+- acme.sh is cloned at pinned release tag `3.1.8` and its commit is verified
 - Configures HTTPS redirect
 - Sets up certificate renewal
 

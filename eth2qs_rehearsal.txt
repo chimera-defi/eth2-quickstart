@@ -7,12 +7,12 @@ $ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pu
 [INFO] Beacon: http://127.0.0.1:19000
 [INFO] Source: supplied pubkeys/indices
 
-Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
-------------------------------------------------------------------------------------------------------------------------------------
+Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Pool
+-----------------------------------------------------------------------------------------------------------------------------------
 100       0xabc1..000000000001  0x00     active_ongoing          32.000000                                                     
 101       0xabc2..000000000002  0x00     active_ongoing          32.000000                                                     
 102       0xabc3..000000000003  0x00     active_ongoing          32.000000                                                     
-------------------------------------------------------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
 
@@ -49,22 +49,24 @@ $ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pu
 [INFO] Beacon: http://127.0.0.1:19000
 [INFO] Source: supplied pubkeys/indices
 
-Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
-------------------------------------------------------------------------------------------------------------------------------------
+Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Pool
+-----------------------------------------------------------------------------------------------------------------------------------
 100       0xabc1..000000000001  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
 101       0xabc2..000000000002  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
 102       0xabc3..000000000003  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
-------------------------------------------------------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 
 
 ## Step 5a: consolidate-prepare via validator_manage.sh --consolidate --dry-run (self-upgrade 0x01 -> 0x02)
-$ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+$ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
 
 [INFO] === EIP-7251 Validator Consolidation ===
 
   Consolidation merges two validators, moving the source stake into the target.
-  After consolidation the source validator exits automatically.
+  After a merge, the source validator exits automatically.
+  A self-consolidation (source == target) upgrades the validator's credentials
+  (0x01 -> 0x02) and does not exit the validator.
 
   Prerequisites:
     • Both validators must be active_ongoing. The source needs 0x01 or 0x02
@@ -74,6 +76,9 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
+    • To sign with your own wallet (hardware or browser), do not paste a
+      private key: run with --dry-run and send the
+      transaction fields it prints from that wallet.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -99,6 +104,13 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
     Fee     : ~0.00100000 ETH (1000000000000000 wei)
 
   Calldata: 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+
+  EIP-7251 transaction fields (send these from your own wallet, e.g. a hardware or browser wallet):
+    From : 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
+    To   : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
+    Value: 1000000000000000 wei (0.001000000000000000 ETH)
+    Data : 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+  The fee changes block by block; a value too low for the current fee reverts the transaction.
 
   Command to run (imports the withdrawal key into a temporary keystore):
 
@@ -108,12 +120,14 @@ $ ./install/utils/validator_manage.sh --consolidate --dry-run --el-rpc http://12
 [INFO] Dry run requested. No keystore import or transaction will be sent.
 
 ## Step 5b: consolidate-submit via validator_manage.sh --consolidate (self-upgrade)
-$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
+$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
 
 [INFO] === EIP-7251 Validator Consolidation ===
 
   Consolidation merges two validators, moving the source stake into the target.
-  After consolidation the source validator exits automatically.
+  After a merge, the source validator exits automatically.
+  A self-consolidation (source == target) upgrades the validator's credentials
+  (0x01 -> 0x02) and does not exit the validator.
 
   Prerequisites:
     • Both validators must be active_ongoing. The source needs 0x01 or 0x02
@@ -123,6 +137,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
+    • To sign with your own wallet (hardware or browser), do not paste a
+      private key: run with --dry-run and send the
+      transaction fields it prints from that wallet.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -149,6 +166,13 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
 
   Calldata: 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
 
+  EIP-7251 transaction fields (send these from your own wallet, e.g. a hardware or browser wallet):
+    From : 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
+    To   : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
+    Value: 1000000000000000 wei (0.001000000000000000 ETH)
+    Data : 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+  The fee changes block by block; a value too low for the current fee reverts the transaction.
+
   Command to run (imports the withdrawal key into a temporary keystore):
 
     cast wallet import --interactive --keystore-dir <TEMP_DIR> <ACCOUNT_NAME>
@@ -156,16 +180,17 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
 
 
 [INFO] Submitting consolidation transaction via temporary keystore...
-tx sent: status 1 (success)  [fake cast]
-[INFO] Transaction submitted. Monitor the source validator for a pending exit.
+[INFO] Transaction 0x0000000000000000000000000000000000000000000000000000000000000001 succeeded. The beacon chain applies the switch later: check that the credentials read 0x02.
 
 ## Step 5c: consolidate-submit via validator_manage.sh --consolidate (merge validator 101 into 100)
-$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --source-pubkey 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
+$ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19001 --beacon-url http://127.0.0.1:19000 --source-pubkey 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002 --target-pubkey 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --yes
 
 [INFO] === EIP-7251 Validator Consolidation ===
 
   Consolidation merges two validators, moving the source stake into the target.
-  After consolidation the source validator exits automatically.
+  After a merge, the source validator exits automatically.
+  A self-consolidation (source == target) upgrades the validator's credentials
+  (0x01 -> 0x02) and does not exit the validator.
 
   Prerequisites:
     • Both validators must be active_ongoing. The source needs 0x01 or 0x02
@@ -175,6 +200,9 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
+    • To sign with your own wallet (hardware or browser), do not paste a
+      private key: run with --dry-run and send the
+      transaction fields it prints from that wallet.
 
   Chain    : mainnet
   Contract : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
@@ -194,11 +222,19 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
     Source  : 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002
     Target  : 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
     Sender  : 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266 (only this address can send it)
+    Target withdrawal: 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
     Chain   : mainnet
     Contract: 0x0000BBdDc7CE488642fb579F8B00f3a590007251
     Fee     : ~0.00100000 ETH (1000000000000000 wei)
 
   Calldata: 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+
+  EIP-7251 transaction fields (send these from your own wallet, e.g. a hardware or browser wallet):
+    From : 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
+    To   : 0x0000BBdDc7CE488642fb579F8B00f3a590007251
+    Value: 1000000000000000 wei (0.001000000000000000 ETH)
+    Data : 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+  The fee changes block by block; a value too low for the current fee reverts the transaction.
 
   Command to run (imports the withdrawal key into a temporary keystore):
 
@@ -207,8 +243,7 @@ $ ./install/utils/validator_manage.sh --consolidate --el-rpc http://127.0.0.1:19
 
 
 [INFO] Submitting consolidation transaction via temporary keystore...
-tx sent: status 1 (success)  [fake cast]
-[INFO] Transaction submitted. Monitor the source validator for a pending exit.
+[INFO] Transaction 0x0000000000000000000000000000000000000000000000000000000000000001 succeeded. The beacon chain processes the request later: check the source validator for a pending exit.
 
 ## Step 6: ethdo passthrough version
 $ ./scripts/eth2qs.sh do version
@@ -223,20 +258,20 @@ $ ./scripts/eth2qs.sh do version
   consolidation 0xabc20000 -> 0xabc10000
   cast calls:
     cast wallet import --interactive (key via tty prompt, temp keystore)
-    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
+    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path> --async
     cast wallet import --interactive (key via tty prompt, temp keystore)
-    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path>
+    cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 --value 1000000000000000wei --data 0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002abc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 --rpc-url http://127.0.0.1:19001 --keystore <redacted-path> --password-file <redacted-path> --async
 
 ## Step 7: audit after consolidation
 $ ./scripts/eth2qs.sh credentials audit --beacon-url http://127.0.0.1:19000 --pubkeys 0xabc100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001,0xabc200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002,0xabc300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003
 [INFO] Beacon: http://127.0.0.1:19000
 [INFO] Source: supplied pubkeys/indices
 
-Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Queue
-------------------------------------------------------------------------------------------------------------------------------------
+Index     Pubkey (truncated)    Prefix   Status                  Balance (ETH)   Withdrawal Address                            Pool
+-----------------------------------------------------------------------------------------------------------------------------------
 100       0xabc1..000000000001  0x02     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
 101       0xabc2..000000000002  0x01     active_exiting          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
 102       0xabc3..000000000003  0x01     active_ongoing          32.000000       0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266    
-------------------------------------------------------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------------------------
   3 validator(s)
 

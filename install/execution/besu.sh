@@ -53,6 +53,11 @@ ARCHIVE_FILE="besu-${LATEST_VERSION}.tar.gz"
 
 log_info "Downloading Besu ${LATEST_VERSION}..."
 if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "besu-eth/besu" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Besu release digest"
+        exit 1
+    fi
     extract_archive "$ARCHIVE_FILE" "$BESU_DIR" 1
     rm -f "$ARCHIVE_FILE"
 else

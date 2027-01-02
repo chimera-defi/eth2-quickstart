@@ -145,11 +145,19 @@ setup_firewall_rules() {
     return 0
 }
 
+require_fee_recipient() {
+    _stub_log require_fee_recipient "$@"
+    return 0
+}
+
 ensure_directory() {
     _stub_log ensure_directory "$@"
     mkdir -p "$1"
 }
 
+verify_github_release_asset_digest() {
+    _stub_log verify_github_release_asset_digest "$@"
+}
 get_github_release_asset_url() {
     _stub_log get_github_release_asset_url "$@"
     echo "https://example.invalid/nethermind-1.99.0-deadbeef-linux-x64.zip"

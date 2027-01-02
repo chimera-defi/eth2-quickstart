@@ -462,11 +462,11 @@ else
     record_warn "User configuration not found" "Run configure.sh to generate"
 fi
 
-# Check fee recipient is set
-if [[ -n "${FEE_RECIPIENT:-}" ]] && [[ "$FEE_RECIPIENT" != "0x0000000000000000000000000000000000000000" ]]; then
+# Check fee recipient is set and well-formed
+if is_valid_fee_recipient "${FEE_RECIPIENT:-}"; then
     record_pass "Fee recipient configured: ${FEE_RECIPIENT:0:10}..."
 else
-    record_warn "Fee recipient not configured" "Set in config/user_config.env for validator rewards"
+    record_fail "Fee recipient missing, zero, or malformed" "Set FEE_RECIPIENT to 0x + 40 hex chars (not zero) in config/user_config.env"
 fi
 
 if [[ "$JSON_OUTPUT" == "false" ]]; then

@@ -18,6 +18,8 @@ CLIENT_GRAFFITI="$(printf '%s' "Nimbus ${GRAFITTI}" | head -c 32)"
 
 log_installation_start "Nimbus"
 
+require_fee_recipient || exit 1
+
 
 # Check system requirements (Nimbus is lightweight)
 check_system_requirements 4 500
@@ -44,6 +46,11 @@ ARCHIVE_FILE="${DOWNLOAD_URL##*/}"
 
 log_info "Downloading Nimbus..."
 if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "status-im/nimbus-eth2" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Nimbus release digest"
+        exit 1
+    fi
     if ! extract_archive "$ARCHIVE_FILE" "$NIMBUS_DIR" 1; then
         log_error "Failed to extract Nimbus archive"
         exit 1

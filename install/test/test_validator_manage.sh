@@ -90,6 +90,7 @@ load_local_validators() { cp "$fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { return 0; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -167,6 +168,10 @@ case "$1" in
         printf '%s
 ' "$*" >> "$log_file"
         cat >/dev/null || true
+        echo "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        ;;
+    receipt)
+        echo '{"status":"0x1"}'
         ;;
     *)
         echo "unsupported cast command: $*" >&2
@@ -184,6 +189,7 @@ load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { return 0; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -240,6 +246,7 @@ source "$PROJECT_ROOT/install/utils/validator_manage.sh"
 load_local_validators() { cp "$fixture" "\$1"; }
 print_local_validators() { :; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -362,6 +369,7 @@ load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { echo "confirm_destructive should not be called" >&2; return 1; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'

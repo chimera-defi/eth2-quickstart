@@ -55,6 +55,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
             --source-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; SRC_PUBKEY="$2"; shift ;;
             --target-pubkey) [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; TGT_PUBKEY="$2"; shift ;;
             --el-rpc)        [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; EL_RPC="$2"; shift ;;
+            --beacon-url)    [[ $# -lt 2 ]] && { echo "Missing value for $1" >&2; exit 1; }; export BEACON_URL="$2"; shift ;;
             --yes)           AUTO_YES=true ;;
             --help|-h)
                 cat <<'EOF'
@@ -67,6 +68,7 @@ Options:
   --source-pubkey <0xPUBKEY> Source validator pubkey (non-interactive)
   --target-pubkey <0xPUBKEY> Target validator pubkey; if same as source -> self-upgrade 0x01->0x02
   --el-rpc <URL>             Execution layer RPC (default: http://127.0.0.1:8545)
+  --beacon-url <URL>         Beacon API (default: the local consensus client's port)
   --yes                      Skip the confirmation prompt (for scripted submit)
   --help                     Show this help
 
@@ -304,9 +306,10 @@ PYEOF
 
 confirm_destructive() {
     local prompt="$1"
+    local warning="${2:-This action CANNOT be undone.}"
     printf "\n"
     printf "  %b⚠  WARNING: %s%b\n" "${RED}" "$prompt" "${NC}"
-    printf "  %bThis action CANNOT be undone.%b\n\n" "${RED}" "${NC}"
+    printf "  %b%s%b\n\n" "${RED}" "$warning" "${NC}"
     read -rp "  Type 'yes' to confirm: " answer
     [[ "$answer" == "yes" ]]
 }
@@ -558,6 +561,55 @@ sys.exit(1)
 PYEOF
 }
 
+# A merge is also ignored, with the transaction succeeding and the fee gone,
+# when the source is too young or still owes a partial withdrawal.
+consolidation_source_ready() {
+    local data_file="$1" source="$2" beacon_url="$3"
+    local spec head pending
+    if ! spec=$(curl -sf --max-time 15 "${beacon_url}/eth/v1/config/spec") ||
+        ! head=$(curl -sf --max-time 15 "${beacon_url}/eth/v1/beacon/headers/head") ||
+        ! pending=$(curl -sf --max-time 30 "${beacon_url}/eth/v1/beacon/states/head/pending_partial_withdrawals"); then
+        log_error "Could not ask the beacon node whether the source validator can be merged yet. Nothing was sent."
+        return 1
+    fi
+
+    python3 - "$data_file" "$source" 3<<<"$spec" 4<<<"$head" 5<<<"$pending" <<'PYEOF'
+import json, os, sys
+
+def bare(pubkey):
+    pubkey = str(pubkey).strip().lower()
+    return pubkey[2:] if pubkey.startswith('0x') else pubkey
+
+def stop(message):
+    sys.stderr.write(message + ' Nothing was sent.\n')
+    sys.exit(1)
+
+data_file, source = sys.argv[1], bare(sys.argv[2])
+try:
+    spec = json.load(os.fdopen(3))['data']
+    slots = int(spec['SLOTS_PER_EPOCH'])
+    period = int(spec['SHARD_COMMITTEE_PERIOD'])
+    epoch = int(json.load(os.fdopen(4))['data']['header']['message']['slot']) // slots
+    pending = [int(w['validator_index']) for w in json.load(os.fdopen(5))['data']]
+    with open(data_file) as fh:
+        row = next(r for r in json.load(fh)['validators']
+                   if bare(r['validator']['pubkey']) == source)
+    index = int(row['index'])
+    ready = int(row['validator']['activation_epoch']) + period
+except (KeyError, TypeError, ValueError, StopIteration, ZeroDivisionError):
+    stop('Could not read the beacon node data needed to tell whether the source validator can be merged yet.')
+
+if epoch < ready:
+    hours = (ready - epoch) * slots * int(spec.get('SECONDS_PER_SLOT', 12)) / 3600
+    stop(f'The source validator is too young to merge: it can be merged from epoch {ready}, '
+         f'about {hours:.1f} hours from now (epoch {epoch} now). '
+         'The chain would ignore the request and keep the fee.')
+if index in pending:
+    stop('The source validator still has a pending partial withdrawal. '
+         'The chain would ignore the request and keep the fee; send it after the withdrawal is paid.')
+PYEOF
+}
+
 prepare_consolidation_signer() {
     local priv_key="$1"
     local keystore_dir="$2"
@@ -709,7 +761,9 @@ cmd_consolidate() {
 "
     cat <<EOF
   Consolidation merges two validators, moving the source stake into the target.
-  After consolidation the source validator exits automatically.
+  After a merge, the source validator exits automatically.
+  A self-consolidation (source == target) upgrades the validator's credentials
+  (0x01 -> 0x02) and does not exit the validator.
 
   Prerequisites:
     • Both validators must be active_ongoing. The source needs 0x01 or 0x02
@@ -719,6 +773,9 @@ cmd_consolidate() {
     • A dynamic fee is paid to the consolidation contract.
     • The withdrawal key is imported into a temporary keystore so it does not
       appear in the send command line.
+    • To sign with your own wallet (hardware or browser), do not paste a
+      private key: run with --dry-run and send the
+      transaction fields it prints from that wallet.
 
   Chain    : ${CONSOLIDATION_CHAIN}
   Contract : ${consolidation_contract}
@@ -742,7 +799,7 @@ EOF
     local src_pubkey="${SRC_PUBKEY:-}"
     local tgt_pubkey="${TGT_PUBKEY:-}"
     if [[ -z "$src_pubkey" ]]; then
-        printf "  Enter the SOURCE validator pubkey (will be exited):\n"
+        printf "  Enter the SOURCE validator pubkey (it exits only for a merge):\n"
         read -rp "  Source pubkey (0x...): " src_pubkey
     fi
     if [[ -z "$tgt_pubkey" ]]; then
@@ -766,7 +823,9 @@ EOF
         return 1
     fi
 
+    local is_switch=false
     if [[ "${src_pubkey,,}" == "${tgt_pubkey,,}" ]]; then
+        is_switch=true
         log_info "Self-consolidation: upgrading ${src_pubkey} (0x01 -> 0x02 credentials)."
     fi
 
@@ -779,8 +838,14 @@ EOF
         return 1
     fi
 
-    if [[ "$consolidation_contract" == "$DEFAULT_CONSOLIDATION_CONTRACT_MAINNET" && "$chain_id_dec" -ne 1 ]]; then
-        log_error "Mainnet consolidation contract requires chainId 1, but the connected execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN/CONSOLIDATION_CONTRACT explicitly before using a non-mainnet network."
+    # The predeploy has the same address on every network, so check the
+    # configured network against the node, not the address.
+    if [[ "${CONSOLIDATION_CHAIN,,}" == "mainnet" && "$chain_id_dec" -ne 1 ]]; then
+        log_error "CONSOLIDATION_CHAIN is mainnet, which requires chainId 1, but the execution layer reported chainId ${chain_id_dec}. Set CONSOLIDATION_CHAIN and CONSOLIDATION_CONTRACT for the network your node runs."
+        return 1
+    fi
+    if [[ "${CONSOLIDATION_CHAIN,,}" != "mainnet" && "$chain_id_dec" -eq 1 ]]; then
+        log_error "CONSOLIDATION_CHAIN is '${CONSOLIDATION_CHAIN}', but the execution layer is mainnet (chainId 1). Nothing was sent."
         return 1
     fi
 
@@ -809,10 +874,35 @@ EOF
     local fee_eth
     fee_eth=$(python3 -c 'import sys; print(f"{int(sys.argv[1]) / 1e18:.8f}")' "$fee_dec" 2>/dev/null || echo "unknown")
 
+    if [[ "${src_pubkey,,}" != "${tgt_pubkey,,}" ]]; then
+        consolidation_source_ready "$tmpfile" "$src_pubkey" "$beacon_url" || return 1
+    fi
+
     local source_address
     if ! source_address=$(consolidation_source_address "$tmpfile" "$src_pubkey"); then
         log_error "Could not read the source validator's withdrawal address from its credentials."
         return 1
+    fi
+
+    # A merge moves the stake to the target's withdrawal credentials, so the
+    # two validators must agree on the withdrawal address.
+    local target_address=""
+    if [[ "${src_pubkey,,}" != "${tgt_pubkey,,}" ]]; then
+        if ! target_address=$(consolidation_source_address "$tmpfile" "$tgt_pubkey"); then
+            log_error "Could not read the target validator's withdrawal address from its credentials."
+            return 1
+        fi
+        if [[ "$source_address" != "$target_address" ]]; then
+            printf "  Withdrawal addresses differ:\n"
+            printf "    Source withdrawal: %s\n" "$source_address"
+            printf "    Target withdrawal: %s\n" "$target_address"
+            printf "  The consolidation moves the stake to the target's withdrawal credentials.\n"
+            if [[ "$CONSOLIDATE_DRY_RUN" != "true" && "$AUTO_YES" != "true" ]] &&
+                ! confirm_destructive "The source and target withdrawal addresses differ." "The source validator's stake would move to the target's withdrawal address."; then
+                log_warn "Aborted."
+                return 0
+            fi
+        fi
     fi
 
     # Calldata: source_pubkey_bytes (48) + target_pubkey_bytes (48) = 96 bytes total
@@ -827,6 +917,9 @@ EOF
     printf "    Target  : %s
 " "$tgt_pubkey"
     printf "    Sender  : %s (only this address can send it)\n" "$source_address"
+    if [[ -n "$target_address" ]]; then
+        printf "    Target withdrawal: %s\n" "$target_address"
+    fi
     printf "    Chain   : %s
 " "$CONSOLIDATION_CHAIN"
     printf "    Contract: %s
@@ -838,6 +931,16 @@ EOF
 
 " "$calldata"
 
+    printf "  EIP-7251 transaction fields (send these from your own wallet, e.g. a hardware or browser wallet):\n"
+    printf "    From : %s\n" "$source_address"
+    printf "    To   : %s\n" "$consolidation_contract"
+    # Exact ETH figure: a wallet user may type it, and a rounded-down value reverts.
+    local fee_padded
+    fee_padded=$(printf '%019d' "$fee_dec")
+    printf "    Value: %s wei (%s ETH)\n" "$fee_dec" "${fee_padded::-18}.${fee_padded: -18}"
+    printf "    Data : %s\n" "$calldata"
+    printf "  The fee changes block by block; a value too low for the current fee reverts the transaction.\n"
+    printf "\n"
     printf "  Command to run (imports the withdrawal key into a temporary keystore):
 
 "
@@ -863,9 +966,16 @@ EOF
     fi
 
     if [[ "$AUTO_YES" != "true" ]]; then
-        if ! confirm_destructive "Consolidation permanently exits the source validator."; then
-            log_warn "Aborted. Run the temp-keystore flow above manually when ready."
-            return 0
+        if [[ "$is_switch" == "true" ]]; then
+            if ! confirm_destructive "Self-consolidation upgrades ${src_pubkey} from 0x01 to 0x02 credentials." "The validator stays active; only its credentials change."; then
+                log_warn "Aborted. Run the temp-keystore flow above manually when ready."
+                return 0
+            fi
+        else
+            if ! confirm_destructive "Consolidation permanently exits the source validator."; then
+                log_warn "Aborted. Run the temp-keystore flow above manually when ready."
+                return 0
+            fi
         fi
     fi
 
@@ -899,9 +1009,32 @@ EOF
     fi
 
     log_info "Submitting consolidation transaction via temporary keystore..."
-    cast send "${consolidation_contract}"         --value "${fee_dec}wei"         --data "${calldata}"         --rpc-url "${el_rpc}"         --keystore "${signer_keystore_path}"         --password-file "${signer_password_file}"
+    local send_output tx_hash receipt_status
+    if ! send_output=$(cast send "${consolidation_contract}"         --value "${fee_dec}wei"         --data "${calldata}"         --rpc-url "${el_rpc}"         --keystore "${signer_keystore_path}"         --password-file "${signer_password_file}"         --async); then
+        log_error "cast send failed. Check the sender's recent transactions before sending again."
+        return 1
+    fi
+    tx_hash=$(printf '%s\n' "$send_output" | grep -oE '0x[0-9a-fA-F]{64}' | tail -n 1 || true)
+    if [[ -z "$tx_hash" ]]; then
+        log_error "Could not read the consolidation transaction hash from cast send output. Check the sender's recent transactions before sending again."
+        return 1
+    fi
+    # The JSON receipt's status is 0x1/0x0; the plain field output differs between cast releases.
+    if ! receipt_status=$(cast receipt "$tx_hash" --rpc-url "${el_rpc}" --json 2>/dev/null |
+        python3 -c 'import json, sys; print(int(json.load(sys.stdin)["status"], 16))' 2>/dev/null); then
+        log_error "Sent ${tx_hash}, but could not read its receipt. Check that transaction before sending again."
+        return 1
+    fi
+    if [[ "$receipt_status" != "1" ]]; then
+        log_error "Transaction ${tx_hash} reverted, so no request was made. Only the gas was spent."
+        return 1
+    fi
 
-    log_info "Transaction submitted. Monitor the source validator for a pending exit."
+    if [[ "$is_switch" == "true" ]]; then
+        log_info "Transaction ${tx_hash} succeeded. The beacon chain applies the switch later: check that the credentials read 0x02."
+    else
+        log_info "Transaction ${tx_hash} succeeded. The beacon chain processes the request later: check the source validator for a pending exit."
+    fi
 }
 
 # =============================================================================
