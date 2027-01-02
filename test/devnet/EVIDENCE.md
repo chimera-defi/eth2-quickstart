@@ -32,8 +32,6 @@ Last run: 2 January 2027, 03:56 UTC, **PASS**, against the tools at master commi
 | Consolidation contract with no code | Refused |
 | Consolidation with a key that is not the withdrawal address | Refused before sending |
 
-The same change sent twice before it is applied is accepted both times; this is harmless.
-
 ## Devnet-only settings
 
 `SHARD_COMMITTEE_PERIOD` is 4 epochs and the withdrawability delay 1 epoch; the consolidation churn limit is raised (with 64 validators the normal rules ignore every merge); geth runs with `--miner.gasprice 1`; the consolidation contract is passed in lowercase with `CONSOLIDATION_CHAIN=devnet`; signing uses `--force-online` because the test machine is online.

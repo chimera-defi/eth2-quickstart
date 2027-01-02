@@ -300,7 +300,7 @@ echo "-- merge before the source is old enough --"
 if out=$(merge 2>&1); then
   echo "FAIL: a merge from a too-young source was not refused"; exit 1
 fi
-grep -E 'too young|Nothing was sent' <<< "$out"
+grep 'too young to merge' <<< "$out"
 wait_for_slot 128
 merge
 wait_cred 0 0x02
@@ -327,27 +327,27 @@ chmod 600 "$DEVNET/wrong_mnemonic.txt"
 nothing_signed() {
   [[ -z "$(find "$1" -name 'bls_to_execution_change*' 2>/dev/null)" ]] || { echo "FAIL: signed files in $1"; exit 1; }
 }
-must_refuse() { # out-dir key-index address mnemonic-file
+must_refuse() { # out-dir key-index address mnemonic-file expected-message
   local out
   if out=$("$VWC" --generate --force-online --validator-index 2 --key-index "$2" --withdrawal-address "$3" \
     --mnemonic-file "$4" --out-dir "$1" 2>&1); then
     echo "FAIL: not refused"; exit 1
   fi
-  tail -3 <<< "$out"
+  grep "$5" <<< "$out"
   nothing_signed "$1"
 }
 echo "-- wrong mnemonic --"
-must_refuse "$DEVNET/bad_wrongmnemonic" 2 "$WITHDRAWAL_ADDR" "$DEVNET/wrong_mnemonic.txt"
+must_refuse "$DEVNET/bad_wrongmnemonic" 2 "$WITHDRAWAL_ADDR" "$DEVNET/wrong_mnemonic.txt" 'mnemonic does not produce'
 echo "-- wrong key index --"
-must_refuse "$DEVNET/bad_keyindex" 7 "$WITHDRAWAL_ADDR" "$DEVNET/mnemonic600.txt"
+must_refuse "$DEVNET/bad_keyindex" 7 "$WITHDRAWAL_ADDR" "$DEVNET/mnemonic600.txt" 'mnemonic does not produce'
 echo "-- wrong address checksum --"
-must_refuse "$DEVNET/bad_addr" 2 0xf39fd6e51aad88F6F4ce6aB8827279cffFb92266 "$DEVNET/mnemonic600.txt"
+must_refuse "$DEVNET/bad_addr" 2 0xf39fd6e51aad88F6F4ce6aB8827279cffFb92266 "$DEVNET/mnemonic600.txt" 'incorrect EIP-55 checksum'
 echo "-- already 0x01 (validator 3) --"
 out=$("$VWC" --generate --force-online --credential-type all --validator-index 3 --key-index 3 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/bad_01" 2>&1) || true
 grep 'already 0x01' <<< "$out"
 nothing_signed "$DEVNET/bad_01"
-echo "-- same change sent twice (validator 2) --"
+echo "-- sign and send validator 2's change --"
 "$VWC" --generate --force-online --credential-type all --validator-index 2 --key-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" \
   --mnemonic-file "$DEVNET/mnemonic600.txt" --out-dir "$DEVNET/vwc_v2" >/dev/null
 "$VWC" --submit --yes --credential-type all --validator-index 2 --withdrawal-address "$WITHDRAWAL_ADDR" --out-dir "$DEVNET/vwc_v2" 2>&1 | tail -3
@@ -382,7 +382,7 @@ PK2="$(pubkey_of 2)"
 if out=$(printf '%s\n' "$WRONG_PK" | "$VM" --consolidate --source-pubkey "$PK2" --target-pubkey "$PK2" --yes 2>&1); then
   echo "FAIL: a consolidation signed by the wrong key was not refused"; exit 1
 fi
-grep -E 'Sender|That key|Nothing was sent' <<< "$out"
+grep 'That key is for' <<< "$out"
 sleep 10
 curl -sS http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/2 | jq -r '"validator 2 after wrong-key consolidation: cred=\(.data.validator.withdrawal_credentials) status=\(.data.status)"'
 echo "=== final assertions ==="
