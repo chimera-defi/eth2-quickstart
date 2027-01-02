@@ -50,6 +50,10 @@ For quick syntax and lint checks without Docker:
 USE_MOCKS=true ./test/run_tests.sh --unit
 ```
 
+## Devnet proof of the withdrawal-credential tools
+
+`bash test/devnet/run_devnet_proof.sh` moves throwaway validators from 0x00 to 0x01 to 0x02 on a local chain; results in [devnet/EVIDENCE.md](devnet/EVIDENCE.md).
+
 ## Test Modes
 
 | Mode | Command | System Calls | Use Case |
