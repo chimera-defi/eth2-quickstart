@@ -1,6 +1,7 @@
 #!/bin/bash
 # Local devnet proof: 0x00 -> 0x01 -> 0x02 with eth2-quickstart scripts.
 # One command from scratch:  bash test/devnet/run_devnet_proof.sh
+# EL=nethermind bash test/devnet/run_devnet_proof.sh runs Nethermind instead of geth (default).
 # Throwaway mnemonic; every listener is on 127.0.0.1; nothing touches a public chain.
 set -euo pipefail
 
@@ -15,6 +16,11 @@ export PATH="$HOME/bin:$TOOLS:$PATH"
 # geth-linux-amd64-1.17.12-d3ba1c85.tar.gz tarball fetched below.
 GETH_SHA256="c84243530124d1c155a1e66d534c343f2cb07d8ead69f962abe0c0107e6a9f8f"
 GETH_URL="https://gethstore.blob.core.windows.net/builds/geth-linux-amd64-1.17.12-d3ba1c85.tar.gz"
+EL="${EL:-geth}" # execution client: geth or nethermind
+case "$EL" in geth|nethermind) ;; *) echo "EL must be geth or nethermind, not $EL"; exit 2 ;; esac
+# sha256 of the linux-x64 zip on github.com/NethermindEth/nethermind/releases/tag/2.3.0
+NETHERMIND_SHA256="be8eb5b61df7f2fa9d8768ce8f412de9c12afb24f3484a44ff824ed9d3c4bfe1"
+NETHERMIND_URL="https://github.com/NethermindEth/nethermind/releases/download/2.3.0/nethermind-2.3.0-8b187c8c-linux-x64.zip"
 PRYSM_VER="v7.5.0"
 DEPOSIT_URL="https://github.com/ethstaker/ethstaker-deposit-cli/releases/download/v1.4.0/ethstaker_deposit-cli-f5bb1fa-linux-amd64.tar.gz"
 DEPOSIT_SHA="f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95"
@@ -45,6 +51,12 @@ verify_sha() { echo "$2  $1" | sha256sum -c -; }
 verify_sha geth.tar.gz "$GETH_SHA256"
 [ -x geth-linux-amd64-1.17.12-d3ba1c85/geth ] || tar xzf geth.tar.gz
 GETH="$TOOLS/geth-linux-amd64-1.17.12-d3ba1c85/geth"
+
+if [ "$EL" = nethermind ]; then
+  [ -f nethermind.zip ] || fetch "$NETHERMIND_URL" nethermind.zip
+  verify_sha nethermind.zip "$NETHERMIND_SHA256"
+  [ -x nethermind/nethermind ] || { python3 -m zipfile -e nethermind.zip nethermind; chmod +x nethermind/nethermind; }
+fi
 
 [ -f deposit.tar.gz ] || fetch "$DEPOSIT_URL" deposit.tar.gz
 verify_sha deposit.tar.gz "$DEPOSIT_SHA"
@@ -193,10 +205,12 @@ DEPOSIT_NETWORK_ID: 424242
 TERMINAL_TOTAL_DIFFICULTY: 0
 EOF
 
+# Nethermind takes a minute or more to start on a busy host; keep genesis ahead of it.
+GENESIS_DELAY=10; [ "$EL" = geth ] || GENESIS_DELAY=180
 "$HOME/prysm/prysm.sh" prysmctl testnet generate-genesis --chain-config-file "$DEVNET/config.yaml" \
   --deposit-json-file "$DEVNET"/deposits/deposit_data-*.json --num-validators 0 \
   --geth-genesis-json-in "$DEVNET/genesis.json" --geth-genesis-json-out "$DEVNET/genesis.json" \
-  --output-ssz "$DEVNET/genesis.ssz" --fork electra --genesis-time-delay 10 > "$DEVNET/genesis.log" 2>&1
+  --output-ssz "$DEVNET/genesis.ssz" --fork electra --genesis-time-delay "$GENESIS_DELAY" > "$DEVNET/genesis.log" 2>&1
 GVR="$(python3 -c "import json;print(json.load(open('$DEVNET/genesis.json'))['config'].get('genesisValidatorsRoot',''))" 2>/dev/null || true)"
 
 cat > "$HOME/bin/deposit" <<EOF
@@ -211,7 +225,10 @@ exec "$DEPOSIT" "\${ARGS[@]}"
 EOF
 # The wrapper needs the genesis root once the beacon node is up; rewritten after startup.
 
-# --- start geth + Prysm ---
+# --- start the execution client + Prysm ---
+rpc() { curl -sS -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}" http://127.0.0.1:8545 | jq -r .result; }
+wait_rpc() { for _ in $(seq 1 150); do rpc eth_chainId '[]' >/dev/null 2>&1 && return 0; sleep 2; done; echo "FAIL: no JSON-RPC from the execution client"; return 1; }
+genesis_hash() { rpc eth_getBlockByNumber '["0x0",false]' | jq -r .hash; }
 "$GETH" --datadir "$DEVNET/gethdata" init "$DEVNET/genesis.json" > "$DEVNET/geth_init.log" 2>&1
 # geth has no flag for the peer-to-peer listen address; a config file keeps it on localhost.
 printf '[Node.P2P]\nListenAddr = "127.0.0.1:30303"\n' > "$DEVNET/geth.toml"
@@ -221,6 +238,39 @@ printf '[Node.P2P]\nListenAddr = "127.0.0.1:30303"\n' > "$DEVNET/geth.toml"
   --miner.gasprice 1 > "$DEVNET/geth.log" 2>&1 &
 PIDS+=($!); GETH_PID=$!
 sleep 2
+
+if [ "$EL" = nethermind ]; then
+  # geth only supplies the reference genesis hash here, then makes way for Nethermind.
+  wait_rpc
+  GETH_GENESIS="$(genesis_hash)"
+  kill "$GETH_PID"; wait "$GETH_PID" || true
+  PIDS=()
+  # Nethermind loads the geth-style genesis.json itself but wants 0x on the account addresses.
+  python3 - "$DEVNET/genesis.json" "$DEVNET/genesis.nethermind.json" <<'PY'
+import json, sys
+g = json.load(open(sys.argv[1]))
+g['alloc'] = {'0x' + k.removeprefix('0x'): v for k, v in g['alloc'].items()}
+json.dump(g, open(sys.argv[2], 'w'), indent=1)
+PY
+  "$TOOLS/nethermind/nethermind" --config none --data-dir "$DEVNET/nethermind" --Init.ChainSpecPath "$DEVNET/genesis.nethermind.json" \
+    --JsonRpc.Enabled true --JsonRpc.Host 127.0.0.1 --JsonRpc.Port 8545 --JsonRpc.EngineHost 127.0.0.1 --JsonRpc.EnginePort 8551 \
+    --JsonRpc.JwtSecretFile "$HOME/secrets/jwt.hex" --Network.LocalIp 127.0.0.1 --Network.ExternalIp 127.0.0.1 \
+    --Network.EnableExternalIpResolution false --Network.P2PPort 30303 --Network.DiscoveryPort 30303 \
+    --Init.DiscoveryEnabled false --Init.PeerManagerEnabled false --Blocks.MinGasPrice 1 > "$DEVNET/nethermind.log" 2>&1 &
+  PIDS+=($!)
+  wait_rpc
+  rpc web3_clientVersion '[]'
+  NM_GENESIS="$(genesis_hash)"
+  echo "genesis hash: geth $GETH_GENESIS, nethermind $NM_GENESIS"
+  [[ "$GETH_GENESIS" == 0x* && "$NM_GENESIS" == "$GETH_GENESIS" ]] || { echo "FAIL: genesis hash differs"; exit 1; }
+  # Pectra system contracts (EIP-2935, 4788, 7002, 7251) in the genesis block.
+  for a in 0x0000F90827F1C53a10cb7A02335B175320002935 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02 \
+    0x00000961Ef480Eb55e80D19ad83579A64c007002 "$CONTRACT"; do
+    code="$(rpc eth_getCode "[\"$a\",\"0x0\"]")"
+    [[ "$code" == 0x?* ]] || { echo "FAIL: no code at $a in genesis"; exit 1; }
+    echo "system contract $a: $(( (${#code} - 2) / 2 )) bytes at block 0"
+  done
+fi
 
 "$HOME/prysm/prysm.sh" beacon-chain --chain-config-file "$DEVNET/config.yaml" --genesis-state "$DEVNET/genesis.ssz" \
   --datadir "$DEVNET/beacondata" --bootstrap-node= --min-sync-peers=0 --contract-deployment-block=0 \
@@ -392,5 +442,5 @@ state() { curl -sS "http://127.0.0.1:3500/eth/v1/beacon/states/head/validators/$
 [[ "$(state 1 | jq -r .data.status)" == withdrawal_* ]]
 [[ "$(state 2 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
 [[ "$(state 3 | jq -r .data.validator.withdrawal_credentials)" == 0x01* ]]
-echo "PASS: 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal"
+echo "PASS: 0x00 -> 0x01 -> 0x02, merge, and wrong-key refusal (EL=$EL)"
 echo "=== done ==="
