@@ -157,6 +157,17 @@ open its Ethereum app, then:
 ./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> --ledger   # or --trezor
 ```
 
+To keep the device on your own computer while the node is remote, run the same
+command from a copy of this repo there (Linux; on a Mac use the browser route
+above), through an SSH tunnel (no validator keys are needed on it). The beacon port is 5052 on Lighthouse, Nimbus and Grandine,
+3500 on Prysm, 5051 on Teku, 9596 on Lodestar:
+
+```bash
+ssh -N -L 5052:127.0.0.1:5052 -L 8545:127.0.0.1:8545 user@your-server   # leave running
+./scripts/eth2qs.sh credentials upgrade --validator-index <INDEX> --ledger \
+  --beacon-url http://127.0.0.1:5052 --el-rpc http://127.0.0.1:8545
+```
+
 It finds the withdrawal address among the first ten accounts (otherwise give
 `--hd-path`), tells you what to check on the screen, and sends. If a Ledger
 rejects the data, turn on blind signing in its Ethereum app. The Ledger and
