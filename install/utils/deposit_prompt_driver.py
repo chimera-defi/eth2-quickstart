@@ -76,7 +76,7 @@ def drive(fd, address, words, transcript):
             words_sent, pending = True, ""
         elif words_sent and PAUSE_PROMPT in flat and now - paused_at > 3 and idle > 0.5:
             os.write(fd, b"\n")
-            paused_at = now
+            paused_at, pending = now, ""
         elif pending.strip() and not pending.endswith("\n") and PAUSE_PROMPT not in flat \
                 and not PROGRESS.search(pending) and idle > UNFINISHED_LINE_SECONDS:
             raise Stop("The deposit CLI is waiting at a prompt this helper does not know.")

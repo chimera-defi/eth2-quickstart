@@ -5,6 +5,152 @@ They are also available through the unified `eth2qs.sh` wrapper.
 
 ---
 
+## Moving from 0x00 to 0x01 (and optionally 0x02)
+
+**0. Before you start.** You need the validators' 24-word withdrawal mnemonic
+(offline computer only), a withdrawal address whose wallet you control, and a
+synced, up-to-date node. Cannot be undone: the `0x01` withdrawal address is
+permanent, and `0x02` cannot return to `0x01` without exit and redeposit.
+
+**1. Read current credentials (audit).** On the node:
+
+```bash
+./scripts/eth2qs.sh credentials audit
+```
+
+See each validator's prefix (`0x00` / `0x01` / `0x02`), balance, status, queue
+state. Only `0x00` validators need steps 3-5. Save the inventory to carry
+offline: `./install/utils/validator_list.sh --json > withdrawal-inventory.json`.
+
+**2. Check the withdrawal address.**
+
+```bash
+./scripts/eth2qs.sh credentials check-address --address 0x<addr> --el-rpc http://127.0.0.1:8545
+```
+
+See `Type: EOA` / `EIP-7702 delegated EOA` / `contract wallet` and the
+pubkey-exposure advice it prints.
+
+**3. Sign offline, one validator first.** The signing computer is a Linux
+x86-64 machine with `python3` and `ip` (package `iproute2`) and no network (a
+live USB works). Without `ip` the helper cannot tell it is offline and refuses
+to sign.
+
+On any online computer, download ethstaker-deposit-cli **1.4.0** and check it:
+
+```bash
+curl -fsSL -o deposit.tar.gz https://github.com/ethstaker/ethstaker-deposit-cli/releases/download/v1.4.0/ethstaker_deposit-cli-f5bb1fa-linux-amd64.tar.gz
+echo "f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95  deposit.tar.gz" | sha256sum -c -
+```
+
+Copy `deposit.tar.gz` and your node's checkout of this repo (with
+`withdrawal-inventory.json` from step 1 in it) to a USB stick. On the offline
+computer, in the folder holding `deposit.tar.gz`:
+
+```bash
+echo "f4cf3a7144df4483530ac6f9d0748d6f606b1855cf0e4c0fe5272e94c2911d95  deposit.tar.gz" | sha256sum -c -
+tar xzf deposit.tar.gz
+mkdir -p ~/.local/bin
+cp ethstaker_deposit-cli-f5bb1fa-linux-amd64/deposit ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+deposit --version        # must report version 1.4.0
+```
+
+Then, still offline, from the repo folder:
+
+```bash
+./install/utils/validator_withdrawal_changes.sh --generate \
+  --validators-json withdrawal-inventory.json \
+  --validator-index <INDEX> --key-index <N> \
+  --withdrawal-address 0x<MixedCaseChecksum> --out-dir /path/to/usb/changes
+```
+
+- Do **not** pass `--force-online`: the helper refuses to sign on any machine
+  with a default route; offline it proceeds without the flag. The devnet proof
+  used `--force-online` only because its test machine was online.
+- The mnemonic goes to a hidden prompt or `--mnemonic-file` (mode 600, no
+  symlink) and never touches the node, the server, or any agent.
+- `--key-index` is the mnemonic key number of the first validator (default 0);
+  wrong number or mnemonic signs nothing (`Nothing was signed.`).
+- Paste the withdrawal address mixed-case exactly as your wallet shows it;
+  all-one-case, wrong checksum, zero address: refused.
+- Carry back the folder the last line of `--generate` names, whole, with
+  `cp -r`: it holds `bls_to_execution_change-<time>.json` and the hidden
+  `.eth2qs-withdrawal-manifest`; `cp folder/*` skips hidden files and
+  `--submit` refuses without the manifest.
+
+**4. Submit from the node.**
+
+```bash
+./install/utils/validator_withdrawal_changes.sh --submit --yes \
+  --out-dir /path/to/changes --validator-index <INDEX> --withdrawal-address 0x<same case>
+```
+
+Pass the same `--validator-index` and `--withdrawal-address` (same upper and
+lower case) as when signing. Submission first checks `/eth/v1/node/syncing` and
+refuses while `is_syncing: true`. See `Accepted ... into the pool (not yet
+applied on chain)` — the node took the message; the chain has not applied it.
+
+**5. Confirm `0x01`, then do the rest.** `./scripts/eth2qs.sh credentials
+audit` again: the prefix reads `0x01`. Repeat steps 3-4 for the remaining
+`0x00` validators (`--validator-index i1,i2,...`, same list to `--submit`),
+confirming each batch the same way. `--key-index` is then the key number of the
+lowest-index validator in the list, and the others must follow it (n+1, n+2,
+...) in validator-index order: if your key numbers run in index order, the batch
+after key `N` starts at `N+1`. A wrong number signs nothing.
+
+**6. Optional `0x02`: self-consolidation.** To let this repo send the
+transaction (the temporary-keystore flow here and in step 7), the node needs
+Foundry `cast`: use the pinned, checksum-verified install at the end of
+**Manual execution** under
+[Consolidation](#2-consolidation-eip-7251). Preview with
+
+```bash
+./scripts/eth2qs.sh credentials consolidate-prepare \
+  --el-rpc http://127.0.0.1:8545 \
+  --source-pubkey <PK> --target-pubkey <same PK>
+```
+
+and send the printed `From` / `To` / `Value` / `Data` from the withdrawal
+address's own wallet (hardware or browser). Or the temporary-keystore flow:
+`credentials consolidate-submit --el-rpc http://127.0.0.1:8545 --source-pubkey
+<PK> --target-pubkey <PK> --yes` reads the private key from a hidden stdin
+prompt into a temporary keystore and refuses a key that is not the withdrawal
+address (`That key is for X, but the source validator withdraws to Y. ...
+Nothing was sent.`). Success means the transaction succeeded **and** later
+`credentials audit` reads `0x02` — the chain can ignore a request even after a
+successful transaction (`Transaction <hash> succeeded. The beacon chain applies
+the switch later: check that the credentials read 0x02.`).
+
+**7. Merging validators.** `credentials consolidate-submit --source-pubkey
+<SOURCE> --target-pubkey <TARGET>` (`--yes` skips only the confirmation). The
+tool enforces before anything is sent: both `active_ongoing`; source already
+`0x01` or `0x02`; target already `0x02` (step 6 first); for a merge the source
+old enough (`activation_epoch` + `SHARD_COMMITTEE_PERIOD`, mainnet 256 epochs,
+about 27 hours — `The source validator is too young to merge: ... Nothing was
+sent.`) and no pending partial withdrawal (`still has a pending partial
+withdrawal. ... Nothing was sent.`). The sender must be the source validator's
+withdrawal address; its key signs, and a merge exits the source automatically
+(`Consolidation permanently exits the source validator.`). The tool can only
+report the transaction, so check afterwards that the source validator shows an
+exit (`credentials audit`).
+
+**If something goes wrong** (real script messages):
+
+- `Refusing to generate signed BLS-to-execution messages on a networked machine.` — sign offline; `--force-online` is test/CI only.
+- `This helper needs ethstaker-deposit-cli 1.4.0; it answers that release's prompts one by one.` / `Deposit CLI not found: put ethstaker-deposit-cli 1.4.0 ('deposit') on PATH.`
+- `<file> is accessible by group/others (mode <mode>); chmod 600 <path> first` / `Refusing to read <label> from a symlink: <path>`
+- `<addr> has an incorrect EIP-55 checksum. Re-verify the address from an independent source before proceeding.` / `has no EIP-55 checksum (all one letter case). Paste the mixed-case address exactly as your wallet shows it.` / `is the zero address. Funds sent there are lost.`
+- `Nothing was signed.` — wrong mnemonic (`The mnemonic does not produce these validators' withdrawal credentials`), or wrong `--key-index`.- `Validator <idx> is already 0x01 (withdrawal address <addr>); skipping.`
+- `Missing generation manifest in <dir>. Run --generate first and submit from the generated staging directory.` — `copying folder/* leaves it behind.`
+- `Beacon node reports is_syncing=true ... Refusing to submit while the node is still syncing.`
+- `Rejected validator <a>: <b>` per index; retry the same files after fixing rejected entries; `Submission summary: <n> accepted into the pool (not yet applied on chain), <m> rejected.`
+- `cast send failed. Check the sender's recent transactions before sending again.` / `Transaction <hash> reverted, so no request was made. Only the gas was spent.` / `Sent <hash>, but could not read its receipt. Check that transaction before sending again.`
+- Wrong key: `That key is for X, but the source validator withdraws to Y. The chain would ignore the request and keep the fee. Nothing was sent.`
+- `Could not query the consolidation fee from the execution layer. Refusing to submit an underpaid consolidation transaction.` / `CONSOLIDATION_CHAIN is '<X>', but the execution layer is mainnet (chainId 1). Nothing was sent.`
+
+---
+
 ## Quick Reference
 
 ```bash
@@ -153,7 +299,8 @@ withdrawable.
    version stops before the mnemonic is asked for, because the helper answers
    that release's prompts one by one.
 5. Writes a staging manifest alongside the generated JSON and only submits if
-   the manifest matches the current selector, inventory snapshot, and file set.
+   the manifest matches the current selector, chain, validator indices,
+   withdrawal credentials, address, and the file set in the folder.
 6. Optionally POSTs the generated JSON files to the local beacon node REST API
    at `/eth/v1/beacon/pool/bls_to_execution_changes`.
 7. Works with the repo's Prysm + geth stack as long as the beacon REST API is
@@ -228,20 +375,27 @@ The exit flow:
 
 **Per-client exit commands** (called internally, shown here for reference):
 
-| Client     | CLI                                                                    |
+| Client     | CLI (flags as called internally; `<csv>` is the comma-separated pubkey list) |
 |------------|------------------------------------------------------------------------|
-| Lighthouse | `lighthouse account validator exit --beacon-node <url> --pubkeys <pk>` |
-| Prysm      | `prysm.sh validator accounts voluntary-exit --public-keys <pk>` (uses `PRYSM_BEACON_RPC_PROVIDER` when set, otherwise derives a local RPC provider) |
-| Teku       | `teku voluntary-exit --validator-public-key <pk>`                      |
-| Lodestar   | `lodestar validator voluntary-exit --pubkeys <pk>`                     |
-| Nimbus     | `nimbus_beacon_node deposits exit --validator <pk>`                    |
+| Lighthouse | `lighthouse account validator exit --beacon-node <url> --no-confirmation --password-file ~/secrets/pass.txt --pubkeys <csv>` |
+| Prysm      | `prysm.sh validator accounts voluntary-exit --wallet-dir=<dir> --wallet-password-file ~/secrets/pass.txt --beacon-rpc-provider=<url> --accept-terms-of-use --public-keys=<csv>` (uses `PRYSM_BEACON_RPC_PROVIDER` when set, otherwise derives a local RPC provider) |
+| Teku       | `teku voluntary-exit --beacon-node-api-endpoint=<url> --validator-public-key=<csv> --validator-keys=<keys>:<passwords>` |
+| Lodestar   | `lodestar validator voluntary-exit --beaconNodes=<url> --dataDir=<dir> --pubkeys=<csv>` |
+| Nimbus     | `nimbus_beacon_node deposits exit --data-dir=~/.local/share/nimbus --rest-url=<url> --validator=<pk>` (one call per pubkey) |
 | Grandine   | Uses `ethdo` (see below)                                               |
 
 **Universal alternative — ethdo:**
 
 ```bash
-# Install
-go install github.com/wealdtech/ethdo@latest
+# Install (pinned release binary, checksum-verified — not `go install ...@latest`)
+tag=v1.39.1
+base="https://github.com/wealdtech/ethdo/releases/download/$tag"
+curl -fsSL -o ethdo.tar.gz "$base/ethdo-1.39.1-linux-amd64.tar.gz"
+curl -fsSL -o ethdo.tar.gz.sha256 "$base/ethdo-1.39.1-linux-amd64.tar.gz.sha256"
+test "$(cat ethdo.tar.gz.sha256)" = "$(sha256sum ethdo.tar.gz | cut -d' ' -f1)" \
+  || { echo "ethdo checksum mismatch"; exit 1; }
+mkdir -p ~/.local/bin && tar -xzf ethdo.tar.gz -C ~/.local/bin && rm ethdo.tar.gz ethdo.tar.gz.sha256
+# arm64: replace linux-amd64 with linux-arm64 in both URLs
 
 # Exit a specific validator
 ethdo validator exit \
@@ -332,8 +486,20 @@ cast send 0x0000BBdDc7CE488642fb579F8B00f3a590007251 \
   --keystore <TEMP_KEYSTORE> \
   --password-file <TEMP_PASSWORD_FILE>
 
-# Install Foundry if needed:
-curl -L https://foundry.paradigm.xyz | bash && foundryup
+# The temporary keystore holds the withdrawal key; its password file must be
+# private (chmod 600 <TEMP_PASSWORD_FILE>) and both go away afterwards:
+rm -rf <TEMP_DIR> <TEMP_PASSWORD_FILE>
+
+# Install Foundry if needed (pinned release, checksum-verified against the
+# release's own .sha256 asset — never pipe curl to bash):
+tag=v1.11.0
+base="https://github.com/foundry-rs/foundry/releases/download/$tag"
+curl -fsSL -o foundry_v1.11.0_linux_amd64.tar.gz "$base/foundry_v1.11.0_linux_amd64.tar.gz"
+curl -fsSL -o foundry_v1.11.0_linux_amd64.tar.gz.sha256 "$base/foundry_v1.11.0_linux_amd64.sha256"
+sha256sum -c foundry_v1.11.0_linux_amd64.tar.gz.sha256 || { echo "foundry checksum mismatch"; exit 1; }
+mkdir -p ~/.local/bin && tar -xzf foundry_v1.11.0_linux_amd64.tar.gz -C ~/.local/bin
+rm foundry_v1.11.0_linux_amd64.tar.gz foundry_v1.11.0_linux_amd64.tar.gz.sha256
+# arm64: replace linux_amd64 with linux_arm64 in both URLs
 ```
 
 #### Worked example (from `eth2qs_rehearsal.txt`)
