@@ -214,4 +214,23 @@ run_test "rollback rejects invalid backup name without deleting root" test_rollb
 run_test "rollback restores backup" test_rollback_restores_backup
 run_test "rollback preserves user stash" test_rollback_preserves_user_stash
 
+test_rollback_with_unknown_backup_commit_changes_nothing() {
+    local work repo
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' RETURN
+    setup_repo "$work"
+    repo="$work/repo"
+    mkdir -p "$work/home/eth2-quickstart-backups"
+    cp -r "$repo" "$work/home/eth2-quickstart-backups/snap1"
+    printf 'snap1\n' > "$work/home/eth2-quickstart-backups/latest_backup"
+    git -C "$work/home/eth2-quickstart-backups/snap1" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "only in the backup"
+    printf 'LOCAL\n' >> "$repo/README.md"
+
+    if HOME="$work/home" bash "$repo/install/utils/update_git.sh" --rollback >"$work/out" 2>&1; then return 1; fi
+    grep -Fq 'Nothing was changed' "$work/out"
+    grep -Fq 'LOCAL' "$repo/README.md"
+    [[ -d "$repo/.git" ]]
+}
+run_test "rollback with an unknown backup commit changes nothing" test_rollback_with_unknown_backup_commit_changes_nothing
+
 print_summary
