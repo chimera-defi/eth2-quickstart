@@ -104,7 +104,7 @@ EOF
 
     output="$(printf '%s\n%s\n%s\n' "$source_pubkey" "$target_pubkey" "$priv_key" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner" 2>&1 || true)"
 
-    printf '%s\n' "$output" | grep -q 'Target pubkey not found in local inventory:'
+    grep -q 'Target pubkey not found in local inventory:' <<< "$output"
     [[ ! -e "$cast_log" || ! -s "$cast_log" ]]
 
     rm -rf "$temp_root"
@@ -204,7 +204,7 @@ EOF
     output="$(printf '%s
 %s
 %s
-' "$source_pubkey" "$target_pubkey" "$priv_key" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash "$runner")"
+' "$source_pubkey" "$target_pubkey" "$priv_key" | PATH="$temp_bin:$PATH" CAST_LOG_FILE="$cast_log" bash -x "$runner" 2>&1)"
 
     local send_line
     send_line="$(cat "$cast_log")"
@@ -212,6 +212,11 @@ EOF
     [[ "$send_line" == *"--keystore "* ]]
     [[ "$send_line" == *"--password-file "* ]]
     [[ "$send_line" != *"--private-key"* ]]
+    # No grep -q pipeline here: under pipefail its SIGPIPE would hide a leak.
+    if [[ "$(grep -E '^\+' <<< "$output")" == *"$priv_key"* ]]; then
+        echo "bash -x trace leaked the private key"
+        return 1
+    fi
 
     rm -rf "$temp_root"
     [[ -n "$output" ]]

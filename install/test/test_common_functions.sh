@@ -715,6 +715,16 @@ test_log_warn_reaches_terminal_when_captured() {
 }
 
 # Main test execution
+test_ensure_jwt_secret_trace_hides_secret() {
+    local temp_dir secret trace
+    temp_dir="$(mktemp -d)"
+    secret="$(printf 'ab%.0s' {1..32})"
+    printf '0x%s\n' "$secret" > "$temp_dir/jwt.hex"
+    trace="$( (set -x; ensure_jwt_secret "$temp_dir/jwt.hex") 2>&1 )"
+    rm -rf "$temp_dir"
+    [[ "$trace" == *"ensure_jwt_secret"* && "$trace" != *"$secret"* ]]
+}
+
 main() {
     echo "=========================================="
     echo "Common Functions Test Suite"
@@ -749,6 +759,7 @@ main() {
     run_test "validate_user_input supports pattern and length forms" test_validate_user_input_pattern_form
     run_test "log_error reaches the terminal when captured" test_log_error_reaches_terminal_when_captured
     run_test "log_warn reaches the terminal when captured" test_log_warn_reaches_terminal_when_captured
+    run_test "bash -x does not print the JWT secret" test_ensure_jwt_secret_trace_hides_secret
 
     print_summary
 

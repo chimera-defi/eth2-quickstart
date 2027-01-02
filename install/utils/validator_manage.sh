@@ -611,6 +611,7 @@ PYEOF
 }
 
 prepare_consolidation_signer() {
+    { set +x; } 2>/dev/null
     local priv_key="$1"
     local keystore_dir="$2"
     local password_file="$3"
@@ -984,6 +985,7 @@ EOF
         fi
     fi
 
+    { set +x; } 2>/dev/null
     read -rsp "  Private key of withdrawal address (hidden; imported into a temp keystore): " priv_key
     printf "
 "
