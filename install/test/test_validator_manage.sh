@@ -90,6 +90,7 @@ load_local_validators() { cp "$fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { return 0; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -184,6 +185,7 @@ load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { return 0; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -240,6 +242,7 @@ source "$PROJECT_ROOT/install/utils/validator_manage.sh"
 load_local_validators() { cp "$fixture" "\$1"; }
 print_local_validators() { :; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'
@@ -362,6 +365,7 @@ load_local_validators() { cp "$ok_fixture" "\$1"; }
 print_local_validators() { :; }
 confirm_destructive() { echo "confirm_destructive should not be called" >&2; return 1; }
 query_execution_chain_id_hex() { echo 0x1; }
+consolidation_source_ready() { :; }  # covered in test_consolidation_consolidate.sh
 curl() {
     if [[ "\$*" == *eth_call* ]]; then
         echo '{"jsonrpc":"2.0","id":1,"result":"0x1"}'

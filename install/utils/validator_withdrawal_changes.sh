@@ -352,6 +352,7 @@ validate_submission_manifest() {
 
     if [[ ! -f "$manifest_path" ]]; then
         log_error "Missing generation manifest in $input_dir. Run --generate first and submit from the generated staging directory."
+        log_error "The manifest is the hidden file $MANIFEST_FILENAME; copying folder/* leaves it behind."
         return 1
     fi
 
@@ -501,9 +502,12 @@ read_file_or_prompt() {
             return 1
         fi
         local mode
-        mode="$(stat -c '%a' "$path" 2>/dev/null || echo 600)"
-        if [[ $((8#$mode & 8#044)) -ne 0 ]]; then
-            log_error "$label file is readable by group/others (mode $mode); chmod 600 $path first" >&2
+        if ! mode="$(stat -c '%a' "$path" 2>/dev/null)"; then
+            log_error "Could not determine permissions of $label file: $path" >&2
+            return 1
+        fi
+        if [[ $((8#$mode & 8#077)) -ne 0 ]]; then
+            log_error "$label file is accessible by group/others (mode $mode); chmod 600 $path first" >&2
             return 1
         fi
         value="$(tr '\r\n' '  ' < "$path")"

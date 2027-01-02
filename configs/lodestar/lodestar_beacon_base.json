@@ -4,7 +4,7 @@
   "discoveryPort": 9000,
   "rest": {
     "enabled": true,
-    "cors": "*"
+    "cors": ""
   },
   "metrics": {
     "enabled": true

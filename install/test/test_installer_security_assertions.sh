@@ -485,6 +485,31 @@ test_installers_allow_no_api_ports() {
 }
 
 # ---------------------------------------------------------------------------
+# G2. Local RPC/beacon APIs must not allow wildcard CORS
+# ---------------------------------------------------------------------------
+
+test_no_wildcard_cors_on_local_apis() {
+    local ok=0
+    local file
+    for file in \
+        "$PROJECT_ROOT/configs/besu/besu_base.toml" \
+        "$PROJECT_ROOT/configs/lodestar/lodestar_beacon_base.json" \
+        "$PROJECT_ROOT/configs/nimbus/nimbus_base.toml" \
+        "$PROJECT_ROOT/configs/teku/teku_beacon_base.yaml"; do
+        if grep -Eq '(cors|allow-origin|cors-origins)[^\n]*["'"'"']\*["'"'"']' "$file"; then
+            log_error "$(basename "$file"): wildcard CORS origin remains"
+            ok=1
+        fi
+    done
+    # Lodestar defaults to "*" when cors is omitted, so it must be explicitly disabled.
+    if ! grep -Fq '"cors": ""' "$PROJECT_ROOT/configs/lodestar/lodestar_beacon_base.json"; then
+        log_error "lodestar_beacon_base.json: cors must be explicitly disabled (default is *)"
+        ok=1
+    fi
+    return $ok
+}
+
+# ---------------------------------------------------------------------------
 # H. Commit-Boost signer admin JWT: provisioned privately and consumed by unit
 # ---------------------------------------------------------------------------
 
@@ -637,6 +662,12 @@ if test_installers_allow_no_api_ports; then
     record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "PASS"
 else
     record_test "installers: UFW allow lists exclude RPC, Engine, and Beacon API ports" "FAIL"
+fi
+
+if test_no_wildcard_cors_on_local_apis; then
+    record_test "local RPC/beacon APIs: no wildcard CORS origins" "PASS"
+else
+    record_test "local RPC/beacon APIs: no wildcard CORS origins" "FAIL"
 fi
 
 if test_commit_boost_signer_admin_jwt; then

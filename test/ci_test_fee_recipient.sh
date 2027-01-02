@@ -321,6 +321,7 @@ if pid == 0:
 time.sleep(0.5)
 os.write(fd, ("bad\n" + valid + "\n").encode())
 data = b""
+status = None
 deadline = time.time() + 20
 while time.time() < deadline:
     r, _, _ = select.select([fd], [], [], 0.2)
@@ -332,9 +333,14 @@ while time.time() < deadline:
         if not chunk:
             break
         data += chunk
-    if os.waitpid(pid, os.WNOHANG)[0] != 0 and not r:
+    elif status is None:
+        done, wait_status = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = wait_status
+    else:
         break
-_, status = os.waitpid(pid, 0)
+if status is None:
+    _, status = os.waitpid(pid, 0)
 os.close(fd)
 sys.stdout.write(data.decode(errors="replace"))
 sys.exit(os.waitstatus_to_exitcode(status))

@@ -12,7 +12,6 @@ web3-url = ["http://$LH:$ENGINE_PORT"]
 # REST API (required; JSON-RPC deprecated and removed)
 rest = true
 rest-address = "$CONSENSUS_HOST"
-rest-allow-origin = "*"
 
 # Metrics
 metrics = true
