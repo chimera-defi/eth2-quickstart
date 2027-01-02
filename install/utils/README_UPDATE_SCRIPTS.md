@@ -90,7 +90,7 @@ Use `update.sh` if you only want to update the Ethereum software stack.
 ### Automatic Backups
 - Git updates create timestamped backups in `~/eth2-quickstart-backups/`
 - Backups include your current configuration and state
-- Easy rollback if something goes wrong
+- Easy rollback if something goes wrong; rollback keeps the live `.git` directory so user stashes are preserved
 
 ### Change Detection
 - Scripts detect local modifications to tracked files

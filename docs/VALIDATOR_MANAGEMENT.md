@@ -299,6 +299,22 @@ The consolidation flow:
    key for that sender, and only then sends (requires
    [Foundry](https://getfoundry.sh) `cast`).
 
+##### Previewing the transaction fields for your own wallet
+
+`credentials consolidate-prepare ...` (and
+`install/utils/validator_manage.sh --consolidate --dry-run`) also prints the
+EIP-7251 transaction fields:
+
+- `From`: the source validator's withdrawal address (the only address that can send the TX)
+- `To`: the consolidation contract
+- `Value`: the current consolidation fee (in wei and ETH)
+- `Data`: the calldata (the source and target validator pubkeys)
+
+These are the fields to send from your own wallet, e.g. a hardware or browser
+wallet: when you will sign in your own wallet, do not paste a private key.
+The fee changes block by block; a value too low for the current fee reverts
+the transaction.
+
 `./scripts/eth2qs.sh credentials consolidate-prepare ...` runs the checks and preparation steps (it does not import keys) as a
 dry-run preview; `credentials consolidate-submit ... --yes` runs the full flow.
 The same flags work with `install/utils/validator_manage.sh --consolidate

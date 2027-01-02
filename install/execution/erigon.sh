@@ -54,6 +54,12 @@ if ! download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
     exit 1
 fi
 
+if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "erigontech/erigon" "$ARCHIVE_FILE"; then
+    rm -f "$ARCHIVE_FILE"
+    log_error "Failed to verify Erigon release digest"
+    exit 1
+fi
+
 log_info "Extracting Erigon..."
 if ! extract_archive "$ARCHIVE_FILE" "$ERIGON_DIR" 0; then
     log_error "Failed to extract Erigon archive"

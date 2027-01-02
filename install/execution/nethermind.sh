@@ -61,6 +61,11 @@ ARCHIVE_FILE="${DOWNLOAD_URL##*/}"
 
 log_info "Downloading Nethermind..."
 if download_file "$DOWNLOAD_URL" "$ARCHIVE_FILE"; then
+    if ! verify_github_release_asset_digest "$ARCHIVE_FILE" "NethermindEth/nethermind" "$ARCHIVE_FILE"; then
+        rm -f "$ARCHIVE_FILE"
+        log_error "Failed to verify Nethermind release digest"
+        exit 1
+    fi
     extract_archive "$ARCHIVE_FILE" "$NETHERMIND_DIR" 0
     rm -f "$ARCHIVE_FILE"
 else

@@ -117,6 +117,18 @@ rollback_update() {
         log_error "Backup directory not found: $backup_path"
         return 1
     fi
+
+    # The restore keeps the live git metadata (user stashes included), so the backup's
+    # commit has to exist there. Find that out before anything is stopped or removed.
+    local backup_head="" backup_ref=""
+    if [[ -d "$PROJECT_ROOT/.git" && -d "$backup_path/.git" ]]; then
+        backup_head="$(git -C "$backup_path" rev-parse --quiet --verify HEAD 2>/dev/null || true)"
+        if [[ -z "$backup_head" ]] || ! git -C "$PROJECT_ROOT" cat-file -e "$backup_head^{commit}" 2>/dev/null; then
+            log_error "Cannot match the backup's commit in $PROJECT_ROOT (run the rollback as the repository owner). Nothing was changed."
+            return 1
+        fi
+        backup_ref="$(git -C "$backup_path" symbolic-ref --quiet HEAD 2>/dev/null || true)"
+    fi
     
     log_info "Rolling back to: $latest_backup"
     
@@ -124,17 +136,66 @@ rollback_update() {
     log_info "Stopping services for rollback..."
     stop_all_services || true
     
+    # Keep the live git metadata (including user stashes) across the restore.
+    local saved_git_dir=""
+    if [[ -d "$PROJECT_ROOT/.git" ]]; then
+        if ! saved_git_dir="$(mktemp -d)"; then
+            log_error "Failed to create temporary directory for git metadata"
+            return 1
+        fi
+        if ! mv "$PROJECT_ROOT/.git" "$saved_git_dir/.git"; then
+            log_error "Failed to preserve git metadata before restore"
+            rmdir "$saved_git_dir" 2>/dev/null || true
+            return 1
+        fi
+    fi
+
     # Restore from backup
     if [[ -d "$PROJECT_ROOT" ]]; then
         if ! rm -rf -- "$PROJECT_ROOT"; then
+            if [[ -n "$saved_git_dir" ]]; then
+                mkdir -p "$PROJECT_ROOT" && mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"
+                rmdir "$saved_git_dir" 2>/dev/null || true
+            fi
             log_error "Failed to remove project root before restore: $PROJECT_ROOT"
             return 1
         fi
     fi
-    
+
     if ! cp -r "$backup_path" "$PROJECT_ROOT"; then
+        if [[ -n "$saved_git_dir" ]]; then
+            mkdir -p "$PROJECT_ROOT"
+            rm -rf -- "$PROJECT_ROOT/.git"
+            mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"
+            rmdir "$saved_git_dir" 2>/dev/null || true
+        fi
         log_error "Failed to restore backup into: $PROJECT_ROOT"
         return 1
+    fi
+
+    if [[ -n "$saved_git_dir" ]]; then
+        rm -rf -- "$PROJECT_ROOT/.git"
+        if ! mv "$saved_git_dir/.git" "$PROJECT_ROOT/.git"; then
+            log_error "Failed to restore git metadata after rollback"
+            return 1
+        fi
+        rmdir "$saved_git_dir" 2>/dev/null || true
+        # The live metadata still points at the updated commit; point it back at the backup's.
+        local live_ref=""
+        live_ref="$(git -C "$PROJECT_ROOT" symbolic-ref --quiet HEAD 2>/dev/null || true)"
+        if [[ -z "$backup_head" ]]; then
+            log_warn "The backup holds no git data: files restored, git HEAD unchanged."
+        else
+            local point_head=(update-ref --no-deref HEAD "$backup_head")
+            # A backup taken with a detached HEAD leaves the live branch checked out.
+            if [[ -n "${backup_ref:-$live_ref}" ]]; then
+                point_head=(symbolic-ref HEAD "${backup_ref:-$live_ref}")
+            fi
+            if ! git -C "$PROJECT_ROOT" "${point_head[@]}" || ! git -C "$PROJECT_ROOT" reset --quiet "$backup_head"; then
+                log_error "Files restored, but git HEAD could not be moved back to $backup_head"
+                return 1
+            fi
+        fi
     fi
     
     # Restore permissions

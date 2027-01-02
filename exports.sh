@@ -56,7 +56,6 @@ export MAX_PEERS=100 # You may want to reduce this if you have banwidth restrict
 export PRYSM_CPURL="https://mainnet-checkpoint-sync.attestant.io"
 # Goerli link if needed for checkpoint sync https://goerli.checkpoint-sync.ethpandaops.io/
 export USE_PRYSM_MODERN=true
-export PRYSM_ALLOW_UNVERIFIED_BINARIES=1
 
 # Host configuration
 export LH='127.0.0.1'  # Local host for execution clients
